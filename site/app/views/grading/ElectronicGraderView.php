@@ -2024,6 +2024,11 @@ HTML;
         $ungraded = [];
         $assigned_count = 0;
         $graded_count = 0;
+        $partial_count = 0;
+        $peer_component_count = count(array_filter(
+            $graded_gradeable->getGradeable()->getComponents(),
+            fn ($component) => $component->isPeerComponent()
+        ));
         if (!$submitter->isTeam()) {
             $gradeable_id = $graded_gradeable->getGradeable()->getId();
             $participation = $this->core->getQueries()->getPeerParticipationForGrader(
@@ -2036,7 +2041,17 @@ HTML;
             $ungraded_ids = array_values(array_diff($assigned_ids, $graded_ids));
             sort($ungraded_ids);
             $assigned_count = count($assigned_ids);
-            $graded_count = $assigned_count - count($ungraded_ids);
+            // A student only counts as graded once every peer component has been graded
+            foreach ($assigned_ids as $assigned_id) {
+                if (isset($participation[$assigned_id])) {
+                    if (count($participation[$assigned_id]['components']) >= $peer_component_count) {
+                        $graded_count++;
+                    }
+                    else {
+                        $partial_count++;
+                    }
+                }
+            }
 
             $user_ids = array_merge($graded_ids, $ungraded_ids);
             if ($user_ids !== []) {
@@ -2057,6 +2072,7 @@ HTML;
                     // A student can have graded someone who was later unassigned from them
                     $entries[] = array_merge($data, $student_link($graded_id), [
                         'assigned' => in_array($graded_id, $assigned_ids, true),
+                        'fully_graded' => count($data['components']) >= $peer_component_count,
                     ]);
                 }
                 foreach ($ungraded_ids as $user_id) {
@@ -2073,7 +2089,10 @@ HTML;
             'participation' => $entries,
             'ungraded' => $ungraded,
             'assigned_count' => $assigned_count,
-            'graded_count' => $graded_count
+            'graded_count' => $graded_count,
+            'partial_count' => $partial_count,
+            'peer_component_count' => $peer_component_count,
+            'is_team' => $submitter->isTeam()
         ]);
     }
 

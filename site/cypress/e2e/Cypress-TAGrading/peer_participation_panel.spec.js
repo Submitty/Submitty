@@ -6,10 +6,10 @@ describe('Peer Participation panel', () => {
     // Links for both graded and not graded students, so the tests don't depend on how many of each exist
     const studentLinks = '[data-testid="peer-participation-student-link"], [data-testid="peer-participation-ungraded-link"]';
 
-    const openPanel = (anonymize) => {
+    const openPanel = (anonymize, gradeable = gradeableId) => {
         // Same cookie the "Anonymize Student Names" checkbox on the Details page sets
         cy.setCookie('anon_mode', anonymize ? 'on' : 'off', { path: `/courses/${getCurrentSemester()}/sample` });
-        cy.visit(['sample', 'gradeable', gradeableId, 'grading', `grade?who_id=${peerGraderId}&sort=id&direction=ASC`]);
+        cy.visit(['sample', 'gradeable', gradeable, 'grading', `grade?who_id=${peerGraderId}&sort=id&direction=ASC`]);
         cy.get('[data-testid="peer-participation-btn"]').click();
         cy.get('[data-testid="peer-participation"]').should('be.visible');
     };
@@ -21,9 +21,12 @@ describe('Peer Participation panel', () => {
     it('should show how many assigned students have been graded', () => {
         openPanel(false);
         cy.get('[data-testid="peer-participation-summary"]').invoke('text').then((text) => {
-            const [graded, assigned, ungraded] = text.match(/Graded (\d+) of (\d+) assigned students? \((\d+) ungraded\)/).slice(1).map(Number);
-            expect(graded + ungraded).to.eq(assigned);
+            const [graded, assigned, partial, ungraded] = text
+                .match(/Graded (\d+) of (\d+) assigned students? \((\d+) partially graded, (\d+) not graded\)/).slice(1).map(Number);
+            expect(graded + partial + ungraded).to.eq(assigned);
             cy.get('[data-testid="peer-participation-ungraded-link"]').should('have.length', ungraded);
+            // Partly graded students are labeled (unassigned students the grader started on can be too)
+            cy.get('[data-testid="peer-participation-partially-graded"]').should('have.length.at.least', partial);
         });
     });
 
@@ -41,6 +44,14 @@ describe('Peer Participation panel', () => {
             cy.wrap($link).click();
             cy.get('[data-testid="grading-panel-student-name"]').should('contain', `(${studentId})`);
         });
+    });
+
+    it('should not show assignment counts for team submissions', () => {
+        // On a team gradeable, the grader's ID opens their team's submission
+        openPanel(false, 'grading_pdf_peer_team_homework');
+        cy.get('[data-testid="peer-participation-team"]').should('be.visible');
+        cy.get('[data-testid="peer-participation-summary"]').should('not.exist');
+        cy.get('[data-testid="peer-participation-not-assigned"]').should('not.exist');
     });
 
     it('should only show anonymous IDs when student names are anonymized', () => {
