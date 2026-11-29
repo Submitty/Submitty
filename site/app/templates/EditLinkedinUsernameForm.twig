@@ -1,12 +1,12 @@
 {% extends 'generic/Popup.twig' %}
 {% block popup_id %}edit-linkedin-username-form{% endblock %}
-{% block title %}Edit LinkedIn username{% endblock %}
+{% block title %}Edit LinkedIn Username{% endblock %}
 {% block body %}
     <div class="flex-col" id="user_settings_modal">
-        <p class="std-margin">Share your professional experience with your instructors by adding your LinkedIn username!</p>
-        <p>On LinkedIn, go to your profile and find your profile URL on the right side of the page. Your username is visible in your profile URL.</p>
-        <p>(linkedin.com/in/YOUR-USERNAME)</p> 
-        <br>
+        <p class="std-margin">Share your LinkedIn username with your instructors!</p>
+        <p>Your username is visible in your profile URL. (linkedin.com/in/YOUR-USERNAME)</p> 
+        <p class="std-margin">To find your username on LinkedIn's website, go to your profile and find the "Public profile & URL" section on the right side of the page. 
+            To find your username on LinkedIn's mobile app, go to your profile and click the “...” next to “Add section”. Navigate to “Contact Info” and find your profile URL.</p>
             <input id="user-linkedin-csrf" type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <h2>My LinkedIn Username</h2>
             <div class="edit_user_row ui-front">
@@ -20,7 +20,11 @@
                     size="30"
                     maxlength = "50"/>
                 </input>
-            </div>
+        </div>
+        <br>
+        <a href="#" onclick = "this.href = 'https://linkedin.com/in/' + encodeURIComponent(document.getElementById('user-linkedin-username-change').value)" target="_blank">
+            Click here to test your LinkedIn link.
+            </a>
             <br>  
         </div>
     {% endblock %}

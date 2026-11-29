@@ -3,9 +3,9 @@
 {% block title %}Edit GitHub Username{% endblock %}
 {% block body %}
     <div class="flex-col" id="user_settings_modal">
-        <p class="std-margin">Share your personal projects and contributions with your instructors by sharing your GitHub username!</p>
-        <p>Go to your GitHub profile page. Your username is visible in your profile URL.</p>
-        <p>(https://github.com/YOUR-USERNAME)</p>
+        <p class="std-margin">Share your GitHub username with your instructors!</p>
+        <p>Go to your GitHub profile page. Your username is visible in the URL to your profile.
+        (https://github.com/YOUR-USERNAME)</p>
         <br>
         <input id="user-github-csrf" type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <h2>My GitHub Username</h2>
@@ -20,8 +20,14 @@
                     size="30"
                     maxlength = "50"/>
                 </input>
-            </div>
-            <br>
+        <div>
+        <br>
+        <a href="#" onclick = "this.href = 'https://github.com/' + encodeURIComponent(document.getElementById('user-github-username-change').value)" target="_blank">
+            Click here to test your GitHub link.
+            </a>
+        </div>
+        </div>
+        <br>
         </div>
     {% endblock %}
     {% block form %}

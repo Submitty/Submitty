@@ -758,9 +758,11 @@ class User extends AbstractModel implements \JsonSerializable {
                 $validator = new EmailValidator();
                 return $validator->isValid($data, new RFCValidation());
             case 'user_linkedin_username':
-                return is_string($data) && preg_match('/^[a-zA-Z0-9-]{0,50}$/', $data) === 1;
+                //cannot begin or end in '-', and it cant contain a '--'
+                return is_string($data) && preg_match('/^[a-zA-Z0-9-]{0,50}$/', $data) === 1 && !str_contains($data, '--') && !str_starts_with($data, '-') && !str_ends_with($data, '-');
             case 'user_github_username':
-                return is_string($data) && preg_match('/^[a-zA-Z0-9-]{0,50}$/', $data) === 1;
+                //cannot begin or end in '-', and it cant contain a '--'
+                return is_string($data) && preg_match('/^[a-zA-Z0-9-]{0,50}$/', $data) === 1 && !str_contains($data, '--') && !str_starts_with($data, '-') && !str_ends_with($data, '-');
             case 'user_personal_webpage':
                 return is_string($data) && (strlen($data) === 0 || filter_var($data, FILTER_VALIDATE_URL) !== false);
             case 'user_group':
