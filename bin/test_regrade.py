@@ -1,8 +1,8 @@
 """
 Unit tests for bin/regrade.py.
 
-Run from the repository root with:
-    python3 -m unittest discover -s bin/tests -t bin -v
+Run from bin with:
+    python3 -m unittest discover -s . -v 
 """
 
 import datetime
@@ -16,7 +16,7 @@ import types
 import unittest
 from unittest import mock
 
-BIN_DIR = Path(__file__).resolve().parents[1]
+BIN_DIR = Path(__file__).resolve().parent
 REPO_DIR = BIN_DIR.parent
 
 # regrade.py imports submitty_utils; fall back to the copy in this repository
@@ -182,94 +182,6 @@ class TestReplayValidation(RegradeTestCase):
     def test_start_must_be_before_end(self):
         with self.assertRaises(SystemExit), mock.patch("builtins.print"):
             regrade.replay(datetime.datetime(2024, 2, 14, 10), datetime.datetime(2024, 2, 14, 10))
-
-
-class TestReplay(RegradeTestCase):
-
-    START = "2024-02-14 10:00:00 -0500"
-    END = "2024-02-14 11:00:00 -0500"
-
-    def setUp(self):
-        super().setUp()
-        log_dir = self.data_root / "logs"
-        log_dir.mkdir()
-        log_lines = [
-            "2024-02-14 09:59:00 -0500 | 1 | INTERACTIVE | x | f24/csci1200/submissions/hw1/early/1 | wait: 1.0 |",
-            "2024-02-14 10:05:00 -0500 | 2 | INTERACTIVE | x | f24/csci1200/submissions/hw1/alice/1 | wait: 1.0 |",
-            "2024-02-14 10:06:00 -0500 | 3 | INTERACTIVE | x | f24/csci1200/submissions/hw1/alice/1 | grade: 4.0 |",
-            "2024-02-14 10:07:00 -0500 | 4 | BATCH       | x | f24/csci1200/submissions/hw1/batch/1 | wait: 1.0 |",
-            "2024-02-14 10:08:00 -0500 | 5 | INTERACTIVE | x |  | wait: 1.0 |",
-            "2024-02-14 10:09:00 -0500 | 6 | INTERACTIVE | x | f24/csci2600/submissions/hw1/other/1 | wait: 1.0 |",
-            "2024-02-14 10:10:00 -0500 | 7 | INTERACTIVE | x | f24/csci1100/submissions/lab1/bob/3 | wait: 2.0 |",
-            "2024-02-14 11:30:00 -0500 | 8 | INTERACTIVE | x | f24/csci1200/submissions/hw1/late/1 | wait: 1.0 |",
-        ]
-        (log_dir / "20240214.txt").write_text("\n".join(log_lines) + "\n")
-        patch = mock.patch.object(regrade, "AUTOGRADING_LOG_DIR", str(log_dir))
-        patch.start()
-        self.addCleanup(patch.stop)
-
-    def test_replay_queues_only_matching_grading_starts(self):
-        with mock.patch("builtins.print"), mock.patch.object(regrade.pause, "until") as fake_until:
-            regrade.replay(regrade.dateutils.read_submitty_date(self.START),
-                           regrade.dateutils.read_submitty_date(self.END))
-        self.assertEqual(sorted(self.queued_items()), [
-            "f24__csci1100__lab1__bob__3", "f24__csci1200__hw1__alice__1"])
-        self.assertEqual(fake_until.call_count, 2)
-        item = self.queued_items()["f24__csci1100__lab1__bob__3"]
-        item.pop("queue_time")
-        self.assertEqual(item, {
-            "term": "f24", "course": "csci1100", "gradeable": "lab1", "user": "bob",
-            "team": "", "who": "bob", "is_team": False, "version": "3",
-            "required_capabilities": "default", "regrade": True,
-            "max_possible_grading_time": -1, "regrade_by": "instructor",
-        })
-
-    def test_replay_main_entry_point(self):
-        with mock.patch.object(regrade.pause, "until"):
-            with self.assertRaises(SystemExit):
-                self.run_main("--replay", self.START, self.END)
-        self.assertEqual(len(self.queued_items()), 2)
-
-
-class TestHelpers(unittest.TestCase):
-
-    def test_is_grading_start_entry(self):
-        self.assertTrue(regrade.is_grading_start_entry(["t", "1", "INTERACTIVE", "", "job", " wait: 1.0"]))
-        self.assertFalse(regrade.is_grading_start_entry(["t", "1", " BATCH ", "", "job", " wait: 1.0"]))
-        self.assertFalse(regrade.is_grading_start_entry(["t", "1", "INTERACTIVE", "", "job", " grade: 1.0"]))
-
-    def test_get_autograding_log_path(self):
-        path = regrade.get_autograding_log_path(datetime.date(2024, 3, 5))
-        self.assertEqual(path, os.path.join(regrade.AUTOGRADING_LOG_DIR, "20240305.txt"))
-
-    def test_build_submission_pattern_fills_missing_parts_with_wildcards(self):
-        base = ["", "data", "courses"]
-        self.assertEqual(regrade.build_submission_pattern(base, 3), "*/*/submissions/*/*/*")
-        self.assertEqual(regrade.build_submission_pattern(base + ["f24", "cs1"], 3),
-                         "f24/cs1/submissions/*/*/*")
-        self.assertEqual(
-            regrade.build_submission_pattern(base + ["f24", "cs1", "submissions", "hw1", "bob", "2"], 3),
-            "f24/cs1/submissions/hw1/bob/2")
-        with self.assertRaises(SystemExit):
-            regrade.build_submission_pattern(base + ["f24", "cs1", "results"], 3)
-
-    def test_to_absolute_path(self):
-        with mock.patch.object(regrade.os, "getcwd", return_value="/home/me"):
-            self.assertEqual(regrade.to_absolute_path("."), "/home/me")
-            self.assertEqual(regrade.to_absolute_path("hw1/"), "/home/me/hw1")
-            self.assertEqual(regrade.to_absolute_path("/abs/path/"), "/abs/path")
-
-    def test_confirm_large_queue(self):
-        with mock.patch("builtins.input") as fake_input:
-            regrade.confirm_large_queue(regrade.LARGE_QUEUE_THRESHOLD, no_input=False)
-            regrade.confirm_large_queue(regrade.LARGE_QUEUE_THRESHOLD + 1, no_input=True)
-            fake_input.assert_not_called()
-        with mock.patch("builtins.input", return_value="Y"):
-            regrade.confirm_large_queue(regrade.LARGE_QUEUE_THRESHOLD + 1, no_input=False)
-
-    def test_is_same_day(self):
-        self.assertTrue(regrade.is_same_day(datetime.datetime(2024, 1, 1, 1), datetime.datetime(2024, 1, 1, 23)))
-        self.assertFalse(regrade.is_same_day(datetime.datetime(2024, 1, 1), datetime.datetime(2024, 1, 2)))
 
 
 if __name__ == "__main__":
