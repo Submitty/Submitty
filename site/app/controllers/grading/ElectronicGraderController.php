@@ -3859,11 +3859,23 @@ class ElectronicGraderController extends AbstractController {
         // Show all submitters if grader has permissions, otherwise just section submitters
         $submitter_ids = ($grader->accessFullGrading() ? $all_submitter_ids : $section_submitter_ids);
 
-        if ($gradeable->isTeamAssignment()) {
-            $submitter_anon_ids = ($anon != 'unblind') ? $submitter_ids : $this->core->getQueries()->getTeamAnonId($submitter_ids);
+        $ids_without_mark = $this->core->getQueries()->getGradedSubmittersWithoutMark(
+            $mark,
+            $grader,
+            $gradeable,
+            $anon,
+            $grader->accessFullGrading()
+        );
+        $all_ids = array_merge($submitter_ids, $ids_without_mark);
+
+        if ($anon !== 'unblind' || count($all_ids) === 0) {
+            $submitter_anon_ids = $all_ids;
+        }
+        elseif ($gradeable->isTeamAssignment()) {
+            $submitter_anon_ids = $this->core->getQueries()->getTeamAnonId($all_ids);
         }
         else {
-            $submitter_anon_ids = ($anon != 'unblind') ? $submitter_ids : $this->core->getQueries()->getAnonId($submitter_ids, $gradeable->getId());
+            $submitter_anon_ids = $this->core->getQueries()->getAnonId($all_ids, $gradeable->getId());
         }
 
         $section_graded_component_count = 0;
@@ -3882,7 +3894,8 @@ class ElectronicGraderController extends AbstractController {
             'section_total_component_count' => $section_total_component_count,
             'total_total_component_count'   => $total_total_component_count,
             'submitter_ids' => $submitter_ids,
-            'submitter_anon_ids' => $submitter_anon_ids
+            'submitter_anon_ids' => $submitter_anon_ids,
+            'submitter_ids_without_mark' => $ids_without_mark
         ];
     }
 
