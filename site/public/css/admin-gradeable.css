@@ -652,8 +652,7 @@ pre.CodeMirror-line {
     min-width: 400px;
 }
 
-/* Peer matrix grading progress */
-/* Text colors meet WCAG AA contrast (4.5:1) on these backgrounds */
+/* Peer matrix grading progress. Text colors meet WCAG AA contrast (4.5:1) on these backgrounds */
 .peer-status-complete {
     background-color: var(--alert-background-success-green);
     color: var(--standard-deep-dark-green);
