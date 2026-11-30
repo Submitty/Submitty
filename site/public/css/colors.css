@@ -62,6 +62,7 @@
     --standard-hover-light-gray: #e5e5e5;
     --standard-light-gray: #d3d3d3;
     --standard-light-medium-gray: #bbbbbb;
+    --peer-total-badge-outline: #555555;
     --standard-medium-gray: #888888;
     --standard-medium-dark-gray: #666666;
     --standard-dark-gray: #555555;
@@ -279,6 +280,7 @@
     --hover-notification: #283e57;
     --standard-hover-light-gray: #2b2b2b;
     --standard-light-gray: #757575;
+    --peer-total-badge-outline: #d3d3d3;
     --standard-medium-gray: #a3a3a3;
     --standard-medium-dark-gray: #b1b1b1;
     --standard-focus-cornflower-blue: #2a3e64;
