@@ -685,7 +685,7 @@ tr.info th {
 }
 
 .peer-total-incomplete .badge {
-    border: 2px solid var(--peer-total-badge-outline);
+    border: 2px solid var(--standard-medium-dark-gray);
 }
 
 /*
