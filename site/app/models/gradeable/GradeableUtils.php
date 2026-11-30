@@ -123,4 +123,42 @@ class GradeableUtils {
             "graded_gradeables" => $graded_gradeables,
             "submit_btns" => $submit_btns];
     }
+
+    /**
+     * Work out how far each peer grader has gotten with their assigned students.
+     * A student is "complete" when every peer component is graded, "started" when some are, and "none"
+     * when none are. A grader is "complete" when all their students are complete, "none" when none are
+     * started, and "started" otherwise. Graders with no assigned students are left out.
+     *
+     * @param array<string, string[]> $peer_grader_pairs grader id => assigned student ids
+     * @param array<string, array<string, int>> $graded_counts grader id => student id => peer components graded
+     * @return array<string, array{grader: string, students: array<string, string>}>
+     */
+    public static function getPeerGradingStatus(array $peer_grader_pairs, array $graded_counts, int $peer_component_count): array {
+        $status = [];
+        foreach ($peer_grader_pairs as $grader_id => $student_ids) {
+            if ($student_ids === []) {
+                continue;
+            }
+            $student_status = [];
+            foreach ($student_ids as $student_id) {
+                $graded = $graded_counts[$grader_id][$student_id] ?? 0;
+                if ($graded === 0) {
+                    $student_status[$student_id] = 'none';
+                }
+                elseif ($graded >= $peer_component_count) {
+                    $student_status[$student_id] = 'complete';
+                }
+                else {
+                    $student_status[$student_id] = 'started';
+                }
+            }
+            $distinct = array_values(array_unique($student_status));
+            $status[$grader_id] = [
+                'grader' => count($distinct) === 1 && $distinct[0] !== 'started' ? $distinct[0] : 'started',
+                'students' => $student_status,
+            ];
+        }
+        return $status;
+    }
 }

@@ -653,9 +653,10 @@ pre.CodeMirror-line {
 }
 
 /* Peer matrix grading progress */
+/* Text colors meet WCAG AA contrast (4.5:1) on these backgrounds */
 .peer-status-complete {
     background-color: var(--alert-background-success-green);
-    color: var(--alert-success-green);
+    color: var(--standard-deep-dark-green);
 }
 
 .peer-status-started {
@@ -680,4 +681,18 @@ pre.CodeMirror-line {
 
 .peer-status-legend {
     margin-bottom: 8px;
+}
+
+/* A symbol as well as a color, so the status doesn't rely on color alone.
+   Added with CSS so the IDs in the table text stay unchanged. */
+.peer-status-complete::before {
+    content: "\2713\00a0";
+}
+
+.peer-status-started::before {
+    content: "\25D0\00a0";
+}
+
+.peer-status-none::before {
+    content: "\2717\00a0";
 }

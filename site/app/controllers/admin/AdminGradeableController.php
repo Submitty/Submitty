@@ -887,9 +887,7 @@ class AdminGradeableController extends AbstractController {
 
     /**
      * How far each peer grader has gotten with their assigned students, for highlighting the peer matrix.
-     * A student is "complete" when every peer component is graded, "started" when some are, and "none"
-     * when none are. A grader is "complete" when all their students are complete and "none" when none
-     * are started. Returns null before peer graders are able to grade.
+     * Returns null before peer graders are able to grade. See GradeableUtils::getPeerGradingStatus().
      *
      * @param array<string, string[]> $peer_grader_pairs grader id => assigned student ids
      * @return array<string, array{grader: string, students: array<string, string>}>|null
@@ -903,32 +901,11 @@ class AdminGradeableController extends AbstractController {
             $gradeable->getComponents(),
             fn (Component $component) => $component->isPeerComponent()
         ));
-        $graded_counts = $this->core->getQueries()->getPeerGradedComponentCounts($gradeable->getId());
-        $status = [];
-        foreach ($peer_grader_pairs as $grader_id => $student_ids) {
-            if ($student_ids === []) {
-                continue;
-            }
-            $student_status = [];
-            foreach ($student_ids as $student_id) {
-                $graded = $graded_counts[$grader_id][$student_id] ?? 0;
-                if ($graded === 0) {
-                    $student_status[$student_id] = 'none';
-                }
-                elseif ($graded >= $peer_component_count) {
-                    $student_status[$student_id] = 'complete';
-                }
-                else {
-                    $student_status[$student_id] = 'started';
-                }
-            }
-            $distinct = array_values(array_unique($student_status));
-            $status[$grader_id] = [
-                'grader' => count($distinct) === 1 && $distinct[0] !== 'started' ? $distinct[0] : 'started',
-                'students' => $student_status,
-            ];
-        }
-        return $status;
+        return GradeableUtils::getPeerGradingStatus(
+            $peer_grader_pairs,
+            $this->core->getQueries()->getPeerGradedComponentCounts($gradeable->getId()),
+            $peer_component_count
+        );
     }
 
     /**
