@@ -4,6 +4,8 @@ import hashlib
 import io
 import time
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import List, Sequence, Dict
 
 import fitz  # PyMuPDF
@@ -84,10 +86,39 @@ def get_file_hash(pdf_file_path: str, redactions: List["Redaction"]) -> str:
     return hasher.hexdigest()
 
 
-def render_page(page: fitz.Page) -> Image.Image:
-    """Render a PDF page at twice its original size for annotation."""
-    pixmap = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))
+def render_page(page: fitz.Page, scale: float = 2.0) -> Image.Image:
+    """Render a PDF page at the given scale for annotation."""
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale))
     return Image.open(io.BytesIO(pixmap.tobytes("ppm")))
+
+
+def render_annotation_pages(pdf_path: Path, output_dir: Path, staging_dir: Path) -> None:
+    """Publish one submitted PDF's page images together once conversion is complete."""
+    if output_dir.is_dir():
+        return
+
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".pdf-annotation-", dir=staging_dir) as temp_dir:
+        pages_dir = Path(temp_dir, "pages")
+        pages_dir.mkdir(mode=0o750)
+        with fitz.open(pdf_path) as document:
+            if not document.is_pdf or document.needs_pass or not document.page_count:
+                raise ValueError("Expected a non-empty PDF that can be opened without a password")
+
+            page_number_width = len(str(document.page_count))
+            for page in document:
+                # Cap the dimensions of unusually large pages to limit memory use.
+                scale = min(2.0, 4096 / max(page.rect.width, page.rect.height, 1))
+                filename = f"page-{page.number + 1:0{page_number_width}d}.jpg"
+                with render_page(page, scale) as image:
+                    image.save(pages_dir / filename, "JPEG", quality=85, optimize=True)
+
+        # Another job may have published the same complete set while this job rendered it.
+        try:
+            pages_dir.rename(output_dir)
+        except OSError:
+            if not output_dir.is_dir():
+                raise
 
 
 def main(pdf_file_path: str, output_dir: str, redactions: List[Redaction]):

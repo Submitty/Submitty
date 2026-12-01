@@ -405,6 +405,17 @@ class GeneratePdfImages(AbstractJob):
         pass
 
 
+class GeneratePdfAnnotationPages(AbstractJob):
+    required_keys = ["pdf_file_path", "output_dir", "staging_dir"]
+
+    def run_job(self):
+        generate_pdf_images.render_annotation_pages(
+            Path(self.job_details["pdf_file_path"]),
+            Path(self.job_details["output_dir"]),
+            Path(self.job_details["staging_dir"]),
+        )
+
+
 # pylint: disable=abstract-method
 class CreateCourse(AbstractJob):
     def validate_job_details(self):
