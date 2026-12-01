@@ -84,6 +84,12 @@ def get_file_hash(pdf_file_path: str, redactions: List["Redaction"]) -> str:
     return hasher.hexdigest()
 
 
+def render_page(page: fitz.Page) -> Image.Image:
+    """Render a PDF page at twice its original size for annotation."""
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0))
+    return Image.open(io.BytesIO(pixmap.tobytes("ppm")))
+
+
 def main(pdf_file_path: str, output_dir: str, redactions: List[Redaction]):
     start_time = time.time()
 
@@ -128,15 +134,7 @@ def main(pdf_file_path: str, output_dir: str, redactions: List[Redaction]):
                 + ".jpg",
             )
 
-            # Get page and render to image
-            page = pdf_document[page_number]
-            # Render at higher DPI for better quality
-            mat = fitz.Matrix(2.0, 2.0)  # 2x zoom
-            pix = page.get_pixmap(matrix=mat)
-
-            # Convert to PIL Image
-            img_data = pix.tobytes("ppm")
-            img = Image.open(io.BytesIO(img_data))
+            img = render_page(pdf_document[page_number])
 
             # Apply redactions only if this page has them
             if (page_number + 1) in redactions_by_page:
