@@ -25,13 +25,19 @@ jobs:
         with:
           version: latest
 
+      # Install Oracle's .deb directly rather than through their apt repo, whose signing key URL returns 410 on CI.
       - name: Install VirtualBox
+        env:
+          VBOX_VERSION: 7.1.18
+          VBOX_DEB: virtualbox-7.1_7.1.18-173720~Ubuntu~noble_amd64.deb
         run: |
-          curl -fsSL https://www.virtualbox.org/download/oracle_vbox_2016.asc | sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg
-          echo "deb [signed-by=/usr/share/keyrings/oracle-virtualbox.gpg] https://download.virtualbox.org/virtualbox/debian $(lsb_release -cs) contrib" \
-            | sudo tee /etc/apt/sources.list.d/virtualbox.list
+          cd "$RUNNER_TEMP"
+          BASE=https://download.virtualbox.org/virtualbox/$VBOX_VERSION
+          curl -fsSLO "$BASE/$VBOX_DEB"
+          curl -fsSL "$BASE/SHA256SUMS" | grep -F "*$VBOX_DEB" | sed 's/ \*/  /' | sha256sum -c -
           sudo apt-get update
-          sudo apt-get install -y "linux-headers-$(uname -r)" virtualbox-7.1
+          sudo apt-get install -y "linux-headers-$(uname -r)" "./$VBOX_DEB"
+          VBoxManage --version
 
       # VirtualBox can't use VT-x while KVM holds it.
       - name: Unload KVM
