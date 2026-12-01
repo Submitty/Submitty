@@ -94,7 +94,9 @@
 
     {# Directories underneath #}
     {% for dir, path in files|filter((path,dir) => path is iterable) %}
-        {{ _self.display_dir(dir, path, id ~ "d" ~ loop.index, indent, title, blind_grader, pdf_annotation_pages, relative_dir ~ dir ~ '/') }}
+        {# The top-level folder labels the file group and is outside the submitted file path. #}
+        {% set child_dir = indent == 0 ? relative_dir : relative_dir ~ dir ~ '/' %}
+        {{ _self.display_dir(dir, path, id ~ "d" ~ loop.index, indent, title, blind_grader, pdf_annotation_pages, child_dir) }}
     {% endfor %}
 {% endmacro %}
 
