@@ -895,6 +895,9 @@ class Access {
             return false;
         }
         $end_path = implode("/", array_slice($subpart_values, count($subpart_types)));
+        if ($dir === 'submissions_processed' && explode('/', $end_path, 2)[0] === PdfAnnotationFiles::DIRECTORY) {
+            return false;
+        }
         $subpart_values = array_slice($subpart_values, 0, count($subpart_types));
         $subpart_types[] = "path";
         $subpart_values[] = $end_path;

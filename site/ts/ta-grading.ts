@@ -831,6 +831,80 @@ export function viewFileFullPanel(name: string, path: string, page_num = 0, pane
 }
 window.viewFileFullPanel = viewFileFullPanel;
 
+type PdfAnnotationPage = { name: string; label: string; path: string };
+
+async function splitSubmissionPdf(button: HTMLButtonElement) {
+    const browser = button.closest<HTMLElement>('#submission_browser');
+    const file = button.closest('[data-testid="submission-browser-file"]');
+    const status = file?.querySelector<HTMLElement>('.pdf-annotation-status');
+    const list = file?.querySelector<HTMLUListElement>('[data-testid="pdf-annotation-pages"]');
+    if (!browser || !status || !list) {
+        return;
+    }
+
+    const { gradeableId, anonSubmitterId, submissionVersion } = browser.dataset;
+    const { relativePath } = button.dataset;
+    if (!gradeableId || !anonSubmitterId || !submissionVersion || !relativePath) {
+        return;
+    }
+    const url = buildCourseUrl(['gradeable', gradeableId, 'grading', 'pdf', 'pages']);
+    const body = new URLSearchParams({
+        user_id: anonSubmitterId,
+        relative_path: relativePath,
+        version: submissionVersion,
+        csrf_token: window.csrfToken,
+        start: '1',
+    });
+    button.disabled = true;
+    status.textContent = 'Splitting PDF…';
+    try {
+        for (let attempt = 0; attempt < 60; attempt++) {
+            const response = await fetch(url, { method: 'POST', body });
+            const result = await response.json() as { status: string; message?: string; data?: { pages: PdfAnnotationPage[] } };
+            if (result.status !== 'success' || !result.data) {
+                status.textContent = result.message ?? 'Could not split this PDF. Try again.';
+                return;
+            }
+            if (result.data.pages.length > 0) {
+                list.replaceChildren(...result.data.pages.map(({ name, label, path }) => {
+                    const item = document.createElement('li');
+                    const page = document.createElement('button');
+                    page.type = 'button';
+                    page.className = 'btn btn-link btn-sm';
+                    page.textContent = label;
+                    page.dataset.pdfPageName = name;
+                    page.dataset.pdfPagePath = path;
+                    item.append(page);
+                    return item;
+                }));
+                list.hidden = false;
+                status.textContent = `${result.data.pages.length} page images ready.`;
+                return;
+            }
+            body.set('start', '0');
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        }
+        status.textContent = 'Conversion is still running. Click again to check.';
+    }
+    catch {
+        status.textContent = 'Could not split this PDF. Try again.';
+    }
+    finally {
+        button.disabled = false;
+    }
+}
+
+$(document).on('click', '[data-testid="split-submission-pdf"]', function (this: HTMLButtonElement) {
+    void splitSubmissionPdf(this);
+});
+
+$(document).on('click', '[data-pdf-page-path]', function (this: HTMLButtonElement) {
+    const { pdfPageName, pdfPagePath } = this.dataset;
+    if (pdfPageName && pdfPagePath) {
+        viewFileFullPanel(pdfPageName, encodeURIComponent(pdfPagePath));
+    }
+});
+
 function loadFileForFullView(name: string, path: string, page_num: number, panelStr: string = 'submission') {
     const panel = panelStr as FileFullPanelOptions;
     // Store the file name of the last opened file for scrolling when switching between students

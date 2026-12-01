@@ -5,9 +5,12 @@ namespace app\controllers\image_submission_files;
 use app\libraries\Core;
 use app\controllers\AbstractController;
 use app\libraries\FileUtils;
+use app\libraries\PdfAnnotationFiles;
 use app\libraries\response\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use app\models\User;
+use app\models\gradeable\Gradeable;
+use app\models\gradeable\GradedGradeable;
 
 class ImageController extends AbstractController {
     public function __construct(Core $core) {
@@ -86,12 +89,110 @@ class ImageController extends AbstractController {
         return $annotation_jsons;
     }
 
+    private function getStudentGradeable(Gradeable $gradeable): GradedGradeable|false {
+        $id = $this->core->getUser()->getId();
+        if ($gradeable->isTeamAssignment()) {
+            $team = $this->core->getQueries()->getTeamByGradeableAndUser($gradeable->getId(), $id);
+            if ($team === null) {
+                return false;
+            }
+            $id = $team->getId();
+        }
+        return $this->tryGetGradedGradeable($gradeable, $id, false);
+    }
+
+    /** @return array{version: int, name: string, real_path: string}|null */
+    private function resolvePdfPage(GradedGradeable $graded_gradeable, string $reference, bool $as_grader): ?array {
+        $page = PdfAnnotationFiles::parsePage($reference);
+        if ($page === null) {
+            return null;
+        }
+        $gradeable = $graded_gradeable->getGradeable();
+        $auto_graded = $graded_gradeable->getAutoGradedGradeable();
+        if (
+            !$as_grader && (!$gradeable->isStudentView() || !$gradeable->isTaGrading()
+            || ($gradeable->hasReleaseDate() && !$gradeable->isTaGradeReleased())
+            || !$graded_gradeable->isTaGradingComplete() || $page['version'] !== $auto_graded->getActiveVersion())
+        ) {
+            return null;
+        }
+        $version = $auto_graded->getAutoGradedVersionInstance($page['version']);
+        foreach ($version?->getFiles()['submissions'] ?? [] as $file) {
+            if (PdfAnnotationFiles::isPdf($file['name']) && hash('sha256', $file['relative_name']) === $page['pdf']) {
+                if ($as_grader && !PdfAnnotationFiles::canAnnotate($this->core, $graded_gradeable, $file['name'])) {
+                    return null;
+                }
+                $processed_dir = FileUtils::joinPaths(
+                    $this->core->getConfig()->getCoursePath(),
+                    'submissions_processed',
+                    $gradeable->getId(),
+                    $graded_gradeable->getSubmitter()->getId(),
+                    $page['version']
+                );
+                $output_dir = PdfAnnotationFiles::getOutputDirectory($processed_dir, $file['relative_name']);
+                $real_path = FileUtils::joinPaths($output_dir, $page['name']);
+                if (is_file($real_path) && !is_link($real_path)) {
+                    return ['version' => $page['version'], 'name' => $page['name'], 'real_path' => $real_path];
+                }
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private function getPdfPageUrl(string $gradeable_id, string $path, ?string $anon_id = null): string {
+        return $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'img', 'pdf-page'])
+            . '?' . http_build_query(['path' => $path, 'anon_id' => $anon_id]);
+    }
+
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/img/pdf-page", methods: ["GET"])]
+    public function showPdfPage(string $gradeable_id, string $path, ?string $anon_id = null): void {
+        $this->core->getOutput()->useHeader(false);
+        $this->core->getOutput()->useFooter(false);
+        $gradeable = $this->tryGetGradeable($gradeable_id, false);
+        if ($gradeable === false) {
+            http_response_code(404);
+            return;
+        }
+        if ($anon_id === null) {
+            $graded_gradeable = $this->getStudentGradeable($gradeable);
+        }
+        else {
+            $id = $this->core->getQueries()->getSubmitterIdFromAnonId($anon_id, $gradeable_id);
+            $graded_gradeable = is_string($id) ? $this->tryGetGradedGradeable($gradeable, $id, false) : false;
+        }
+        $page = $graded_gradeable === false ? null : $this->resolvePdfPage($graded_gradeable, $path, $anon_id !== null);
+        if ($page === null) {
+            http_response_code(404);
+            return;
+        }
+        header('Content-Type: image/jpeg');
+        header('Cache-Control: no-store');
+        readfile($page['real_path']);
+    }
+
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/img")]
     public function showStudentImg(string $gradeable_id, string $filename, string $path, string $anon_path): JsonResponse {
         $id = $this->core->getUser()->getId();
         $gradeable = $this->tryGetGradeable($gradeable_id);
         if ($gradeable === false) {
             return JsonResponse::getErrorResponse('Could not get gradeable');
+        }
+        if (str_starts_with($path, PdfAnnotationFiles::DIRECTORY . '/')) {
+            $graded_gradeable = $this->getStudentGradeable($gradeable);
+            $page = $graded_gradeable === false ? null : $this->resolvePdfPage($graded_gradeable, $path, false);
+            if ($page === null) {
+                return JsonResponse::getFailResponse('Annotated page could not be found');
+            }
+            $id = $graded_gradeable->getSubmitter()->getId();
+            $annotation_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), 'annotations', $gradeable_id, $id, $page['version']);
+            return JsonResponse::getSuccessResponse([
+                'image_url' => $this->getPdfPageUrl($gradeable_id, $path),
+                'filename' => $page['name'],
+                'annotations' => $this->loadAnnotationJsons($annotation_dir, $path),
+                'gradeable_id' => $gradeable_id,
+                'user_id' => $id,
+            ]);
         }
         if ($gradeable->isTeamAssignment()) {
             $id = $this->core->getQueries()->getTeamByGradeableAndUser($gradeable_id, $id)->getId();
@@ -123,16 +224,21 @@ class ImageController extends AbstractController {
     #[Route(path: "/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/img", methods: ["POST"])]
     public function showGraderImageEmbedded(string $gradeable_id): void {
         // User can be a team
-        $id = $_POST['user_id'] ?? null;
-        $filename = $_POST['filename'] ?? null;
+        $anon_id = $_POST['user_id'] ?? '';
+        $filename = $_POST['filename'] ?? '';
+        $file_path = $_POST['file_path'] ?? '';
+        if (!is_string($anon_id) || !is_string($filename) || !is_string($file_path)) {
+            $this->core->getOutput()->renderJsonFail('The image file could not be found');
+            return;
+        }
         $filename = html_entity_decode($filename);
         // this file_path is assumed to be an anonymous path
-        $file_path = urldecode($_POST['file_path']);
+        $file_path = urldecode($file_path);
 
-        $id = $this->core->getQueries()->getSubmitterIdFromAnonId($id, $gradeable_id);
+        $id = $this->core->getQueries()->getSubmitterIdFromAnonId($anon_id, $gradeable_id);
 
         $gradeable = $this->tryGetGradeable($gradeable_id);
-        if ($gradeable === false) {
+        if ($gradeable === false || !is_string($id)) {
             $this->core->getOutput()->renderJsonFail('Could not get gradeable');
             return;
         }
@@ -145,6 +251,19 @@ class ImageController extends AbstractController {
 
         if (!$this->core->getAccess()->canI("grading.electronic.grade", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) {
             $this->core->getOutput()->renderJsonFail('You do not have permission to grade this student');
+            return;
+        }
+
+        if (str_starts_with($file_path, PdfAnnotationFiles::DIRECTORY . '/')) {
+            $page = $this->resolvePdfPage($graded_gradeable, $file_path, true);
+            if ($page === null) {
+                $this->core->getOutput()->renderJsonFail('The image file could not be found');
+                return;
+            }
+            $annotation_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), 'annotations', $gradeable_id, $id, $page['version']);
+            $annotations = $this->loadAnnotationJsons($annotation_dir, $file_path);
+            $image_url = $this->getPdfPageUrl($gradeable_id, $file_path, $anon_id);
+            $this->core->getOutput()->renderOutput(['Image'], 'showImageEmbedded', $gradeable_id, $id, $page['name'], $file_path, $file_path, $file_path, $annotations, false, false, $image_url);
             return;
         }
 
@@ -175,7 +294,7 @@ class ImageController extends AbstractController {
         $file_path = $_POST['file_path'] ?? null;
         $annotations = $_POST['annotations'] ?? '[]';
 
-        if ($user_id === null || $filename === null || $file_path === null) {
+        if (!is_string($user_id) || !is_string($filename) || !is_string($file_path) || !is_string($annotations)) {
             return JsonResponse::getErrorResponse('Missing required parameters');
         }
 
@@ -200,6 +319,14 @@ class ImageController extends AbstractController {
         }
 
         $active_version = $graded_gradeable->getAutoGradedGradeable()->getActiveVersion();
+
+        if (str_starts_with($file_path, PdfAnnotationFiles::DIRECTORY . '/')) {
+            $page = $this->resolvePdfPage($graded_gradeable, $file_path, true);
+            if ($page === null || !$this->core->checkCsrfToken()) {
+                return JsonResponse::getFailResponse('The image file could not be found or annotated');
+            }
+            $active_version = $page['version'];
+        }
 
         $annotation_gradeable_path = FileUtils::joinPaths($course_path, $target_dir, $gradeable_id);
         if (!is_dir($annotation_gradeable_path) && !FileUtils::createDir($annotation_gradeable_path)) {
