@@ -685,29 +685,13 @@ tr.info th {
 }
 
 .peer-total-incomplete .badge {
-    border: 2px solid var(--standard-medium-dark-gray);
+    border: 3px solid var(--standard-medium-dark-gray);
 }
 
-/*
- * Fixed-width badge column for peer grading summary components so that
- * component titles line up regardless of badge text length
- * (e.g. "Not yet graded" vs "1.5 / 2").
- */
-.no-border-box-badge {
-    flex: 0 0 165px;
-    width: 165px;
-}
-
-.no-border-box-badge .badge {
-    float: none;
-    display: block;
-    width: calc(100% - 20px);
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.no-border-box-badge .no-badge {
-    float: none;
+.peer-not-yet-graded-badge {
+    /* Same width as the score pills, so "Not yet graded" wraps onto two lines */
+    width: 70px;
+    white-space: normal;
 }
 
 .results-box .box-block .red-message {
