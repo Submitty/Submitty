@@ -21,16 +21,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install packer and VirtualBox
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: latest
+
+      - name: Install VirtualBox
         run: |
-          curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp.gpg
-          echo "deb [signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" \
-            | sudo tee /etc/apt/sources.list.d/hashicorp.list
           curl -fsSL https://www.virtualbox.org/download/oracle_vbox_2016.asc | sudo gpg --dearmor -o /usr/share/keyrings/oracle-virtualbox.gpg
           echo "deb [signed-by=/usr/share/keyrings/oracle-virtualbox.gpg] https://download.virtualbox.org/virtualbox/debian $(lsb_release -cs) contrib" \
             | sudo tee /etc/apt/sources.list.d/virtualbox.list
           sudo apt-get update
-          sudo apt-get install -y packer "linux-headers-$(uname -r)" virtualbox-7.1
+          sudo apt-get install -y "linux-headers-$(uname -r)" virtualbox-7.1
 
       # VirtualBox can't use VT-x while KVM holds it.
       - name: Unload KVM

@@ -17,6 +17,10 @@
 #
 # VAGRANT_BOX=ubuntu/focal64 vagrant up
 #
+# To use a base box you built locally with .setup/vagrant/base-box/build-base-box-<arch>.sh (VirtualBox only):
+#
+# LOCAL_BOX=1 vagrant up
+#
 #
 # If you want to install extra packages (such as rpi or matlab), you need to have the environment
 # variable EXTRA set. The easiest way to do this is doing:
@@ -156,8 +160,15 @@ Vagrant.configure(2) do |config|
   arm = arch == 'arm64' || arch == 'aarch64'
   apple_silicon = Vagrant::Util::Platform.darwin? && (arm || (`sysctl -n machdep.cpu.brand_string`.chomp.start_with? 'Apple M'))
   use_prebuilt_version = !ENV.fetch('PREBUILT_VERSION', '').empty?
-  custom_box = ENV.has_key?('VAGRANT_BOX') 
-  base_box = ENV.has_key?('BASE_BOX') || ENV.has_key?('FROM_SCRATCH') || apple_silicon || arm
+  custom_box = ENV.has_key?('VAGRANT_BOX')
+  # LOCAL_BOX=1 uses the box built by .setup/vagrant/base-box/build-base-box-<arch>.sh (VirtualBox only).
+  use_local_box = !custom_box && !ENV.fetch('LOCAL_BOX', '').empty?
+  local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
+                             "ubuntu-22.04-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
+  if use_local_box && !File.file?(local_box_file)
+    abort "LOCAL_BOX is set but #{local_box_file} doesn't exist; build it with .setup/vagrant/base-box/build-base-box-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}.sh"
+  end
+  base_box = ENV.has_key?('BASE_BOX') || ENV.has_key?('FROM_SCRATCH') || apple_silicon || arm || use_local_box
   # The time in seconds that Vagrant will wait for the machine to boot and be accessible.
   config.vm.boot_timeout = 600
 
@@ -209,7 +220,11 @@ Vagrant.configure(2) do |config|
   config.vm.provider 'virtualbox' do |vb, override|
     vb_box = config.vm.box
     unless custom_box
-      if base_box || ON_CI
+      if use_local_box
+        vb_box = 'ubuntu-22.04-local'
+        override.vm.box = vb_box
+        override.vm.box_url = local_box_file
+      elsif base_box || ON_CI
         vb_box = base_boxes[:base]
         override.vm.box = vb_box
       else
