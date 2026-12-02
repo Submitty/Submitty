@@ -91,7 +91,7 @@
     "node-fetch": "^2.7.0",
     "nyc": "^18.0.0",
     "patch-package": "^8.0.1",
-    "postcss-html": "^2.0.0",
+    "postcss-html": "^2.0.1",
     "prettier": "^3.9.10",
     "regenerator-runtime": "^0.14.1",
     "stylelint": "^17.16.0",
