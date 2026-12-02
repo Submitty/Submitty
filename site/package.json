@@ -92,7 +92,7 @@
     "nyc": "^18.0.0",
     "patch-package": "^8.0.1",
     "postcss-html": "^2.0.1",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.1",
     "regenerator-runtime": "^0.14.1",
     "stylelint": "^17.16.0",
     "stylelint-config-standard": "^40.0.0",
