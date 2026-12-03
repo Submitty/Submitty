@@ -3058,6 +3058,13 @@ ALTER TABLE ONLY public.viewed_responses
 
 
 --
+-- Name: electronic_gradeable_data_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX electronic_gradeable_data_user_id_idx ON public.electronic_gradeable_data USING btree (user_id);
+
+
+--
 -- Name: forum_posts_history_edit_timestamp_index; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3083,6 +3090,13 @@ CREATE INDEX forum_upducks_post_id_idx ON public.forum_upducks USING btree (post
 --
 
 CREATE INDEX gradeable_allowed_minutes_override_g_id_idx ON public.gradeable_allowed_minutes_override USING btree (g_id);
+
+
+--
+-- Name: gradeable_anon_g_id_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX gradeable_anon_g_id_user_id_idx ON public.gradeable_anon USING btree (g_id, user_id);
 
 
 --
@@ -3181,6 +3195,24 @@ CREATE INDEX posts_parent_id_idx ON public.posts USING btree (parent_id);
 --
 
 CREATE INDEX posts_thread_id_idx ON public.posts USING btree (thread_id);
+-- Name: queue_active_time_in_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX queue_active_time_in_idx ON public.queue USING btree (time_in) WHERE (current_state = ANY (ARRAY['waiting'::text, 'being_helped'::text]));
+
+
+--
+-- Name: queue_time_in_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX queue_time_in_idx ON public.queue USING btree (time_in);
+
+
+--
+-- Name: queue_user_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX queue_user_id_idx ON public.queue USING btree (user_id);
 
 
 --
