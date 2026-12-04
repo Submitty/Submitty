@@ -669,7 +669,7 @@ progress::-webkit-progress-value {
 }
 
 .banner {
-    border: solid 6px var(--important-post);
+    border: solid 6px var(--text-black);
     position: relative;
     display: block;
     width: fit-content;
