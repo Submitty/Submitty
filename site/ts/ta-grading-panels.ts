@@ -154,7 +154,6 @@ function setMultiPanelModeVisiblities() {
         .filter((position) => taLayoutDet.currentActivePanels[position])
         .map((position) => taLayoutDet.currentTwoPanels[position]);
     panelElements.forEach((panel) => {
-
         if (shownPanels.includes(panel.str)) {
             $(`#${panel.str}`).toggle(true);
 
