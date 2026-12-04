@@ -109,5 +109,38 @@ describe('ReceivedMarkForm', () => {
                 cy.get('br').should('exist');
             });
         });
+
+        it('renders students without the mark', () => {
+            cy.mount(ReceivedMarkForm, {
+                props: {
+                    show: true,
+                    componentTitle: 'Q1',
+                    markTitle: 'Full Credit',
+                    stats: makeStats(),
+                    studentLinks: [{ name: 'alice', url: '/grade?who_id=alice' }],
+                    studentLinksWithoutMark: [{ name: 'dave', url: '/grade?who_id=dave' }],
+                },
+            });
+            cy.contains('Students without mark (1):').should('be.visible');
+            cy.get('[data-testid="student-names-without-mark"]').within(() => {
+                cy.contains('a', 'dave').should('be.visible');
+                cy.contains('a', 'alice').should('not.exist');
+            });
+        });
+
+        it('shows zero when every graded student has the mark', () => {
+            cy.mount(ReceivedMarkForm, {
+                props: {
+                    show: true,
+                    componentTitle: 'Q1',
+                    markTitle: 'Full Credit',
+                    stats: makeStats(),
+                    studentLinks: [],
+                    studentLinksWithoutMark: [],
+                },
+            });
+            cy.contains('Students without mark (0):').should('be.visible');
+            cy.get('[data-testid="student-names-without-mark"] a').should('not.exist');
+        });
     });
 });

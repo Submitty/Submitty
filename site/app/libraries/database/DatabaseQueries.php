@@ -3675,6 +3675,48 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
     }
 
     /**
+     * Gets submitters graded on the mark's component who did not receive the mark
+     * @return string[]
+     */
+    public function getGradedSubmittersWithoutMark(Mark $mark, User $grader, Gradeable $gradeable, string $anon, bool $all_sections): array {
+        $type = $gradeable->isTeamAssignment() ? "team" : "user";
+        $table = $type === 'team' ? 'gradeable_teams' : 'users';
+        $id_column = "u.{$type}_id";
+        $joins = '';
+        $params = [];
+
+        if ($type === 'user' && $anon !== 'unblind') {
+            $id_column = 'ga.anon_id';
+            $joins .= ' JOIN gradeable_anon ga ON ga.user_id = u.user_id AND ga.g_id = gd.g_id';
+        }
+        if (!$all_sections) {
+            $section = $gradeable->isGradeByRegistration() ? 'registration' : 'rotating';
+            $joins .= " JOIN grading_{$section} gr ON gr.sections_{$section}_id = u.{$section}_section AND gr.user_id = ?";
+            if ($section === 'rotating') {
+                $joins .= ' AND gr.g_id = gd.g_id';
+            }
+            $params[] = $grader->getId();
+        }
+        array_push($params, $mark->getComponent()->getId(), $mark->getId());
+
+        $this->course_db->query(
+            "SELECT DISTINCT {$id_column} AS submitter_id
+            FROM gradeable_component_data gcd
+                JOIN gradeable_data gd ON gd.gd_id = gcd.gd_id
+                JOIN {$table} u ON u.{$type}_id = gd.gd_{$type}_id
+                {$joins}
+            WHERE gcd.gc_id = ?
+                AND NOT EXISTS (
+                    SELECT 1 FROM gradeable_component_mark_data gcmd
+                    WHERE gcmd.gd_id = gcd.gd_id AND gcmd.gcm_id = ?
+                )
+            ORDER BY submitter_id",
+            $params
+        );
+        return array_column($this->course_db->rows(), 'submitter_id');
+    }
+
+    /**
      * Finds the viewed time for a specific user on a team.
      * Assumes team_ids are unique (cannot be used for 2 different gradeables)
      *

@@ -55,7 +55,7 @@ declare global {
     }
 }
 
-type Stats = { section_submitter_count: string; total_submitter_count: string; section_graded_component_count: string; total_graded_component_count: string; section_total_component_count: string; total_total_component_count: string; submitter_ids: string[]; submitter_anon_ids: Record<string, string> };
+type Stats = { section_submitter_count: string; total_submitter_count: string; section_graded_component_count: string; total_graded_component_count: string; section_total_component_count: string; total_total_component_count: string; submitter_ids: string[]; submitter_ids_without_mark: string[]; submitter_anon_ids: Record<string, string> };
 type Gradeable = {
     id: string;
     precision: number;
@@ -1827,14 +1827,14 @@ function toggleDOMCustomMark(component_id: number) {
 /**
  * Computes student links for the mark stats popup.
  */
-function computeStudentLinks(stats: Stats): { name: string; url: string }[] {
+function computeStudentLinks(ids: string[], stats: Stats): { name: string; url: string }[] {
     const loc = window.location.href.split('?');
     let base = loc[0];
     if (base.endsWith('update')) {
         base = `${base.slice(0, -6)}grading/grade`;
     }
     const params = new URLSearchParams(loc[1] ?? '');
-    return stats.submitter_ids.map((id) => {
+    return ids.map((id) => {
         params.set('who_id', stats.submitter_anon_ids[id] ?? id);
         return { name: id, url: `${base}?${params.toString()}` };
     });
@@ -1854,7 +1854,8 @@ function openMarkStatsPopup(component_title: string, mark_title: string, stats: 
         return;
     }
 
-    const studentLinks = computeStudentLinks(stats);
+    const studentLinks = computeStudentLinks(stats.submitter_ids, stats);
+    const studentLinksWithoutMark = computeStudentLinks(stats.submitter_ids_without_mark, stats);
 
     updateVueComponent(el, {
         show: true,
@@ -1862,6 +1863,7 @@ function openMarkStatsPopup(component_title: string, mark_title: string, stats: 
         markTitle: mark_title,
         stats: stats,
         studentLinks: studentLinks,
+        studentLinksWithoutMark: studentLinksWithoutMark,
     });
 }
 

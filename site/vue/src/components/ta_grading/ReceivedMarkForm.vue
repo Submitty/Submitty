@@ -9,6 +9,7 @@ export interface MarkStats {
     section_total_component_count: string;
     total_total_component_count: string;
     submitter_ids: string[];
+    submitter_ids_without_mark?: string[];
     submitter_anon_ids: Record<string, string>;
 }
 
@@ -17,13 +18,16 @@ export interface StudentLink {
     url: string;
 }
 
-defineProps<{
+withDefaults(defineProps<{
     show: boolean;
     componentTitle: string;
     markTitle: string;
     stats: MarkStats | null;
     studentLinks: StudentLink[];
-}>();
+    studentLinksWithoutMark?: StudentLink[];
+}>(), {
+    studentLinksWithoutMark: () => [],
+});
 
 const emit = defineEmits<{
     close: [];
@@ -59,7 +63,7 @@ const emit = defineEmits<{
       (<span data-testid="total-total-component-count">{{ stats?.total_total_component_count ?? '0' }}</span>)
       <br>
       <br>
-      <strong>Students:</strong>
+      <strong>Students with mark:</strong>
       <br>
       <span data-testid="student-names">
         <template v-if="studentLinks.length > 0">
@@ -76,6 +80,20 @@ const emit = defineEmits<{
         <template v-else>
           <br>
         </template>
+      </span>
+      <br>
+      <br>
+      <strong>Students without mark ({{ studentLinksWithoutMark.length }}):</strong>
+      <br>
+      <span data-testid="student-names-without-mark">
+        <span
+          v-for="(student, index) in studentLinksWithoutMark"
+          :key="student.name"
+        >
+          <a :href="student.url">{{ student.name }}</a><span
+            v-if="index < studentLinksWithoutMark.length - 1"
+          >, </span>
+        </span>
       </span>
     </div>
   </Popup>
