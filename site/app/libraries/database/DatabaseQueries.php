@@ -5082,6 +5082,7 @@ SQL;
 
     /**
      * Get the peer feedback from a student left for others on a gradeable, grouped by the student they graded
+     * (or by the team they graded, for team gradeables)
      *
      * @param string $grader_id
      * @param string $gradeable_id
@@ -5090,7 +5091,7 @@ SQL;
     public function getPeerParticipationForGrader(string $grader_id, string $gradeable_id): array {
         $result = [];
         $this->course_db->query(
-            "SELECT gd.gd_user_id, gc.gc_id, gc.gc_title, gc.gc_max_value, 
+            "SELECT COALESCE(gd.gd_user_id, gd.gd_team_id) AS graded_id, gc.gc_id, gc.gc_title, gc.gc_max_value,
                 CASE
                     WHEN COUNT(gcm.gcm_id) = 0 AND gcd.gcd_score = 0 THEN NULL
                     ELSE LEAST(GREATEST(
@@ -5105,17 +5106,16 @@ SQL;
                 AND gcmd.gcd_grader_id = gcd.gcd_grader_id
             LEFT JOIN gradeable_component_mark gcm ON gcm.gcm_id = gcmd.gcm_id
             WHERE gcd.gcd_grader_id = ? AND gd.g_id = ? AND gc.gc_is_peer = true
-                AND gd.gd_user_id IS NOT NULL
-            GROUP BY gd.gd_user_id, gc.gc_id, gc.gc_title, gc.gc_max_value, gc.gc_order,
+            GROUP BY graded_id, gc.gc_id, gc.gc_title, gc.gc_max_value, gc.gc_order,
                 gc.gc_default, gc.gc_lower_clamp, gc.gc_upper_clamp,
                 gcd.gcd_score
-            ORDER BY gd.gd_user_id, gc.gc_order",
+            ORDER BY graded_id, gc.gc_order",
             [$grader_id, $gradeable_id]
         );
 
         foreach ($this->course_db->rows() as $row) {
-            $result[$row['gd_user_id']]['overall_comment'] ??= null;
-            $result[$row['gd_user_id']]['components'][] = [
+            $result[$row['graded_id']]['overall_comment'] ??= null;
+            $result[$row['graded_id']]['components'][] = [
                 'title' => $row['gc_title'],
                 'score' => $row['total_score'] !== null ? (float) $row['total_score'] : null,
                 'max' => (float) $row['gc_max_value'],
@@ -5123,16 +5123,16 @@ SQL;
         }
 
         $this->course_db->query(
-            "SELECT goc_user_id, goc_overall_comment
+            "SELECT COALESCE(goc_user_id, goc_team_id) AS graded_id, goc_overall_comment
             FROM gradeable_data_overall_comment
-            WHERE goc_grader_id = ? AND g_id = ? AND goc_user_id IS NOT NULL
-            ORDER BY goc_user_id",
+            WHERE goc_grader_id = ? AND g_id = ?
+            ORDER BY graded_id",
             [$grader_id, $gradeable_id]
         );
 
         foreach ($this->course_db->rows() as $row) {
-            $result[$row['goc_user_id']]['overall_comment'] = $row['goc_overall_comment'];
-            $result[$row['goc_user_id']]['components'] ??= [];
+            $result[$row['graded_id']]['overall_comment'] = $row['goc_overall_comment'];
+            $result[$row['graded_id']]['components'] ??= [];
         }
 
         ksort($result);
@@ -5310,6 +5310,28 @@ SQL;
             $return[] = $id['user_id'];
         }
         return $return;
+    }
+
+    /**
+     * Get the teams a student has to peer grade on a team gradeable.
+     * Peer grading is assigned student to student, so this gets the teams of the assigned students.
+     * Assigned students who are not on a team are left out.
+     *
+     * @param string $gradeable_id
+     * @param string $grader_id
+     * @return string[]
+     */
+    public function getPeerAssignedTeams(string $gradeable_id, string $grader_id): array {
+        $this->course_db->query(
+            "SELECT DISTINCT t.team_id
+            FROM peer_assign pa
+            JOIN teams t ON t.user_id = pa.user_id AND t.state = 1
+            JOIN gradeable_teams gt ON gt.team_id = t.team_id AND gt.g_id = pa.g_id
+            WHERE pa.g_id = ? AND pa.grader_id = ?
+            ORDER BY t.team_id",
+            [$gradeable_id, $grader_id]
+        );
+        return array_column($this->course_db->rows(), 'team_id');
     }
 
     public function getNumPeerComponents($g_id) {

@@ -2014,86 +2014,123 @@ HTML;
     /**
      * Render the Peer Participation panel
      *
+     * For team gradeables, each team member's peer grading is shown separately,
+     * since peer grading is done by the students and not by the team.
+     *
      * @param GradedGradeable $graded_gradeable
      * @param bool $anonymize Show anonymous IDs instead of real user IDs
      * @return string
      */
     public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable, bool $anonymize = false): string {
         $submitter = $graded_gradeable->getSubmitter();
-        $entries = [];
-        $ungraded = [];
-        $assigned_count = 0;
-        $graded_count = 0;
-        $partial_count = 0;
+        $gradeable_id = $graded_gradeable->getGradeable()->getId();
         $peer_component_count = count(array_filter(
             $graded_gradeable->getGradeable()->getComponents(),
             fn ($component) => $component->isPeerComponent()
         ));
-        if (!$submitter->isTeam()) {
-            $gradeable_id = $graded_gradeable->getGradeable()->getId();
-            $participation = $this->core->getQueries()->getPeerParticipationForGrader(
-                $submitter->getId(),
-                $gradeable_id
-            );
-            // Students this student was assigned to peer grade but has not graded anything for
-            $graded_ids = array_map('strval', array_keys($participation));
-            $assigned_ids = array_values(array_unique($this->core->getQueries()->getPeerAssignment($gradeable_id, $submitter->getId())));
-            $ungraded_ids = array_values(array_diff($assigned_ids, $graded_ids));
-            sort($ungraded_ids);
-            $assigned_count = count($assigned_ids);
-            // A student only counts as graded once every peer component has been graded
-            foreach ($assigned_ids as $assigned_id) {
-                if (isset($participation[$assigned_id])) {
-                    if (count($participation[$assigned_id]['components']) >= $peer_component_count) {
-                        $graded_count++;
-                    }
-                    else {
-                        $partial_count++;
-                    }
-                }
+        $graders = [];
+        if ($submitter->isTeam()) {
+            $member_ids = $submitter->getTeam()->getMemberUserIds();
+            sort($member_ids);
+            $member_anon_ids = $member_ids !== [] ? $this->core->getQueries()->getAnonId($member_ids, $gradeable_id) : [];
+            foreach ($member_ids as $member_id) {
+                $assigned_ids = $this->core->getQueries()->getPeerAssignedTeams($gradeable_id, $member_id);
+                $graders[] = array_merge(
+                    ['display_id' => $anonymize ? ($member_anon_ids[$member_id] ?? 'Unknown') : $member_id],
+                    $this->getPeerParticipation($member_id, $gradeable_id, $assigned_ids, $peer_component_count, true, $anonymize)
+                );
             }
-
-            $user_ids = array_merge($graded_ids, $ungraded_ids);
-            if ($user_ids !== []) {
-                // One batched query for both modes
-                $anon_ids = $this->core->getQueries()->getAnonId($user_ids, $gradeable_id);
-                $grade_url = $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'grade']);
-                $student_link = static function (string $user_id) use ($anon_ids, $anonymize, $grade_url): array {
-                    $anon_id = $anon_ids[$user_id] ?? null;
-                    return [
-                        'display_id' => $anonymize ? ($anon_id ?? 'Unknown') : $user_id,
-                        'grade_url' => $anon_id !== null
-                            ? $grade_url . '?' . http_build_query(['who_id' => $anon_id])
-                            : null,
-                    ];
-                };
-                foreach ($participation as $user_id => $data) {
-                    $graded_id = (string) $user_id;
-                    // A student can have graded someone who was later unassigned from them
-                    $entries[] = array_merge($data, $student_link($graded_id), [
-                        'assigned' => in_array($graded_id, $assigned_ids, true),
-                        'fully_graded' => count($data['components']) >= $peer_component_count,
-                    ]);
-                }
-                foreach ($ungraded_ids as $user_id) {
-                    $ungraded[] = $student_link($user_id);
-                }
-                if ($anonymize) {
-                    $by_display_id = static fn (array $a, array $b): int => strcmp($a['display_id'], $b['display_id']);
-                    usort($entries, $by_display_id);
-                    usort($ungraded, $by_display_id);
-                }
+            if ($anonymize) {
+                usort($graders, static fn (array $a, array $b): int => strcmp($a['display_id'], $b['display_id']));
             }
         }
+        else {
+            $assigned_ids = array_values(array_unique($this->core->getQueries()->getPeerAssignment($gradeable_id, $submitter->getId())));
+            $graders[] = array_merge(
+                ['display_id' => $submitter->getId()],
+                $this->getPeerParticipation($submitter->getId(), $gradeable_id, $assigned_ids, $peer_component_count, false, $anonymize)
+            );
+        }
         return $this->core->getOutput()->renderTwigTemplate("grading/electronic/PeerParticipationPanel.twig", [
-            'participation' => $entries,
-            'ungraded' => $ungraded,
-            'assigned_count' => $assigned_count,
-            'graded_count' => $graded_count,
-            'partial_count' => $partial_count,
+            'graders' => $graders,
             'peer_component_count' => $peer_component_count,
             'is_team' => $submitter->isTeam()
         ]);
+    }
+
+    /**
+     * Get what one student has peer graded, and what they still have left to grade
+     *
+     * @param string $grader_id
+     * @param string $gradeable_id
+     * @param string[] $assigned_ids Students (or teams, for team gradeables) the grader is assigned to grade
+     * @param int $peer_component_count
+     * @param bool $is_team The graded submitters are teams
+     * @param bool $anonymize Show anonymous IDs instead of real IDs
+     * @return array<string, mixed>
+     */
+    private function getPeerParticipation(string $grader_id, string $gradeable_id, array $assigned_ids, int $peer_component_count, bool $is_team, bool $anonymize): array {
+        $entries = [];
+        $ungraded = [];
+        $graded_count = 0;
+        $partial_count = 0;
+        $participation = $this->core->getQueries()->getPeerParticipationForGrader($grader_id, $gradeable_id);
+        // Students (or teams) this student was assigned to peer grade but has not graded anything for
+        $graded_ids = array_map('strval', array_keys($participation));
+        $ungraded_ids = array_values(array_diff($assigned_ids, $graded_ids));
+        sort($ungraded_ids);
+        // A student only counts as graded once every peer component has been graded
+        foreach ($assigned_ids as $assigned_id) {
+            if (isset($participation[$assigned_id])) {
+                if (count($participation[$assigned_id]['components']) >= $peer_component_count) {
+                    $graded_count++;
+                }
+                else {
+                    $partial_count++;
+                }
+            }
+        }
+
+        $user_ids = array_merge($graded_ids, $ungraded_ids);
+        if ($user_ids !== []) {
+            // One batched query for both modes
+            $anon_ids = $is_team
+                ? $this->core->getQueries()->getTeamAnonId($user_ids)
+                : $this->core->getQueries()->getAnonId($user_ids, $gradeable_id);
+            $grade_url = $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'grade']);
+            $student_link = static function (string $user_id) use ($anon_ids, $anonymize, $grade_url): array {
+                $anon_id = $anon_ids[$user_id] ?? null;
+                return [
+                    'display_id' => $anonymize ? ($anon_id ?? 'Unknown') : $user_id,
+                    'grade_url' => $anon_id !== null
+                        ? $grade_url . '?' . http_build_query(['who_id' => $anon_id])
+                        : null,
+                ];
+            };
+            foreach ($participation as $user_id => $data) {
+                $graded_id = (string) $user_id;
+                // A student can have graded someone who was later unassigned from them
+                $entries[] = array_merge($data, $student_link($graded_id), [
+                    'assigned' => in_array($graded_id, $assigned_ids, true),
+                    'fully_graded' => count($data['components']) >= $peer_component_count,
+                ]);
+            }
+            foreach ($ungraded_ids as $user_id) {
+                $ungraded[] = $student_link($user_id);
+            }
+            if ($anonymize) {
+                $by_display_id = static fn (array $a, array $b): int => strcmp($a['display_id'], $b['display_id']);
+                usort($entries, $by_display_id);
+                usort($ungraded, $by_display_id);
+            }
+        }
+        return [
+            'participation' => $entries,
+            'ungraded' => $ungraded,
+            'assigned_count' => count($assigned_ids),
+            'graded_count' => $graded_count,
+            'partial_count' => $partial_count
+        ];
     }
 
     /**
