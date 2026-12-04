@@ -962,8 +962,10 @@ function autoResize() {
     if (filterCheckbox.checked) {
         textareas.forEach((textarea) => {
             adjustHeight(textarea);
+            textarea.style.overflow = 'hidden';
         });
         Cookies.set('expand_row_heights', 'true');
+        
     }
     else {
         textareas.forEach((textarea) => {
