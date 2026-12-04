@@ -965,11 +965,11 @@ function autoResize() {
             textarea.style.overflow = 'hidden';
         });
         Cookies.set('expand_row_heights', 'true');
-        
     }
     else {
         textareas.forEach((textarea) => {
             minimizeHeight(textarea);
+            textarea.style.overflow = '';
         });
         Cookies.set('expand_row_heights', 'false');
     }
