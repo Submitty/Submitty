@@ -20,11 +20,11 @@ class PostRepository extends EntityRepository {
             ->leftJoin('post.history', 'history')
             ->leftJoin('post.attachments', 'attachments')
             ->join('post.author', 'author')
-            ->join('history.edit_author', 'edit_author')
+            ->leftJoin('history.edit_author', 'edit_author')
             ->where('post.id = :post_id')
             ->setParameter('post_id', $post_id);
 
-        return $qb->getQuery()->getSingleResult();
+        return $qb->getQuery()->getOneOrNullResult();
     }
 
     public function getPostDetail(int $post_id): ?Post {

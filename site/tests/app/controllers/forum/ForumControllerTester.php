@@ -156,4 +156,61 @@ class ForumControllerTester extends BaseUnitTest {
         $this->expectExceptionMessage('post loaded');
         $controller->getSinglePost();
     }
+
+    public function testGetHistoryFailsForMissingPost(): void {
+        $_POST = ['post_id' => '999'];
+        $core = $this->createMockCore([], ['access_grading' => true]);
+        $repo = $this->createMock(PostRepository::class);
+        $repo->method('getPostWithHistory')->willReturn(null);
+        $core->getCourseEntityManager()->method('getRepository')->willReturn($repo);
+
+        (new ForumController($core))->getHistory();
+
+        $response = json_decode($core->getOutput()->getOutput(), true);
+        $this->assertSame('fail', $response['status']);
+        $this->assertSame('Invalid post id : 999', $response['message']);
+    }
+
+    private function limitHistoryAuthorDetails(bool $access_full_grading, array $entry): array {
+        $core = $this->createMockCore([], ['access_grading' => true, 'access_full_grading' => $access_full_grading]);
+        $method = new \ReflectionMethod(ForumController::class, 'limitHistoryAuthorDetails');
+        return $method->invoke(new ForumController($core), $entry);
+    }
+
+    private function historyEntry(): array {
+        return [
+            'user' => 'jdoe',
+            'user_info' => [
+                'given_name' => 'Jane',
+                'family_name' => 'Doe',
+                'user_email' => 'jdoe@example.com',
+                'pronouns' => '',
+                'display_pronouns' => false,
+            ],
+        ];
+    }
+
+    public function testHistoryAuthorDetailsAreKeptForFullAccessGraders(): void {
+        $this->assertSame($this->historyEntry(), $this->limitHistoryAuthorDetails(true, $this->historyEntry()));
+    }
+
+    public function testHistoryAuthorDetailsAreHiddenFromLimitedAccessGraders(): void {
+        $entry = $this->limitHistoryAuthorDetails(false, $this->historyEntry());
+        $this->assertSame('', $entry['user']);
+        $this->assertSame('Jane', $entry['user_info']['given_name']);
+        $this->assertSame('D', $entry['user_info']['family_name']);
+        $this->assertArrayNotHasKey('user_email', $entry['user_info']);
+    }
+
+    public function testHistoryAnonymousPlaceholderStaysAnonymousForLimitedAccessGraders(): void {
+        $entry = [
+            'user' => '',
+            'user_info' => ['given_name' => 'Anonymous', 'family_name' => '', 'email' => '', 'pronouns' => '', 'display_pronouns' => false],
+        ];
+        $result = $this->limitHistoryAuthorDetails(false, $entry);
+        $this->assertSame('', $result['user']);
+        $this->assertSame('Anonymous', $result['user_info']['given_name']);
+        $this->assertSame('', $result['user_info']['family_name']);
+        $this->assertArrayNotHasKey('email', $result['user_info']);
+    }
 }

@@ -1356,6 +1356,9 @@ class ForumController extends AbstractController {
         $post_id = $_POST["post_id"];
         $output = [];
         $post = $repo->getPostWithHistory($post_id);
+        if (is_null($post)) {
+            return $this->core->getOutput()->renderJsonFail("Invalid post id : {$post_id}");
+        }
 
         $GLOBALS['totalAttachments'] = 0;
         $edit_id = 0;
@@ -1383,7 +1386,7 @@ class ForumController extends AbstractController {
             $tmp['user_info'] = $emptyAuthor ? ['given_name' => 'Anonymous', 'family_name' => '', 'email' => '', 'pronouns' => '', 'display_pronouns' => false ] : $version->getEditAuthor()->getDisplayInfo();
             $tmp['is_staff_post'] = $version->getEditAuthor()->accessFullGrading();
             $tmp['post_time'] = DateUtils::parseDateTime($version->getEditTimestamp(), $this->core->getConfig()->getTimezone())->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
-            $output[] = $tmp;
+            $output[] = $this->limitHistoryAuthorDetails($tmp);
             $edit_id++;
         }
         if (count($output) == 0) {
@@ -1410,9 +1413,25 @@ class ForumController extends AbstractController {
             $tmp['user_info'] = $emptyAuthor ? ['given_name' => 'Anonymous', 'family_name' => '', 'email' => '', 'pronouns' => '', 'display_pronouns' => false ] : $post->getAuthor()->getDisplayInfo();
             $tmp['is_staff_post'] = !$emptyAuthor && $post->getAuthor()->accessFullGrading();
             $tmp['post_time'] = DateUtils::parseDateTime($post->getTimestamp(), $this->core->getConfig()->getTimezone())->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
-            $output[] = $tmp;
+            $output[] = $this->limitHistoryAuthorDetails($tmp);
         }
         return $this->core->getOutput()->renderJsonSuccess($output);
+    }
+
+    /**
+     * Only instructors and full-access graders may see an author's full name, user ID and email,
+     * matching createPost(). Limited-access graders only get the "Given F." display name. The client
+     * hides the "show full user information" button when 'user' is empty, so blanking it here is enough.
+     * Anonymous entries have already been replaced with the "Anonymous" placeholder by this point.
+     */
+    private function limitHistoryAuthorDetails(array $entry): array {
+        if ($this->core->getUser()->accessFullGrading()) {
+            return $entry;
+        }
+        $entry['user'] = '';
+        $entry['user_info']['family_name'] = mb_substr($entry['user_info']['family_name'], 0, 1);
+        unset($entry['user_info']['user_email'], $entry['user_info']['email']);
+        return $entry;
     }
 
     public function modifyAnonymous($author) {
