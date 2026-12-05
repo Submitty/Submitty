@@ -52,8 +52,10 @@ runs:
 
     - name: Make setup-node's Node.js available to login shells
       run: |
-        # install_site.sh builds the site through `su -`, which resets PATH and
-        # would otherwise use the Node.js preinstalled in /usr/local/bin.
+        # .setup/testing/setup.sh builds the site with install_site.sh, which runs
+        # npm through `su - submitty_php`. That login shell resets PATH and would
+        # otherwise use the Node.js preinstalled in /usr/local/bin. (setup.sh's
+        # PATH line in ~/.profile is skipped: the runner image adds a ~/.bash_profile.)
         for tool in node npm npx; do
           sudo ln -sf "$(command -v "${tool}")" "/usr/local/bin/${tool}"
         done
