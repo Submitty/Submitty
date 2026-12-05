@@ -12,7 +12,7 @@ const RENDER_OPTIONS = {
     scale: parseFloat(localStorage.getItem('pdf-scale')) || 1,
     rotate: parseInt(localStorage.getItem('pdf-rotate')) || 0,
     studentPopup: false,
-    minScale: 1,
+    minScale: 0.25,
     maxScale: 5,
 };
 
@@ -28,7 +28,13 @@ const GENERAL_INFORMATION = {
     let timeout = null;
     window.triggerPDFScale = (delta) => {
         clearTimeout(timeout);
-        timeout = setTimeout(() => rescalePDF(RENDER_OPTIONS.scale + delta), 100);
+        timeout = setTimeout(() => {
+            const nextScale = Math.round((RENDER_OPTIONS.scale + delta) * 100) / 100;
+            const clampedScale = Math.min(RENDER_OPTIONS.maxScale, Math.max(RENDER_OPTIONS.minScale, nextScale));
+            if (clampedScale !== RENDER_OPTIONS.scale) {
+                rescalePDF(clampedScale);
+            }
+        }, 100);
     };
 }
 

@@ -319,7 +319,8 @@ function restoreOriginalImage(): void {
 }
 
 // Matches minScale/maxScale for PDFs in PDFEmbedded.js, which shares the zoom controls
-const MIN_IMAGE_ZOOM = 1;
+const MIN_IMAGE_ZOOM = 0.25;
+const DEFAULT_IMAGE_ZOOM = 1;
 const MAX_IMAGE_ZOOM = 5;
 
 // The original <img> holds the zoom state because it survives swaps with the MarkerView.
@@ -340,7 +341,7 @@ function getSavedImageZoom(): number {
     catch {
         // Use the default when browser storage is unavailable.
     }
-    return MIN_IMAGE_ZOOM;
+    return DEFAULT_IMAGE_ZOOM;
 }
 
 function initImageZoom(): void {
