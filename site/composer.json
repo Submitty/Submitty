@@ -24,7 +24,7 @@
     "cboden/ratchet": "0.4.4",
     "doctrine/dbal": "3.8.3",
     "doctrine/orm": "3.7.6",
-    "egulias/email-validator": "4.0.4",
+    "egulias/email-validator": "4.0.5",
     "lcobucci/jwt": "5.6.1",
     "league/commonmark": "2.10.7",
     "maennchen/zipstream-php": "3.1.1",
