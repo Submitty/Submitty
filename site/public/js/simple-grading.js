@@ -345,10 +345,13 @@ function generateCheckpointCookie(user_id, g_id, old_scores, new_scores) {
 }
 
 function adjustHeight(el) {
-    el.style.height = (el.scrollHeight > el.clientHeight) ? `${el.scrollHeight}px` : '30px';
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
 }
 function minimizeHeight(el) {
-    el.style.height = '30px';
+    if (document.getElementById('expand-row-heights')?.checked === false) {
+        el.style.height = '30px';
+    }
 }
 
 function setupCheckboxCells() {
@@ -955,18 +958,28 @@ function numericSocketHandler(elem_id, anon_id, value, total) {
     }
 }
 
+function handleEventListener(event) {
+    adjustHeight(event.target);
+}
+
 function autoResize() {
     const filterCheckbox = document.getElementById('expand-row-heights');
+    if (!filterCheckbox) {
+        return;
+    }
+
     const textareas = document.querySelectorAll('textarea');
 
     if (filterCheckbox.checked) {
         textareas.forEach((textarea) => {
             adjustHeight(textarea);
+            textarea.addEventListener('input', handleEventListener);
         });
         Cookies.set('expand_row_heights', 'true');
     }
     else {
         textareas.forEach((textarea) => {
+            textarea.removeEventListener('input', handleEventListener);
             minimizeHeight(textarea);
         });
         Cookies.set('expand_row_heights', 'false');
