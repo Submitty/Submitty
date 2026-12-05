@@ -30,7 +30,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', '0.9', '5.1'])('defaults to 100%% for saved preference %s', (saved) => {
+test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', '0.2', '5.1'])('defaults to 100%% for saved preference %s', (saved) => {
     if (saved !== null) {
         localStorage.setItem('image-scale', saved);
     }
@@ -100,16 +100,37 @@ test('keeps the minimum, maximum, and ten percent button increments', () => {
     const img = addImage();
     window.initImageZoom();
     window.zoomImage(-0.1);
-    expect(img.dataset.zoom).toBe('1');
+    expect(img.dataset.zoom).toBe('0.9');
+    expect(parseFloat(img.style.width)).toBeCloseTo(180);
+    expect(document.getElementById('file-zoom-display').textContent).toBe('90%');
+    for (let i = 0; i < 10; i++) {
+        window.zoomImage(-0.1);
+    }
+    expect(img.dataset.zoom).toBe('0.25');
+    expect(parseFloat(img.style.width)).toBeCloseTo(50);
+    expect(document.getElementById('file-zoom-display').textContent).toBe('25%');
+    expect(localStorage.getItem('image-scale')).toBe('0.25');
+
     window.zoomImage(0.1);
-    expect(img.dataset.zoom).toBe('1.1');
-    expect(parseFloat(img.style.width)).toBeCloseTo(220);
-    for (let i = 0; i < 40; i++) {
+    expect(img.dataset.zoom).toBe('0.35');
+    expect(parseFloat(img.style.width)).toBeCloseTo(70);
+    for (let i = 0; i < 50; i++) {
         window.zoomImage(0.1);
     }
     expect(img.dataset.zoom).toBe('5');
     expect(img.style.width).toBe('1000px');
     expect(localStorage.getItem('image-scale')).toBe('5');
+});
+
+test('restores saved zoom levels below 100%', () => {
+    localStorage.setItem('image-scale', '0.5');
+    const img = addImage();
+    window.initImageZoom();
+
+    expect(img.dataset.zoom).toBe('0.5');
+    expect(img.style.width).toBe('100px');
+    expect(img.style.height).toBe('50px');
+    expect(document.getElementById('file-zoom-display').textContent).toBe('50%');
 });
 
 test('keeps zoom controls usable when storage cannot be read or written', () => {
