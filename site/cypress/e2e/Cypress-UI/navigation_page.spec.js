@@ -310,20 +310,16 @@ describe('navigation page', () => {
         };
         validate_navigation_page_sections(sections);
 
-        let found = false;
+        const gradeablesWithPeerGradeButton = [
+            'grading_only_peer_team_homework',
+            'grading_pdf_peer_homework',
+            'grading_pdf_peer_team_homework',
+        ];
+
         cy.get('.gradeable-row').each(($el) => {
-            cy.log($el.text());
-            let count = 2;
-            const text = $el.text();
-            if (text.includes('Peer') && !text.includes('Open')) {
-                if (text.includes('Closed') && !found) {
-                    found = true;
-                }
-                else {
-                    count = 3;
-                }
-            }
-            cy.wrap($el).find('.course-button').should('have.length', count);
+            const gradeableId = $el.attr('data-testid');
+            const expectedCount = gradeablesWithPeerGradeButton.includes(gradeableId) ? 3 : 2;
+            cy.wrap($el).find('.course-button').should('have.length', expectedCount);
         });
     });
 });
