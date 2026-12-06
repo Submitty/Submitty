@@ -3195,6 +3195,9 @@ CREATE INDEX posts_parent_id_idx ON public.posts USING btree (parent_id);
 --
 
 CREATE INDEX posts_thread_id_idx ON public.posts USING btree (thread_id);
+
+
+--
 -- Name: queue_active_time_in_idx; Type: INDEX; Schema: public; Owner: -
 --
 
