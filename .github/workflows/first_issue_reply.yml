@@ -14,8 +14,11 @@ jobs:
     name: First issue reply
     runs-on: ubuntu-latest
 
-    # For some reason, with only issue:write perms the action fails even though that's all we're doing
-    permissions: write-all
+    # Job-level permissions replace the workflow-level ones, so contents: read
+    # must be repeated here for actions/checkout to work.
+    permissions:
+      contents: read
+      issues: write  # read existing comments and post the reply
 
     steps:
       - name: Checkout main repository
