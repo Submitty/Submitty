@@ -811,6 +811,7 @@ class AdminGradeableController extends AbstractController {
                 }
             }
         }
+        $peer_grader_pairs = $this->core->getQueries()->getPeerGradingAssignment($gradeable->getId());
         $this->core->getOutput()->renderTwigOutput('admin/admin_gradeable/AdminGradeableBase.twig', [
             'num_checkpoints' => $num_checkpoints,
             'num_text_components' => $num_text,
@@ -862,7 +863,8 @@ class AdminGradeableController extends AbstractController {
             'rebuild_url' => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'rebuild']),
             'csrf_token' => $this->core->getCsrfToken(),
             'peer' => $gradeable->hasPeerComponent(),
-            'peer_grader_pairs' => $this->core->getQueries()->getPeerGradingAssignment($gradeable->getId()),
+            'peer_grader_pairs' => $peer_grader_pairs,
+            'peer_grading_status' => $this->getPeerGradingStatus($gradeable, $peer_grader_pairs),
             'notebook_builder_url' => $this->core->buildCourseUrl(['notebook_builder', $gradeable->getId()]),
             'hidden_files' => $gradeable->getStringHiddenFiles() ?? "",
             'template_list' => $template_list,
@@ -881,6 +883,29 @@ class AdminGradeableController extends AbstractController {
         $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'popupMarkConflicts');
         $this->core->getOutput()->renderOutput(['admin', 'Gradeable'], 'AdminGradeableEditPeersForm', $gradeable);
         $this->core->getOutput()->renderOutput(['admin', 'Gradeable'], 'AdminGradeableAddPeersForm', $gradeable);
+    }
+
+    /**
+     * How far each peer grader has gotten with their assigned students, for highlighting the peer matrix.
+     * Returns null before peer graders are able to grade. See GradeableUtils::getPeerGradingStatus().
+     *
+     * @param array<string, string[]> $peer_grader_pairs grader id => assigned student ids
+     * @return array<string, array{grader: string, students: array<string, string>}>|null
+     */
+    private function getPeerGradingStatus(Gradeable $gradeable, array $peer_grader_pairs): ?array {
+        $grade_start_date = $gradeable->getGradeStartDate();
+        if (!$gradeable->hasPeerComponent() || $grade_start_date === null || $grade_start_date > $this->core->getDateTimeNow()) {
+            return null;
+        }
+        $peer_component_count = count(array_filter(
+            $gradeable->getComponents(),
+            fn (Component $component) => $component->isPeerComponent()
+        ));
+        return GradeableUtils::getPeerGradingStatus(
+            $peer_grader_pairs,
+            $this->core->getQueries()->getPeerGradedComponentCounts($gradeable->getId()),
+            $peer_component_count
+        );
     }
 
     /**
