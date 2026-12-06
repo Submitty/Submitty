@@ -93,6 +93,16 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
+
+        if (!$this->core->getUser()->accessFullGrading()) {
+            $students = array_values(array_filter(
+                $students,
+                static function (User $user): bool {
+                    return $user->getRegistrationType() !== 'withdrawn';
+                }
+            ));
+        }
+
         $student_ids = array_map(function (User $user) {
             return $user->getId();
         }, $students);
