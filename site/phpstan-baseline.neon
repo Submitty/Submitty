@@ -2356,12 +2356,6 @@ parameters:
 			path: app/controllers/course/CourseMaterialsController.php
 
 		-
-			rawMessage: Unable to resolve the template type T in call to function array_values
-			identifier: argument.templateType
-			count: 1
-			path: app/controllers/course/CourseMaterialsController.php
-
-		-
 			rawMessage: Value assigned to variable $success is never read before being overwritten.
 			identifier: assign.overwritten
 			count: 1
@@ -5375,6 +5369,12 @@ parameters:
 			identifier: argument.type
 			count: 2
 			path: app/libraries/Core.php
+
+		-
+			rawMessage: 'Loose comparison using == between app\entities\course\CourseMaterial and null will always evaluate to false.'
+			identifier: equal.alwaysFalse
+			count: 2
+			path: app/libraries/CourseMaterialsUtils.php
 
 		-
 			rawMessage: 'Loose comparison via "==" between app\entities\course\CourseMaterial and null is not allowed.'
@@ -16435,12 +16435,6 @@ parameters:
 			rawMessage: 'Only booleans are allowed in a ternary operator condition, app\models\gradeable\GradedGradeable|null given.'
 			identifier: ternary.condNotBoolean
 			count: 1
-			path: app/views/submission/HomeworkView.php
-
-		-
-			rawMessage: 'Strict comparison using !== between mixed and null will always evaluate to true.'
-			identifier: notIdentical.alwaysTrue
-			count: 2
 			path: app/views/submission/HomeworkView.php
 
 		-
