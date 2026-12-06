@@ -12,7 +12,7 @@ from sqlalchemy import text
 def delete_expired_sessions(db):
     """Delete the sessions which have expired."""
 
-    return db.execute(
+    deleted_count = db.execute(
         text("""
         WITH deleted AS (
             DELETE FROM sessions
@@ -21,7 +21,8 @@ def delete_expired_sessions(db):
         ) SELECT COUNT(*) FROM deleted
         """)
     ).fetchone()[0]
-
+    db.commit()
+    return deleted_count
 
 def main():
     try:
