@@ -801,6 +801,11 @@ class Access {
                 }
                 return false;
             }
+            // Peer assignments outlive enrollment, so don't allow access to withdrawn or dropped students
+            $submitter_user = $submitter->getUser();
+            if ($submitter_user->getRegistrationType() === 'withdrawn' || $submitter_user->getRegistrationSection() === null) {
+                return false;
+            }
             return in_array($graded_gradeable->getSubmitter()->getId(), $user_ids_to_grade);
         }
     }
