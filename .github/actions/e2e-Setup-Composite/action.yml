@@ -173,7 +173,15 @@ runs:
 
     - name: Set up apache
       run: |
-        sudo add-apt-repository ppa:ondrej/php
+        # setup-php installs PHP from prebuilt files that apt doesn't know about, so installing the
+        # php-fpm package needs a PHP repository: packages.sury.org, like setup_distro.sh
+        # (ppa:ondrej/php is frozen). setup-php adds packages.sury.org itself on some systems, and a
+        # second entry with a different keyring would make apt reject all sources, so check first.
+        if ! apt-get indextargets --no-release-info --format '$(REPO_URI)' | grep '^https://packages.sury.org/php' > /dev/null; then
+          curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
+          sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+          echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/php.list
+        fi
         sudo apt update
         sudo apt-get install \
           apache2 \
