@@ -24,6 +24,7 @@ def delete_expired_sessions(db):
     db.commit()
     return deleted_count
 
+
 def main():
     try:
         db, metadata = database_queries.setup_db()
