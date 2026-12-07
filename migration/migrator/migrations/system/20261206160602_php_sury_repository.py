@@ -136,6 +136,12 @@ def enabled_apt_sources(uri):
         text=True,
         check=False,
     )
+    # Without this, unreadable sources would look like sources without any entries.
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"apt-get could not list the APT sources:\n{result.stderr.strip()}\n"
+            "Fix these errors and rerun the migration."
+        )
     entries = set()
     for line in result.stdout.splitlines():
         repo, _, entry = line.partition(" ")
