@@ -43,6 +43,53 @@ describe('ToggleColumns', () => {
         cy.get('[data-testid="toggle-user-id"]').should('be.checked').and('be.disabled');
     });
 
+    it('starts hidden columns unchecked when no saved preferences exist', () => {
+        cy.mount(ToggleColumns, {
+            props: {
+                columns: ['ta_time'],
+                labels: ['TA Time'],
+                hiddenColumns: ['ta_time'],
+                cookie: 'test_hidden_column_defaults',
+                format: 'json',
+            },
+        });
+        cy.get('[data-testid="toggle-columns"]').click();
+        cy.get('[data-testid="toggle-ta_time"]').should('not.be.checked');
+    });
+
+    it('initializes missing preferences before fill-all and discard', () => {
+        const cookie = 'test_partial_column_preferences';
+        cy.setCookie(cookie, JSON.stringify({ 'first-name': false }));
+        cy.mount(ToggleColumns, {
+            props: {
+                columns: ['first-name', 'last-name', 'ta_time'],
+                labels: ['Given Name', 'Family Name', 'TA Time'],
+                hiddenColumns: ['ta_time'],
+                cookie,
+                format: 'json',
+            },
+        });
+
+        cy.get('[data-testid="toggle-columns"]').click();
+        cy.get('[data-testid="toggle-first-name"]').should('not.be.checked');
+        cy.get('[data-testid="toggle-last-name"]').should('be.checked');
+        cy.get('[data-testid="toggle-ta_time"]').should('not.be.checked');
+        cy.contains('a', 'All On').click();
+        cy.get('[data-testid="toggle-first-name"]').should('be.checked');
+        cy.get('[data-testid="toggle-last-name"]').should('be.checked');
+        cy.get('[data-testid="toggle-ta_time"]').should('be.checked');
+        cy.contains('a', 'All Off').click();
+        cy.get('[data-testid="toggle-first-name"]').should('not.be.checked');
+        cy.get('[data-testid="toggle-last-name"]').should('not.be.checked');
+        cy.get('[data-testid="toggle-ta_time"]').should('not.be.checked');
+
+        cy.get('[data-testid="popup-close-button"]').click();
+        cy.get('[data-testid="toggle-columns"]').click();
+        cy.get('[data-testid="toggle-first-name"]').should('not.be.checked');
+        cy.get('[data-testid="toggle-last-name"]').should('be.checked');
+        cy.get('[data-testid="toggle-ta_time"]').should('not.be.checked');
+    });
+
     ['bits', 'json'].forEach((format) => {
         it(`saves mandatory and optional selections in ${format} preferences`, () => {
             const cookie = `test_saved_columns_${format}`;
