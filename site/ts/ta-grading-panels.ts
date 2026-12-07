@@ -142,7 +142,9 @@ export function toggleFullScreenMode() {
 function activateTopBarButtons() {
     panelElements.forEach((panel) => {
         const panelIsVisible = $(`#${panel.str}`).is(':visible');
+        $(panel.icon).toggleClass('icon-selected', panelIsVisible);
         $(`#${panel.str}_btn`).toggleClass('active', panelIsVisible);
+        $(`#${panel.str}-bin`).toggleClass('active', panelIsVisible);
     });
 }
 
