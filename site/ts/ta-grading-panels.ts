@@ -143,7 +143,7 @@ function activateTopBarButtons() {
     panelElements.forEach((panel) => {
         const panelIsVisible = $(`#${panel.str}`).is(':visible');
         $(`#${panel.str}_btn`).toggleClass('active', panelIsVisible);
-        $(`#${panel.str}-bin`).toggleClass('active', panelIsVisible);
+        $(`#${panel.str}-btn`).toggleClass('active', panelIsVisible);
     });
 }
 
