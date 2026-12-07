@@ -2059,7 +2059,7 @@ class ElectronicGraderController extends AbstractController {
             $progress = round(($graded / $total_submitted) * 100, 1);
 
             if (($_COOKIE["include_bad_submissions"] ?? 'omit') === 'include') {
-                $progress = round(($non_late_graded / $non_late_total_submitted) * 100, 1);
+                $progress = $non_late_total_submitted === 0 ? 100 : round(($non_late_graded / $non_late_total_submitted) * 100, 1);
             }
         }
 
