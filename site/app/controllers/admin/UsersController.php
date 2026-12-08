@@ -1189,6 +1189,11 @@ class UsersController extends AbstractController {
                             }
                         }
                         break;
+                    case "LinkedIn Username":
+                    case "GitHub Username":
+                    case "Personal Webpage":
+                        // Ignore contact columns from exported lists.
+                        break;
                     case "UTC Offset":
                         // Ignore UTC Offset column from exported lists.
                         break;
