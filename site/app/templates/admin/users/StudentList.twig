@@ -28,6 +28,9 @@
                         'legal-last-name',
                         'email',
                         'secondary-email',
+                        'linkedin-username',
+                        'github-username',
+                        'personal-webpage',
                     ],
                     'labels': [
                         'Registration Section',
@@ -46,6 +49,9 @@
                         'Legal Family Name',
                         'Email',
                         'Secondary Email',
+                        'LinkedIn Username',
+                        'GitHub Username',
+                        'Personal Webpage',
                     ],
                     'cookie': 'active_student_columns',
                 },
@@ -152,6 +158,18 @@
                         {{ table_sort.sortable_table_header('student-table', 'Secondary Email', 'secondary_email', 'string') }}
                         {% set count = count + 1 %}
                     {% endif %}
+                    {% if active_student_columns[16] %}
+                        {{ table_sort.sortable_table_header('student-table', 'Secondary Email', 'linkedin_username', 'string') }}
+                        {% set count = count + 1 %}
+                    {% endif %}
+                    {% if active_student_columns[17] %}
+                        {{ table_sort.sortable_table_header('student-table', 'GitHub Username', 'github_username', 'string') }}
+                        {% set count = count + 1 %}
+                    {% endif %}
+                    {% if active_student_columns[18] %}
+                        {{ table_sort.sortable_table_header('student-table', 'Personal Webpage', 'personal_webpage', 'string') }}
+                        {% set count = count + 1 %}
+                    {% endif %}
                 </tr>
             </thead>
             {% for registration, students in sections %}
@@ -238,6 +256,15 @@
                             {% endif %}
                             {% if active_student_columns[15] %}
                                 <td class="td-secondary-email">{{ student.getSecondaryEmail() }}</td>
+                            {% endif %}
+                            {% if active_student_columns[16] %}
+                                <td class="align-left td-linkedin">{{ student.getLinkedinUsername() }}</td>
+                            {% endif %}
+                            {% if active_student_columns[17] %}
+                                <td class="align-left td-github">{{ student.getGithubUsername() }}</td>
+                            {% endif %}
+                            {% if active_student_columns[18] %}
+                                <td class="align-left td-webpage">{{ student.getPersonalWebpage() }}</td>
                             {% endif %}
                         </tr>
                     {% endfor %}
