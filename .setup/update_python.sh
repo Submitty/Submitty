@@ -40,6 +40,8 @@ if [[ -d "${VENV_PATH}" ]]; then
 
         # keep the old venv until the new one is built successfully
         mv "${VENV_PATH}" "${VENV_PATH}.tmp"
+
+        # create the new venv and overwrite it to the old venv
         if python3 -m venv "${VENV_PATH}"; then
             rm -rf "${VENV_PATH}.tmp"
         else
