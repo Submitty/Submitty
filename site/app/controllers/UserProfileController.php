@@ -341,7 +341,6 @@ class UserProfileController extends AbstractController {
             $newGithubUsername = trim($_POST['github_username']);
             if (User::validateUserData('user_github_username', $newGithubUsername) === true) {
                 $user->setGithubUsername($newGithubUsername);
-                $user->setUserUpdated(true);
                 $this->core->getQueries()->updateUser($user);
                 return JsonResponse::getSuccessResponse([
                     'message' => "GitHub username updated successfully",
@@ -363,7 +362,6 @@ class UserProfileController extends AbstractController {
             $newLinkedinUsername = trim($_POST['linkedin_username']);
             if (User::validateUserData('user_linkedin_username', $newLinkedinUsername) === true) {
                 $user->setLinkedinUsername($newLinkedinUsername);
-                $user->setUserUpdated(true);
                 $this->core->getQueries()->updateUser($user);
                 return JsonResponse::getSuccessResponse([
                     'message' => "LinkedIn username updated successfully",
@@ -385,7 +383,6 @@ class UserProfileController extends AbstractController {
             $newPersonalWebpage = trim($_POST['personal_webpage']);
             if (User::validateUserData('user_personal_webpage', $newPersonalWebpage) === true) {
                 $user->setPersonalWebpage($newPersonalWebpage);
-                $user->setUserUpdated(true);
                 $this->core->getQueries()->updateUser($user);
                 return JsonResponse::getSuccessResponse([
                     'message' => "Personal webpage updated successfully",
