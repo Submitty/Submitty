@@ -340,12 +340,6 @@ class UsersController extends AbstractController {
         $error_message .= User::validateUserData('user_email', trim($_POST['user_email'])) ? "" : "Error in email: \"" . strip_tags($_POST['user_email']) . "\"<br>";
         //Check secondary email address for appropriate format.
         $error_message .= User::validateUserData('user_email_secondary', trim($_POST['user_email_secondary'])) ? "" : "Error in secondary email: \"" . strip_tags($_POST['user_email_secondary']) . "\"<br>";
-        //LinkedIn username must be alpha characters, white-space, or certain punctuation.
-        $error_message .= User::validateUserData('user_linkedin_username', trim($_POST['user_linkedin_username'])) ? "" : "Error in LinkedIn username: \"" . strip_tags($_POST['user_linkedin_username']) . "\"<br>";
-        //GitHub username must be alpha characters, white-space, or certain punctuation.
-        $error_message .= User::validateUserData('user_github_username', trim($_POST['user_github_username'])) ? "" : "Error in GitHub username: \"" . strip_tags($_POST['user_github_username']) . "\"<br>";
-        //Check personal webpage for appropriate format.
-        $error_message .= User::validateUserData('user_personal_webpage', trim($_POST['user_personal_webpage'])) ? "" : "Error in Personal webpage: \"" . strip_tags($_POST['user_personal_webpage']) . "\"<br>";
         //Preferred given name must be alpha characters, white-space, or certain punctuation.
         if (!empty($_POST['user_preferred_givenname']) && trim($_POST['user_preferred_givenname']) !== "") {
             $error_message .= User::validateUserData('user_preferred_givenname', trim($_POST['user_preferred_givenname'])) ? "" : "Error in preferred first name: \"" . strip_tags($_POST['user_preferred_givenname']) . "\"<br>";
@@ -396,12 +390,6 @@ class UsersController extends AbstractController {
         $user->setDisplayPronouns($_POST['display_pronouns']);
 
         $user->setEmail(trim($_POST['user_email']));
-
-        $user->setLinkedinUsername(trim($_POST['user_linkedin_username']));
-
-        $user->setGithubUsername(trim($_POST['user_github_username']));
-
-        $user->setPersonalWebpage(trim($_POST['user_personal_webpage']));
 
         $user->setSecondaryEmail(trim($_POST['user_email_secondary']));
 
