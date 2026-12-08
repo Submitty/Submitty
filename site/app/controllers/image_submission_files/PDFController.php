@@ -80,27 +80,43 @@ class PDFController extends AbstractController {
         if (!is_dir($queue_staging) && !@mkdir($queue_staging, 0700) && !is_dir($queue_staging)) {
             return JsonResponse::getErrorResponse('Could not start PDF conversion');
         }
-        $temp_path = tempnam($queue_staging, 'pdf_');
-        if ($temp_path === false) {
+        $queue_lock = @fopen(FileUtils::joinPaths($queue_staging, 'pdf_queue.lock'), 'c');
+        if ($queue_lock === false) {
             return JsonResponse::getErrorResponse('Could not start PDF conversion');
         }
+        $temp_path = false;
         try {
+            if (!flock($queue_lock, LOCK_EX)) {
+                return JsonResponse::getErrorResponse('Could not start PDF conversion');
+            }
+            clearstatcache(true, $job_path);
+            if (is_file($job_path) || is_dir($output_dir)) {
+                return JsonResponse::getSuccessResponse(['pages' => []]);
+            }
+            $temp_path = tempnam($queue_staging, 'pdf_');
+            if ($temp_path === false) {
+                return JsonResponse::getErrorResponse('Could not start PDF conversion');
+            }
             $job = [
                 'job' => 'GeneratePdfAnnotationPages',
                 'pdf_file_path' => $pdf_path,
                 'output_dir' => $output_dir,
                 'staging_dir' => $staging_dir,
             ];
-            // A hard link creates the watched queue entry only after its JSON is complete.
+            // Moving from the unwatched staging directory publishes only complete JSON.
             if (
                 !FileUtils::writeJsonFile($temp_path, $job) || !chmod($temp_path, 0644)
-                || (!@link($temp_path, $job_path) && !is_file($job_path))
+                || !@rename($temp_path, $job_path)
             ) {
                 return JsonResponse::getErrorResponse('Could not start PDF conversion');
             }
+            $temp_path = false;
         }
         finally {
-            unlink($temp_path);
+            if ($temp_path !== false) {
+                unlink($temp_path);
+            }
+            fclose($queue_lock);
         }
         return JsonResponse::getSuccessResponse(['pages' => []]);
     }
