@@ -5008,7 +5008,8 @@ SQL;
 
     /**
      * Get how many peer components each peer grader has graded for each student in a gradeable.
-     * For team gradeables, a graded team submission counts for every member of the team.
+     * For team gradeables, a graded team submission counts for every member who has joined the team
+     * (state 1), not students who were only invited (state 0).
      *
      * @return array<string, array<string, int>> grader id => student user id => number of peer components graded
      */
@@ -5020,7 +5021,7 @@ SQL;
             FROM gradeable_component_data gcd
             JOIN gradeable_data gd ON gd.gd_id = gcd.gd_id
             JOIN gradeable_component gc ON gc.gc_id = gcd.gc_id
-            LEFT JOIN teams t ON t.team_id = gd.gd_team_id
+            LEFT JOIN teams t ON t.team_id = gd.gd_team_id AND t.state = 1
             WHERE gd.g_id = ? AND gc.gc_is_peer = true
             GROUP BY gcd.gcd_grader_id, COALESCE(gd.gd_user_id, t.user_id)",
             [$gradeable_id]
