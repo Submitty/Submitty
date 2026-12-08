@@ -20,15 +20,12 @@ const originalDates = {
     grade_released_date: '9998-12-31 23:59:59',
 };
 
-// Each grader draws a box at a different x position so rendered images can be told apart.
-// Graders are numbered by sorted grader id, so instructor is Grader 1 and ta is Grader 2.
-const RED = [255, 0, 0];
-const BLUE = [0, 0, 255];
-const BOX_TOP = 50;
-const BOX_SIZE = 100;
-const INSTRUCTOR_BOX = 50;
-const EDITED_INSTRUCTOR_BOX = 400;
-const TA_BOX = 250;
+// Each grader draws a box in a different place so rendered images can be told apart.
+// Corners are fractions of the image size. Graders are numbered by sorted grader id,
+// so instructor is Grader 1 and ta is Grader 2.
+const INSTRUCTOR_BOX = { from: [0.1, 0.1], to: [0.25, 0.2] };
+const TA_BOX = { from: [0.4, 0.1], to: [0.55, 0.2] };
+const EDITED_INSTRUCTOR_BOX = { from: [0.7, 0.1], to: [0.85, 0.2] };
 
 let gradeUrl;
 
@@ -88,29 +85,6 @@ function assertImageAnnotated(annotated) {
     }
 }
 
-// Stands in for drawing in the markerjs editor, whose UI is a third party web component
-function drawBox(left, color) {
-    cy.get('#add-annotations-btn').click();
-    cy.get('#annotatable-image').then(($img) => {
-        const state = {
-            width: $img[0].naturalWidth,
-            height: $img[0].naturalHeight,
-            markers: [{
-                typeName: 'FrameMarker',
-                left,
-                top: BOX_TOP,
-                width: BOX_SIZE,
-                height: BOX_SIZE,
-                rotationAngle: 0,
-                strokeColor: `rgb(${color.join(',')})`,
-                strokeWidth: 10,
-            }],
-        };
-        cy.get('#global-annotation-editor').trigger('editorsave', { detail: { state, dataUrl: 'data:,' }, force: true });
-    });
-    cy.get('#annotation-status').should('have.text', 'Annotations modified (not saved)');
-}
-
 function editorShadow() {
     return cy.get('#global-annotation-editor').shadow();
 }
@@ -121,8 +95,8 @@ function editorCanvas() {
         .filter('[style*="pointer-events: auto"]').first();
 }
 
-// Drags out a rectangle in the editor, with corners given as fractions of the image size
-function drawRectangleInEditor(from, to) {
+// Drags out a rectangle in the open editor
+function drawRectangle({ from, to }) {
     // The editor has a wide and a narrow toolbar, and only one of them is laid out.
     // Each shape group also lists its shapes again in a dropdown, so only take the group's own button.
     editorShadow().find('[aria-label="Basic shapes"] > [title="Rectangle"]')
@@ -148,6 +122,29 @@ function drawRectangleInEditor(from, to) {
     });
 }
 
+// Opens the editor, adds the boxes to any existing annotations, and closes it without saving to the server
+function drawBoxes(...boxes) {
+    cy.get('#add-annotations-btn').click();
+    // Once the editor's copy of the image loads, it restores the state it was opened with, wiping
+    // anything drawn before then. markerjs has no public event for this, so wait on its load flag.
+    cy.get('#global-annotation-editor').should(($editor) => {
+        expect($editor[0].markerArea._targetImageLoaded).to.equal(true);
+    });
+    // The canvas is as large as the image is in the panel, so make sure there is room to draw
+    editorCanvas().should(($canvas) => {
+        expect(parseFloat($canvas[0].style.width)).to.be.greaterThan(200);
+    });
+    cy.get('#global-annotation-editor').then(($editor) => {
+        const existing = $editor[0].markerArea.getState().markers.length;
+        boxes.forEach((box) => drawRectangle(box));
+        cy.get('#global-annotation-editor').should(($el) => {
+            expect($el[0].markerArea.getState().markers).to.have.length(existing + boxes.length);
+        });
+    });
+    editorShadow().find('[aria-label="OK"]').click();
+    cy.get('#annotation-status').should('have.text', 'Annotations modified (not saved)');
+}
+
 function saveAnnotations() {
     cy.get('#save-annotations-btn').click();
     cy.get('#annotation-status').should('have.text', 'Annotations saved successfully!');
@@ -160,21 +157,15 @@ function clearAnnotations() {
     saveAnnotations();
 }
 
-function annotateAndSave(grader, left, color) {
-    visitGradingPage(grader);
-    openProcessedImage();
-    drawBox(left, color);
-    saveAnnotations();
-}
-
 function clearAndSave(grader) {
     visitGradingPage(grader);
     openProcessedImage();
     clearAnnotations();
 }
 
-function pixelAt(dataUrl, x, y) {
-    return new Cypress.Promise((resolve) => {
+// Checks for the editor's default red stroke around the middle of a box's left edge
+function hasBox(dataUrl, { from, to }) {
+    return new Cypress.Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => {
             const canvas = document.createElement('canvas');
@@ -182,17 +173,23 @@ function pixelAt(dataUrl, x, y) {
             canvas.height = img.naturalHeight;
             const context = canvas.getContext('2d');
             context.drawImage(img, 0, 0);
-            resolve(Array.from(context.getImageData(x, y, 1, 1).data.slice(0, 3)));
+            const x = Math.round((from[0] - 0.02) * canvas.width);
+            const y = Math.round(((from[1] + to[1]) / 2) * canvas.height);
+            const { data } = context.getImageData(x, y, Math.round(0.04 * canvas.width), 1);
+            let found = false;
+            for (let i = 0; i < data.length; i += 4) {
+                found = found || (data[i] > 200 && data[i + 1] < 100 && data[i + 2] < 100);
+            }
+            resolve(found);
         };
+        img.onerror = () => reject(new Error('Annotated image failed to load'));
         img.src = dataUrl;
     });
 }
 
-// Checks the color at the middle of a box's left edge
-function expectBox(dataUrl, left, color, present = true) {
-    cy.wrap(pixelAt(dataUrl, left, BOX_TOP + (BOX_SIZE / 2))).then((pixel) => {
-        const matches = pixel.every((value, i) => Math.abs(value - color[i]) < 40);
-        expect(matches, `box at x=${left} drawn in rgb(${color})`).to.equal(present);
+function expectBox(dataUrl, box, present = true) {
+    cy.wrap(null).then(() => hasBox(dataUrl, box)).then((found) => {
+        expect(found, `box drawn at ${box.from}`).to.equal(present);
     });
 }
 
@@ -329,7 +326,8 @@ function removePeerGrading() {
     });
 }
 
-describe('Test cases for image annotations', () => {
+// The editor's canvas is as large as the image is in the panel, so give the panel room to draw in
+describe('Test cases for image annotations', { viewportWidth: 1600, viewportHeight: 1200 }, () => {
     before(() => {
         cy.visit(['sample', 'gradeable', gradeable]);
         cy.login('instructor');
@@ -396,13 +394,13 @@ describe('Test cases for image annotations', () => {
         openProcessedImage();
         assertImageAnnotated(false);
 
-        drawBox(INSTRUCTOR_BOX, RED);
+        drawBoxes(INSTRUCTOR_BOX);
         assertImageAnnotated(true);
         cy.reload();
         openProcessedImage();
         assertImageAnnotated(false);
 
-        drawBox(INSTRUCTOR_BOX, RED);
+        drawBoxes(INSTRUCTOR_BOX);
         saveAnnotations();
         cy.reload();
         cy.window().then((win) => {
@@ -425,7 +423,7 @@ describe('Test cases for image annotations', () => {
         openProcessedImage();
         assertImageAnnotated(false);
 
-        drawBox(INSTRUCTOR_BOX, RED);
+        drawBoxes(INSTRUCTOR_BOX);
         saveAnnotations();
     });
 
@@ -453,20 +451,23 @@ describe('Test cases for image annotations', () => {
         stubPopup();
         cy.get('[data-testid="annotation-popup-button"]').click();
         popupBody().find('button').should('not.exist');
-        popupImageSrc().then((src) => expectBox(src, INSTRUCTOR_BOX, RED));
+        popupImageSrc().then((src) => expectBox(src, INSTRUCTOR_BOX));
 
         stubDownloads();
         cy.get('[data-testid="annotation-download-button"]').click();
         lastDownload(1).then((link) => {
             expect(link.download).to.match(/_annotated\.\w+$/);
-            expectBox(link.href, INSTRUCTOR_BOX, RED);
+            expectBox(link.href, INSTRUCTOR_BOX);
         });
 
         assertViewGradeHighlighted(false);
     });
 
     it('should show the student each grader\'s annotations', () => {
-        annotateAndSave('ta', TA_BOX, BLUE);
+        visitGradingPage('ta');
+        openProcessedImage();
+        drawBoxes(TA_BOX);
+        saveAnnotations();
         cy.logout();
 
         // Saving an annotation counts as a new grade
@@ -477,33 +478,33 @@ describe('Test cases for image annotations', () => {
         cy.get('[data-testid="annotation-popup-button"]').click();
         popupBody().find('button').should('have.length', 3);
         const views = [
-            { label: 'Grader 1', boxes: { [INSTRUCTOR_BOX]: true, [TA_BOX]: false } },
-            { label: 'Grader 2', boxes: { [INSTRUCTOR_BOX]: false, [TA_BOX]: true } },
-            { label: 'All Graders', boxes: { [INSTRUCTOR_BOX]: true, [TA_BOX]: true } },
+            { label: 'Grader 1', instructor: true, ta: false },
+            { label: 'Grader 2', instructor: false, ta: true },
+            { label: 'All Graders', instructor: true, ta: true },
         ];
-        views.forEach(({ label, boxes }) => {
+        views.forEach(({ label, instructor, ta }) => {
             popupBody().contains('button', label).click();
             popupBody().find('.annotated-image-warning').should(label === 'All Graders' ? 'be.visible' : 'not.be.visible');
             popupImageSrc().then((src) => {
-                expectBox(src, INSTRUCTOR_BOX, RED, boxes[INSTRUCTOR_BOX]);
-                expectBox(src, TA_BOX, BLUE, boxes[TA_BOX]);
+                expectBox(src, INSTRUCTOR_BOX, instructor);
+                expectBox(src, TA_BOX, ta);
             });
         });
 
         stubDownloads();
         const downloads = [
-            { option: 'Grader 1', suffix: '_grader1', boxes: views[0].boxes },
-            { option: 'Grader 2', suffix: '_grader2', boxes: views[1].boxes },
-            { option: 'All Graders Combined', suffix: '_all', boxes: views[2].boxes },
+            { option: 'Grader 1', suffix: '_grader1', ...views[0] },
+            { option: 'Grader 2', suffix: '_grader2', ...views[1] },
+            { option: 'All Graders Combined', suffix: '_all', ...views[2] },
         ];
-        downloads.forEach(({ option, suffix, boxes }, index) => {
+        downloads.forEach(({ option, suffix, instructor, ta }, index) => {
             cy.get('[data-testid="annotation-download-button"]').click();
             cy.get('#annotation-download-popup').contains('button', option).click();
             cy.get('#annotation-download-popup').should('not.exist');
             lastDownload(index + 1).then((link) => {
                 expect(link.download).to.match(new RegExp(`_annotated${suffix}\\.\\w+$`));
-                expectBox(link.href, INSTRUCTOR_BOX, RED, boxes[INSTRUCTOR_BOX]);
-                expectBox(link.href, TA_BOX, BLUE, boxes[TA_BOX]);
+                expectBox(link.href, INSTRUCTOR_BOX, instructor);
+                expectBox(link.href, TA_BOX, ta);
             });
         });
     });
@@ -511,7 +512,8 @@ describe('Test cases for image annotations', () => {
     it('should show the student annotation changes once they are saved', () => {
         visitGradingPage('instructor');
         openProcessedImage();
-        drawBox(EDITED_INSTRUCTOR_BOX, RED);
+        assertImageAnnotated(true);
+        drawBoxes(EDITED_INSTRUCTOR_BOX);
         cy.logout();
 
         loginStudent();
@@ -520,12 +522,17 @@ describe('Test cases for image annotations', () => {
         cy.get('[data-testid="annotation-popup-button"]').click();
         popupBody().contains('button', 'Grader 1').click();
         popupImageSrc().then((src) => {
-            expectBox(src, INSTRUCTOR_BOX, RED);
-            expectBox(src, EDITED_INSTRUCTOR_BOX, RED, false);
+            expectBox(src, INSTRUCTOR_BOX);
+            expectBox(src, EDITED_INSTRUCTOR_BOX, false);
         });
         cy.logout();
 
-        annotateAndSave('instructor', EDITED_INSTRUCTOR_BOX, RED);
+        // The editor reopens with the saved box, so the new one is added alongside it
+        visitGradingPage('instructor');
+        openProcessedImage();
+        assertImageAnnotated(true);
+        drawBoxes(EDITED_INSTRUCTOR_BOX);
+        saveAnnotations();
         cy.logout();
 
         loginStudent();
@@ -535,8 +542,8 @@ describe('Test cases for image annotations', () => {
         cy.get('[data-testid="annotation-popup-button"]').click();
         popupBody().contains('button', 'Grader 1').click();
         popupImageSrc().then((src) => {
-            expectBox(src, INSTRUCTOR_BOX, RED, false);
-            expectBox(src, EDITED_INSTRUCTOR_BOX, RED);
+            expectBox(src, INSTRUCTOR_BOX);
+            expectBox(src, EDITED_INSTRUCTOR_BOX);
         });
         cy.logout();
 
@@ -568,30 +575,12 @@ describe('Test cases for image annotations', () => {
             { from: [0.5, 0.4], to: [0.8, 0.6] },
         ];
 
-        // The editor's canvas is as large as the image is in the panel, so give the panel room to draw in
-        cy.viewport(1600, 1200);
         visitGradingPage('instructor');
         openProcessedImage();
         // Start from a blank image even if an earlier test left an annotation behind
         clearAnnotations();
         assertImageAnnotated(false);
-        cy.get('#annotatable-image').invoke('outerWidth').should('be.greaterThan', 200);
-
-        cy.get('#add-annotations-btn').click();
-        // Once the editor's copy of the image loads, it restores the state it was opened with, wiping
-        // anything drawn before then. markerjs has no public event for this, so wait on its load flag.
-        cy.get('#global-annotation-editor').should(($editor) => {
-            expect($editor[0].markerArea._targetImageLoaded).to.equal(true);
-        });
-        editorCanvas().should(($canvas) => {
-            expect(parseFloat($canvas[0].style.width)).to.be.greaterThan(200);
-        });
-        boxes.forEach(({ from, to }) => drawRectangleInEditor(from, to));
-        cy.get('#global-annotation-editor').should(($editor) => {
-            expect($editor[0].markerArea.getState().markers).to.have.length(boxes.length);
-        });
-        editorShadow().find('[aria-label="OK"]').click();
-        cy.get('#annotation-status').should('have.text', 'Annotations modified (not saved)');
+        drawBoxes(...boxes);
         saveAnnotations();
 
         // Each box is shown where it was drawn on the image
