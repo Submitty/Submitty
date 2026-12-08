@@ -29,6 +29,15 @@ if [[ ! -d "${VENV_PATH}" ]]; then
     python3 -m venv "${VENV_PATH}"
 fi
 
+# If the venv is out of date with the
+# python version, remove VENV_PATH and reinstall
+SYSTEM_PYTHON=$(python3 -c 'import sysconfig; print(sysconfig.get_python_version())')
+
+if [[ ! -d "${VENV_PATH}/lib/python${SYSTEM_PYTHON}" ]]; then
+    rm -rf "${VENV_PATH}"
+    python3 -m venv "${VENV_PATH}"
+fi
+
 # shellcheck disable=SC1091
 source "${VENV_PATH}/bin/activate"
 
