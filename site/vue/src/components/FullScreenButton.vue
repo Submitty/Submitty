@@ -75,7 +75,7 @@ function onEscape() {
     display: none;
 }
 
-.full-screen-mode #aside {
+.full-screen-mode #nav {
     display: none;
 }
 
