@@ -9,7 +9,7 @@
 # Submitty util module depends on:
 
 # For QR bulk upload
-opencv-python-headless==4.13.0.92
+opencv-python-headless==5.1.0.95
 
 # Docker gets broken with 2.32.0 current release (before a hotfix is applied)
 requests==2.34.2
@@ -23,7 +23,7 @@ watchdog==6.0.0
 xlsx2csv==0.8.6
 pause==0.3
 cryptography==3.4.8
-paramiko==5.0.0
+paramiko==5.1.0
 tzlocal==5.4.5
 PyPDF2==3.0.1
 PyMuPDF==1.28.2
