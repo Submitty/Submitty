@@ -79,11 +79,11 @@ class UsersController extends AbstractController {
         // Get Active student Columns
         $active_student_columns = '';
         // Second argument in if statement checks if cookie has correct # of columns (to clear outdated lengths)
-        if (isset($_COOKIE['active_student_columns']) && count(explode('-', $_COOKIE['active_student_columns'])) == 16) {
+        if (isset($_COOKIE['active_student_columns']) && count(explode('-', $_COOKIE['active_student_columns'])) == 19) {
             $active_student_columns = $_COOKIE['active_student_columns'];
         }
         else {
-            $default_columns = array_merge([1, 0], array_fill(0, 9, 1), array_fill(0, 5, 0));
+            $default_columns = array_merge([1, 0], array_fill(0, 9, 1), array_fill(0, 8, 0));
             $cookie_val = implode('-', $default_columns);
 
             // Expires 10 years from today (functionally indefinite)

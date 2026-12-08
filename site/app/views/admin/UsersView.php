@@ -26,7 +26,7 @@ class UsersView extends AbstractView {
         array $download_info,
         array $formatted_tzs,
         bool $use_database = false,
-        string $active_student_columns = '1-0-1-1-1-1-1-1-1-1-1-0-0-0-0-0'
+        string $active_student_columns = '1-0-1-1-1-1-1-1-1-1-1-0-0-0-0-0-0-0-0'
     ): string {
         $this->core->getOutput()->addBreadcrumb('Manage Students');
         $this->core->getOutput()->addInternalCss('directory.css');
