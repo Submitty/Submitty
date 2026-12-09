@@ -106,6 +106,9 @@ source "virtualbox-iso" "ubuntu" {
   guest_additions_path = "VBoxGuestAdditions.iso"
 
   vboxmanage = [
+    # The plugin always adds an IDE controller, but ARM VMs have no IDE device, so VirtualBox
+    # refuses to start them (VERR_MAIN_CONFIG_CONSTRUCTOR_COM_ERROR). Nothing is attached to it.
+    ["storagectl", "{{ .Name }}", "--name", "IDE", "--remove"],
     ["modifyvm", "{{ .Name }}", "--rtcuseutc", "on"],
     ["modifyvm", "{{ .Name }}", "--audio-enabled", "off"],
   ]
