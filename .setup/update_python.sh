@@ -34,17 +34,17 @@ if [[ -d "${VENV_PATH}" ]]; then
     if [[ ! -d "${VENV_PATH}/lib/python${SYSTEM_PYTHON}" ]] || ! "${VENV_PATH}/bin/python3" -m pip --version > /dev/null 2>&1; then
         # leave the venv directory in case the script is running inside it
         cd "${SUBMITTY_INSTALL_DIR}"
-        
-        # remove any leftover temp folder
-        rm -rf "${VENV_PATH}.tmp"
 
-        # keep the old venv until the new one is built successfully
-        mv "${VENV_PATH}" "${VENV_PATH}.tmp"
+        if [[ -d "${VENV_PATH}.tmp" ]]; then
+            # remove the incomplete replacement venv
+            rm -rf "${VENV_PATH}"
+        else
+            mv "${VENV_PATH}" "${VENV_PATH}.tmp"
+        fi
 
-        # create the new venv and overwrite it to the old venv
         if python3 -m venv "${VENV_PATH}"; then
             rm -rf "${VENV_PATH}.tmp"
-        else
+        else # if creating the venv fails, keep using the old venv
             rm -rf "${VENV_PATH}"
             mv "${VENV_PATH}.tmp" "${VENV_PATH}"
             exit 1
@@ -52,6 +52,7 @@ if [[ -d "${VENV_PATH}" ]]; then
     fi
 else # if the venv does not exist, just create it
     python3 -m venv "${VENV_PATH}"
+    rm -rf "${VENV_PATH}.tmp"
 fi
 
 # shellcheck disable=SC1091
