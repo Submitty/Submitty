@@ -21,7 +21,7 @@ env:
   VENV_PATH: /usr/local/submitty/venv
   POSTGRES_HOST: localhost
   PHP_VER: 8.2
-  NODE_VERSION: 20
+  NODE_VERSION: 26
   PYTHON_VERSION: "3.10"
 
 concurrency:
@@ -988,19 +988,6 @@ jobs:
 
           sudo systemctl restart submitty_autograding_worker
 
-      - name: Cache Node Modules
-        uses: actions/cache@v6
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-cache-node-modules-dev-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-              ${{ runner.os }}-cache-node-modules-dev
-
-      - name: Install node dependencies
-        working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
-        run: |
-          npm ci
-
       - name: Get status of daemons
         run: |
           sudo systemctl status submitty_daemon_jobs_handler
@@ -1024,10 +1011,6 @@ jobs:
         with:
           name: Cypress-${{matrix.containers}}-Screenshots
           path: ${{env.SUBMITTY_REPOSITORY}}/site/cypress/screenshots
-
-      - name: Validate image
-        if: failure()
-        run: curl --show-error --fail --include http://localhost:1511
 
       - uses: actions/upload-artifact@v7
         if: failure()
