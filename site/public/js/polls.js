@@ -1,5 +1,7 @@
-/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializeStudentSocketClient */
+/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse updateTimer initializeIndexTimers toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializeStudentSocketClient */
 /* global csrfToken displaySuccessMessage displayErrorMessage Plotly WebSocketClient */
+
+const activeIndexTimers = {};
 
 $(document).ready(() => {
     $('.dropdown-bar').on('click', function () {
@@ -52,7 +54,8 @@ function updatePollAcceptingAnswers(pollid, base_url) {
     const fd = new FormData();
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
-    if ($(accepting_answers_checkbox).is(':checked')) {
+    const isOpening = $(accepting_answers_checkbox).is(':checked');
+    if (isOpening) {
         $(visible_checkbox).prop('checked', true);
         url += '/setOpen';
     }
@@ -66,6 +69,25 @@ function updatePollAcceptingAnswers(pollid, base_url) {
         processData: false,
         cache: false,
         contentType: false,
+        success: function (data) {
+            if (isOpening) {
+                try {
+                    const msg = JSON.parse(data);
+                    if (msg.status === 'success' && msg.data && msg.data.end_time && $(accepting_answers_checkbox).is(':checked')) {
+                        startIndexTimer(pollid, new Date(msg.data.end_time));
+                    }
+                    else {
+                        stopIndexTimer(pollid);
+                    }
+                }
+                catch (err) {
+                    console.error(err);
+                }
+            }
+            else {
+                stopIndexTimer(pollid);
+            }
+        },
         error: function (err) {
             console.error(err);
             window.alert('Something went wrong. Please try again.');
@@ -80,7 +102,8 @@ function updatePollVisible(pollid, base_url) {
     const fd = new FormData();
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
-    if (!$(visible_checkbox).is(':checked')) {
+    const isClosing = !$(visible_checkbox).is(':checked');
+    if (isClosing) {
         $(accepting_answers_checkbox).prop('checked', false);
         url += '/setClosed';
     }
@@ -94,6 +117,11 @@ function updatePollVisible(pollid, base_url) {
         processData: false,
         cache: false,
         contentType: false,
+        success: function () {
+            if (isClosing) {
+                stopIndexTimer(pollid);
+            }
+        },
         error: function (err) {
             console.error(err);
             window.alert('Something went wrong. Please try again.');
@@ -216,35 +244,81 @@ function toggleTimerInputs() {
     }
 }
 
-function updateTimer(endDate) {
-    const timerDisplayElement = $('#timerDisplay');
-    const timerElement = $('#timer');
+function formatTimeRemaining(timeRemaining) {
+    const seconds = Math.floor((timeRemaining / 1000) % 60);
+    const minutes = Math.floor((timeRemaining / (1000 * 60)) % 60);
+    const hours = Math.floor(timeRemaining / (1000 * 60 * 60));
+
+    const hoursUpdated = (hours < 10) ? `0${hours}` : hours;
+    const minutesUpdated = (minutes < 10) ? `0${minutes}` : minutes;
+    const secondsUpdated = (seconds < 10) ? `0${seconds}` : seconds;
+
+    return `${hoursUpdated}:${minutesUpdated}:${secondsUpdated}`;
+}
+
+function updateTimer(endDate, timerSelector = '#timer', displaySelector = '#timerDisplay', onEnd = null) {
+    const timerDisplayElement = $(displaySelector);
+    const timerElement = $(timerSelector);
+    let timerId = null;
 
     function tick() {
         const now = new Date();
         const timeRemaining = endDate - now;
 
         // Show the timer element once we're ready to start updating it
-        timerElement.show();
+        if (timerElement.css('display') === 'none') {
+            timerElement.show();
+        }
 
         if (timeRemaining <= 0) {
             timerElement.text('Poll Ended');
-            clearInterval(timerId);
-            return;
+            if (timerId !== null) {
+                clearInterval(timerId);
+            }
+            if (onEnd !== null) {
+                onEnd();
+            }
+            return false;
         }
 
-        const seconds = Math.floor((timeRemaining / 1000) % 60);
-        const minutes = Math.floor((timeRemaining / (1000 * 60)) % 60);
-        const hours = Math.floor((timeRemaining / (1000 * 60 * 60)) % 24);
-
-        const hoursUpdated = (hours < 10) ? `0${hours}` : hours;
-        const minutesUpdated = (minutes < 10) ? `0${minutes}` : minutes;
-        const secondsUpdated = (seconds < 10) ? `0${seconds}` : seconds;
-
-        timerDisplayElement.text(`${hoursUpdated}:${minutesUpdated}:${secondsUpdated}`);
+        timerDisplayElement.text(formatTimeRemaining(timeRemaining));
+        return true;
     }
 
-    const timerId = setInterval(tick, 500);
+    if (tick()) {
+        timerId = setInterval(tick, 500);
+    }
+    return timerId;
+}
+
+function stopIndexTimer(pollId, text = '') {
+    if (activeIndexTimers[pollId]) {
+        clearInterval(activeIndexTimers[pollId]);
+        delete activeIndexTimers[pollId];
+    }
+    $(`#poll_${pollId}_timer`).text(text);
+}
+
+function startIndexTimer(pollId, endDate) {
+    stopIndexTimer(pollId);
+    const timerSelector = `#poll_${pollId}_timer`;
+    const timerId = updateTimer(endDate, timerSelector, timerSelector, () => {
+        delete activeIndexTimers[pollId];
+        $(`#poll_${pollId}_view_results`).prop('checked', false);
+    });
+    if (timerId !== null) {
+        activeIndexTimers[pollId] = timerId;
+    }
+}
+
+function initializeIndexTimers() {
+    $('[data-end-time]').each(function () {
+        const pollId = $(this).data('poll-id');
+        const endTime = $(this).data('end-time');
+        if (pollId !== undefined && endTime) {
+            startIndexTimer(pollId, new Date(endTime));
+        }
+    });
 }
 
 function toggle_section(section_id) {

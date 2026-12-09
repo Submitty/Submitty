@@ -8,8 +8,8 @@
 import { verifyWebSocketStatus } from '../../support/utils';
 
 const visitPoll = (title, text, wsEnabled = false) => {
-    // 3rd child represents the student view, 7th/8th child represents the instructor view depending on the 'date released' visibility
-    cy.contains(title).siblings(':nth-child(3), :nth-child(7), :nth-child(8)').contains(text).click();
+    // 3rd child represents the student view, 8th/9th child represents the instructor view depending on the 'date released' visibility
+    cy.contains(title).siblings(':nth-child(3), :nth-child(8), :nth-child(9)').contains(text).click();
 
     return cy.url().should('match', /\/polls\/\d+$/).then(() => {
         if (wsEnabled) {
@@ -322,7 +322,7 @@ describe('Test cases revolving around polls functionality', () => {
 
         cy.reload(); // Will not need this after websockets.
         cy.contains('Poll Cypress Test').siblings(':nth-child(6)').children().should('not.be.checked');
-        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').click();
+        cy.contains('Poll Cypress Test').siblings(':nth-child(9)').click();
         cy.get('[data-testid="timer"]').should('contain', 'Poll Ended');
         cy.go('back');
 
@@ -459,7 +459,7 @@ describe('Test cases revolving around polls functionality', () => {
         cy.login();
         cy.visit(['sample', 'polls']);
 
-        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').click();
+        cy.contains('Poll Cypress Test').siblings(':nth-child(9)').click();
         cy.get('[data-testid="timer"]').should('be.visible');
         // this timeout is set to 30 seconds because Cypress needs to wait for the poll to end.
         cy.get('[data-testid="timer"]', { timeout: 30000 }).should('contain', 'Poll Ended');
@@ -737,6 +737,59 @@ describe('Test cases revolving around polls functionality', () => {
         cy.login('instructor');
         cy.visit(['sample', 'polls']);
         cy.contains('Custom Poll Today').siblings(':nth-child(2)').click();
+    });
+
+    it('Should display and update countdown timer on the instructor polls page', () => {
+        const tzoffset = (new Date()).getTimezoneOffset() * 60000;
+        const today = new Date(new Date() - tzoffset);
+
+        cy.logout();
+        cy.login();
+        cy.visit(['sample', 'polls']);
+
+        // Create a poll for today with a 5-second timer
+        cy.contains('New Poll').click();
+        cy.get('[data-testid="poll-name"]').type('Poll Timer Index Test');
+        cy.get('[data-testid="poll-question"]').type('Timer test question');
+        cy.get('[data-testid="poll-date"]').clear({ force: true });
+        cy.get('[data-testid="poll-date"]').type(today.toISOString().substring(0, 10), { force: true });
+        cy.get('#enable-timer').check();
+        cy.get('#timer-inputs').within(() => {
+            cy.get('#poll-hours').clear();
+            cy.get('#poll-hours').type('0');
+            cy.get('#poll-minutes').clear();
+            cy.get('#poll-minutes').type('0');
+            cy.get('#poll-seconds').clear();
+            cy.get('#poll-seconds').type('5');
+        });
+        cy.get('h1').click();
+        cy.contains('Add Response').click();
+        cy.get('[data-testid="response-0-wrapper"]').children(':nth-child(3)').check();
+        cy.get('[data-testid="response-0-wrapper"]').children(':nth-child(4)').type('Option A');
+        cy.get('#new-poll-title').click();
+        cy.get('[data-testid="poll-form-submit"]').click();
+
+        // Timer cell should be empty while poll is closed
+        cy.url().should('include', 'sample/polls');
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(7)').should('have.text', '');
+
+        // Opening the poll should start the countdown immediately without reload
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(5)').children().click();
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(7)').invoke('text').should('match', /^\d{2}:\d{2}:\d{2}$/);
+
+        // Wait for countdown to finish; cell should show 'Poll Ended' and uncheck Accepting Answers
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(7)', { timeout: 7000 }).should('have.text', 'Poll Ended');
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(5)').children().should('not.be.checked');
+
+        // Reopen and close early; timer should start and then clear
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(5)').children().click();
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(7)').invoke('text').should('match', /^\d{2}:\d{2}:\d{2}$/);
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(5)').children().click();
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(7)').should('have.text', '');
+
+        // Clean up test poll
+        cy.contains('Poll Timer Index Test').siblings(':nth-child(2)').click();
+        cy.contains('Poll Timer Index Test').should('not.exist');
     });
 
     // Done.

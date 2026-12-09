@@ -494,14 +494,13 @@ class PollController extends AbstractController {
 
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/polls/setOpen", methods: ["POST"])]
-    public function openPoll(): RedirectResponse {
+    public function openPoll(): JsonResponse {
         $poll_id = intval($_POST['poll_id'] ?? -1);
         $em = $this->core->getCourseEntityManager();
         /** @var Poll|null */
         $poll = $em->find(Poll::class, $poll_id);
         if ($poll === null) {
-            $this->core->addErrorMessage("Invalid Poll ID");
-            return new RedirectResponse($this->core->buildCourseUrl(['polls']));
+            return JsonResponse::getFailResponse("Invalid Poll ID");
         }
         $poll->setVisible();
         $duration = $poll->getDuration();
@@ -525,7 +524,9 @@ class PollController extends AbstractController {
         ];
         $this->sendSocketMessage($web_socket_message);
 
-        return new RedirectResponse($this->core->buildCourseUrl(['polls']));
+        return JsonResponse::getSuccessResponse([
+            'end_time' => $end_time?->format('Y-m-d\TH:i:sP'),
+        ]);
     }
 
     #[Route("/courses/{_semester}/{_course}/polls/addCustomResponse", methods: ["POST"])]
