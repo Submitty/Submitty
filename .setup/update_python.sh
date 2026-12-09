@@ -4,6 +4,9 @@
 # PYTHON PACKAGE SETUP
 #########################
 
+# print commands as we execute and fail early
+set -ev
+
 CONF_DIR="${SUBMITTY_INSTALL_DIR}/config"
 WORKER=$([[ $(jq -r '.worker' "${CONF_DIR}"/submitty.json) == "true" ]] && echo 1 || echo 0) || 0
 VAGRANT=0
@@ -17,8 +20,13 @@ umask 022
 
 VENV_PATH="${SUBMITTY_INSTALL_DIR}/venv"
 
-if [[ ! -d $VENV_PATH ]]; then
-    python3 -m venv "$VENV_PATH"
+if [[ ! -d "${VENV_PATH}" ]]; then
+    # python3-venv may not be installed on old workers
+    if ! dpkg -s python3-venv > /dev/null 2>&1; then
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y python3-venv
+    fi
+    python3 -m venv "${VENV_PATH}"
 fi
 
 # shellcheck disable=SC1091

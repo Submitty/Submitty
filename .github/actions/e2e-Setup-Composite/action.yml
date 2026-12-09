@@ -11,19 +11,6 @@ inputs:
     required: false
     default: '--test_only_grading'
 
-env:
-  PGPASSWORD: submitty_dbuser
-  PHP_USER: submitty_php
-  PHP_GROUP: submitty_php
-  CGI_USER: submitty_cgi
-  SUBMITTY_DATA_DIR: /var/local/submitty
-  SUBMITTY_INSTALL_DIR: /usr/local/submitty
-  SUBMITTY_REPOSITORY: /usr/local/submitty/GIT_CHECKOUT/Submitty
-  POSTGRES_HOST: localhost
-  PHP_VER: 8.2
-  NODE_VERSION: 16
-  PYTHON_VERSION: "3.10"
-
 runs:
   using: "composite"
   steps:
@@ -47,9 +34,32 @@ runs:
           sudo chmod -R a+rwx /tmp/
           echo "This file is used to check if Submitty is being run in the Github Actions CI." > ${SUBMITTY_REPOSITORY}/.github_actions_ci_flag
       shell: bash
-    - uses: actions/setup-python@v6
+    - uses: actions/setup-python@v7
       with:
         python-version: ${{ env.PYTHON_VERSION }}
+
+    - name: Create and activate global Submitty venv
+      run: |
+        python3 -m venv "${VENV_PATH}"
+        # "Activate" for all later steps
+        echo "${VENV_PATH}/bin" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=${VENV_PATH}" >> "$GITHUB_ENV"
+      shell: bash
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Make setup-node's Node.js available to login shells
+      run: |
+        # .setup/testing/setup.sh builds the site with install_site.sh, which runs
+        # npm through `su - submitty_php`. That login shell resets PATH and would
+        # otherwise use the Node.js preinstalled in /usr/local/bin. (setup.sh's
+        # PATH line in ~/.profile is skipped: the runner image adds a ~/.bash_profile.)
+        for tool in node npm npx; do
+          sudo ln -sf "$(command -v "${tool}")" "/usr/local/bin/${tool}"
+        done
+      shell: bash
 
     - name: Disable php8.1-fpm before setup
       run: |
@@ -57,7 +67,7 @@ runs:
         sudo systemctl disable php8.1-fpm
       shell: bash
 
-    - uses: shivammathur/setup-php@2.37.2
+    - uses: shivammathur/setup-php@2.40.0
       with:
         php-version: ${{ env.PHP_VER }}
         extensions: imagick, ldap
@@ -75,22 +85,10 @@ runs:
         restore-keys: |
           ${{ runner.os }}-${{ github.job }}-pip-
 
-    - name: Install Test-specific python dependencies
-      run: |
-        # Install for local
-        python3 -m pip install --upgrade pip setuptools wheel packaging
-        pip3 -V
-        pip3 install selenium websocket_client
-        # Install globally
-        sudo python3 -m pip install --upgrade pip setuptools wheel packaging
-        sudo pip3 -V
-      shell: bash
     - name: Install python dependencies
       run: |
         # Install for local
         pip3 install -r ${SUBMITTY_REPOSITORY}/.setup/pip/system_requirements.txt
-        # Install globally
-        sudo pip3 install -r ${SUBMITTY_REPOSITORY}/.setup/pip/system_requirements.txt
       shell: bash
     - name: Get composer cache dir
       id: composer-cache
@@ -117,9 +115,6 @@ runs:
         cd ${SUBMITTY_REPOSITORY}/python_submitty_utils
         pip3 install .
         pip3 show submitty_utils
-        umask 022
-        sudo -H pip3 install .
-        sudo pip3 show submitty_utils
       shell: bash
 
     - name: Create Database and default users
@@ -132,12 +127,13 @@ runs:
     - name: Install apt-get packages
       run: |
         sudo apt-get update
-        sudo apt-get install libseccomp-dev
-        sudo apt-get install libboost-all-dev
-        sudo apt-get install poppler-utils
-        sudo apt-get install valgrind
-        sudo apt-get install ca-certificates
-        sudo apt-get install moreutils
+        sudo apt-get install \
+          libseccomp-dev \
+          libboost-all-dev \
+          poppler-utils \
+          valgrind \
+          ca-certificates \
+          moreutils
       shell: bash
 
     - name: Install third party dependencies
@@ -163,7 +159,10 @@ runs:
       shell: bash
 
     - name: Set up sample course
-      run: sudo -E env "PATH=$PATH" python3 /usr/local/submitty/GIT_CHECKOUT/Submitty/.setup/bin/setup_sample_courses.py ${{ inputs.flags }} ${{ inputs.courses }}
+      env:
+        SETUP_FLAGS: ${{ inputs.flags }}
+        SETUP_COURSES: ${{ inputs.courses }}
+      run: sudo -E env "PATH=$PATH" python3 /usr/local/submitty/GIT_CHECKOUT/Submitty/.setup/bin/setup_sample_courses.py ${SETUP_FLAGS} ${SETUP_COURSES}
       shell: bash
 
     - name: Set up test suite
@@ -191,12 +190,13 @@ runs:
       run: |
         sudo add-apt-repository ppa:ondrej/php
         sudo apt update
-        sudo apt-get install apache2
-        sudo apt-get install apache2-suexec-custom
-        sudo apt-get install libapache2-mod-authnz-external
-        sudo apt-get install libapache2-mod-authz-unixgroup
-        sudo apt-get install libapache2-mod-wsgi-py3
-        sudo apt-get install php${PHP_VER}-fpm
+        sudo apt-get install \
+          apache2 \
+          apache2-suexec-custom \
+          libapache2-mod-authnz-external \
+          libapache2-mod-authz-unixgroup \
+          libapache2-mod-wsgi-py3 \
+          php${PHP_VER}-fpm
         cd $SUBMITTY_REPOSITORY
         sudo a2enmod include rewrite actions cgi alias headers suexec authnz_external headers proxy_fcgi proxy_http proxy_wstunnel ssl
         sudo cp .setup/php-fpm/pool.d/submitty.conf /etc/php/$PHP_VER/fpm/php-fpm.conf
@@ -222,6 +222,6 @@ runs:
       run: |
         cd $SUBMITTY_REPOSITORY
         SEMESTER=$(python3 -c 'from datetime import datetime; today = datetime.today(); semester = ("s" if today.month < 7 else "f") + str(today.year)[-2:]; print(semester)')
-        sudo python3 /usr/local/submitty/bin/generate_repos.py ${SEMESTER} sample open_homework
+        sudo -E env "PATH=$PATH" python3 /usr/local/submitty/bin/generate_repos.py ${SEMESTER} sample open_homework
         bash tests/git_test.sh
       shell: bash

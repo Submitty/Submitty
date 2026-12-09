@@ -266,7 +266,6 @@ class ChatroomController extends AbstractController {
                 'id' => $message->getId(),
                 'content' => $message->getContent(),
                 'timestamp' => $message->getTimestamp()->format('Y-m-d H:i:s'),
-                'user_id' => $message->getUserId(),
                 'display_name' => $message->getDisplayName(),
                 'role' => $message->getRole()
             ];
@@ -323,6 +322,7 @@ class ChatroomController extends AbstractController {
         return JsonResponse::getSuccessResponse($message);
     }
 
+    #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/api/courses/{_semester}/{_course}/chat/{chatroom_id}/clear", methods: ["POST"], requirements: ["chatroom_id" => "\d+", "anonymous_route_segment" => "anonymous"])]
     #[Route("/courses/{_semester}/{_course}/chat/{chatroom_id}/clear", methods: ["POST"], requirements: ["chatroom_id" => "\d+", "anonymous_route_segment" => "anonymous"])]
     public function clearMessages(string $chatroom_id): JsonResponse {

@@ -131,8 +131,6 @@ if [ ${DEV_VM} == 1 ] && [ ${WORKER} == 0 ]; then
 
     sed -i -e "s/PermitRootLogin prohibit-password/PermitRootLogin yes/g" /etc/ssh/sshd_config
 
-    chmod 755 -R /usr/local/submitty/GIT_CHECKOUT
-
     # Set up some convinence stuff for the root user on ssh
 
     INSTALL_HELP=$(cat <<'EOF'
@@ -178,6 +176,7 @@ export DAEMONPHP_GROUP=${DAEMONPHP_GROUP}
 export DAEMONCGI_GROUP=${DAEMONCGI_GROUP}
 export DAEMONPHPCGI_GROUP=${DAEMONPHPCGI_GROUP}
 alias submitty_help=\"echo -e '${INSTALL_HELP}'\"
+source ${SUBMITTY_INSTALL_DIR}/venv/bin/activate
 alias install_submitty='/usr/local/submitty/.setup/INSTALL_SUBMITTY.sh'
 alias submitty_install='/usr/local/submitty/.setup/INSTALL_SUBMITTY.sh'
 alias install_lichen='bash /usr/local/submitty/GIT_CHECKOUT/Lichen/install_lichen.sh'

@@ -18,9 +18,10 @@ env:
   SUBMITTY_DATA_DIR: /var/local/submitty
   SUBMITTY_INSTALL_DIR: /usr/local/submitty
   SUBMITTY_REPOSITORY: /usr/local/submitty/GIT_CHECKOUT/Submitty
+  VENV_PATH: /usr/local/submitty/venv
   POSTGRES_HOST: localhost
   PHP_VER: 8.2
-  NODE_VERSION: 20
+  NODE_VERSION: 26
   PYTHON_VERSION: "3.10"
 
 concurrency:
@@ -32,7 +33,7 @@ concurrency:
 jobs:
   verify-migration-freshness:
     name: Verify Migration Datestamp
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout code
@@ -41,9 +42,9 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Verify migration datestamp freshness
         run: python .github/scripts/verify_migration_datestamp.py
@@ -188,7 +189,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.37.2
+      - uses: shivammathur/setup-php@2.40.0
         with:
           php-version: ${{ env.PHP_VER }}
       - name: Cache Composer
@@ -215,7 +216,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.37.2
+      - uses: shivammathur/setup-php@2.40.0
         with:
           php-version: ${{ env.PHP_VER }}
       - name: Cache Composer
@@ -251,7 +252,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.37.2
+      - uses: shivammathur/setup-php@2.40.0
         with:
           php-version: ${{ env.PHP_VER }}
           extensions: imagick
@@ -284,7 +285,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache Pip
@@ -296,17 +297,17 @@ jobs:
               ${{ runner.os }}-${{ github.job }}-pip-
       - name: Install python libraries
         run: python3 -m pip install -r .setup/pip/dev_requirements.txt
-      - name: Run flake8
-        run: python3 -m flake8
-      - name: Run pylint
-        run: python3 -m pylint --recursive=y .
+      - name: Run ruff check
+        run: ruff check .
+      - name: Run ruff format
+        run: ruff format --check --diff .
 
   python-unit:
     name: Python Unit
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Cache Pip
@@ -369,8 +370,9 @@ jobs:
       - name: Install bulk upload dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y poppler-utils
-          sudo apt-get install -y libzbar0
+          sudo apt-get install -y \
+            poppler-utils \
+            libzbar0
 
       - name: Run bulk upload unit tests
         working-directory: sbin/submitty_daemon_jobs
@@ -505,7 +507,7 @@ jobs:
       - name: Find Merge Base
         run: |
           echo MBASE=$(git --git-dir ${PR_REPO_PATH}/Submitty/.git merge-base               \
-                       -a origin/main ${{ github.sha }}) >> $GITHUB_ENV
+                       -a origin/main "$GITHUB_SHA") >> $GITHUB_ENV
 
       - name: Checkout main Branch
         uses: actions/checkout@v7
@@ -551,6 +553,9 @@ jobs:
           sudo useradd -p $(openssl passwd -1 submitty_dbuser) submitty_dbuser
 
       - name: Configure Submitty
+        env:
+          MAIN_POSTGRES_PORT: ${{ job.services.postgres-main.ports['5432'] }}
+          BRANCH_POSTGRES_PORT: ${{ job.services.postgres-branch.ports['5432'] }}
         run: |
           configure_submitty() {
             # $1->INSTALL_PATH, $2->DATA_PATH, $3->REPO_PATH, $4->DB_PORT
@@ -581,22 +586,25 @@ jobs:
           }
 
           configure_submitty "${MAIN_INSTALL_PATH}" "${MAIN_DATA_PATH}"                     \
-            "${MAIN_REPO_PATH}"     "${{  job.services.postgres-main.ports['5432']  }}"
+            "${MAIN_REPO_PATH}"     "${MAIN_POSTGRES_PORT}"
           configure_submitty "${PR_INSTALL_PATH}"   "${PR_DATA_PATH}"                       \
-            "${PR_REPO_PATH}"       "${{ job.services.postgres-branch.ports['5432'] }}"
+            "${PR_REPO_PATH}"       "${BRANCH_POSTGRES_PORT}"
 
       - name: Create Databases
+        env:
+          MAIN_POSTGRES_PORT: ${{ job.services.postgres-main.ports['5432'] }}
+          BRANCH_POSTGRES_PORT: ${{ job.services.postgres-branch.ports['5432'] }}
         run: |
-          psql -d postgres -h localhost -U postgres -p ${{ job.services.postgres-main.ports['5432'] }} \
+          psql -d postgres -h localhost -U postgres -p "$MAIN_POSTGRES_PORT" \
             -c "CREATE ROLE submitty_dbuser WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD 'submitty_dbuser'"\
             -c "CREATE ROLE submitty_course_dbuser WITH LOGIN PASSWORD 'submitty_course_dbuser'"
-          psql -d postgres -h localhost -U submitty_dbuser -p ${{  job.services.postgres-main.ports['5432']  }} \
+          psql -d postgres -h localhost -U submitty_dbuser -p "$MAIN_POSTGRES_PORT" \
             -c "CREATE DATABASE submitty"
 
-          psql -d postgres -h localhost -U postgres        -p ${{ job.services.postgres-branch.ports['5432'] }} \
+          psql -d postgres -h localhost -U postgres        -p "$BRANCH_POSTGRES_PORT" \
             -c "CREATE ROLE submitty_dbuser WITH SUPERUSER CREATEDB CREATEROLE LOGIN PASSWORD 'submitty_dbuser'"\
             -c "CREATE ROLE submitty_course_dbuser WITH LOGIN PASSWORD 'submitty_course_dbuser'"
-          psql -d postgres -h localhost -U submitty_dbuser -p ${{ job.services.postgres-branch.ports['5432'] }} \
+          psql -d postgres -h localhost -U submitty_dbuser -p "$BRANCH_POSTGRES_PORT" \
             -c "CREATE DATABASE submitty"
 
       - name: Create Database Dumper
@@ -619,9 +627,9 @@ jobs:
 
       - name: Setup Databases and Courses for main
         run: | # migrate main according to dumped master database (assume it is correct)
-          sudo mkdir -p /var/submitty
-          sudo rm -rf /var/submitty/config
-          sudo ln -sfn ${MAIN_INSTALL_PATH}/config /var/submitty/config
+          sudo mkdir -p /var/local/submitty
+          sudo rm -rf /var/local/submitty/config
+          sudo ln -sfn ${MAIN_INSTALL_PATH}/config /var/local/submitty/config
 
           python3 ${MAIN_REPO_PATH}/Submitty/migration/run_migrator.py -e master migrate --initial
 
@@ -638,8 +646,8 @@ jobs:
 
       - name: Setup Databases and Courses for Current Branch
         run: |
-          sudo rm -rf /var/submitty/config
-          sudo ln -sfn ${PR_INSTALL_PATH}/config /var/submitty/config
+          sudo rm -rf /var/local/submitty/config
+          sudo ln -sfn ${PR_INSTALL_PATH}/config /var/local/submitty/config
 
           python3 ${PR_REPO_PATH}/Submitty/migration/run_migrator.py -e master migrate --initial
 
@@ -649,16 +657,19 @@ jobs:
           sudo chmod -vR 777 ${PR_DATA_PATH}/courses
 
       - name: Dump Migrated Databases
+        env:
+          MAIN_POSTGRES_PORT: ${{ job.services.postgres-main.ports['5432'] }}
+          BRANCH_POSTGRES_PORT: ${{ job.services.postgres-branch.ports['5432'] }}
         run: |
           ./dbdump.sh "submitty"                "${GITHUB_WORKSPACE}/dumped/main/master.sql"\
-            "${{  job.services.postgres-main.ports['5432']  }}"
+            "${MAIN_POSTGRES_PORT}"
           ./dbdump.sh "submitty_${M}${Y}_blank" "${GITHUB_WORKSPACE}/dumped/main/course.sql"\
-            "${{  job.services.postgres-main.ports['5432']  }}"
+            "${MAIN_POSTGRES_PORT}"
 
           ./dbdump.sh "submitty"                "${GITHUB_WORKSPACE}/dumped/branch/master.sql"\
-            "${{ job.services.postgres-branch.ports['5432'] }}"
+            "${BRANCH_POSTGRES_PORT}"
           ./dbdump.sh "submitty_${M}${Y}_blank" "${GITHUB_WORKSPACE}/dumped/branch/course.sql"\
-            "${{ job.services.postgres-branch.ports['5432'] }}"
+            "${BRANCH_POSTGRES_PORT}"
 
       - name: Compare Migrated master Databases
         if: always()
@@ -770,7 +781,6 @@ jobs:
           spec: cypress/e2e/Cypress-System/autograding_status_1.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
-          env: autograding_shipper_off=True
 
       - name: Restart autograding shipper
         run: |
@@ -783,7 +793,6 @@ jobs:
           spec: cypress/e2e/Cypress-System/autograding_status_2.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
-          env: autograding_shipper_off=True
 
       - name: Restart autograding worker
         run: |
@@ -952,6 +961,33 @@ jobs:
             ${{ (matrix.containers == 'Autograding-Development' || matrix.containers == 'Autograding-Tutorial') && '--no_submissions' ||
                 '--test_only_grading' }}
 
+      # Grading several docker network submissions at once appears to overload the runner,
+      # making this job's page loads flaky. The shipper updates the worker's config when it
+      # starts, so the worker must not restart until that has happened.
+      - name: Limit autograding to one worker
+        if: matrix.containers == 'Autograding-Tutorial'
+        env:
+          SHIPPER_CONFIG: ${{ env.SUBMITTY_INSTALL_DIR }}/config/autograding_workers.json
+          WORKER_CONFIG: ${{ env.SUBMITTY_DATA_DIR }}/autograding_TODO/autograding_worker.json
+        run: |
+          # Write with tee so that the file keeps its owner and permissions
+          new_config=$(sudo jq '.primary.num_autograding_workers = 1' "$SHIPPER_CONFIG")
+          echo "$new_config" | sudo tee "$SHIPPER_CONFIG" > /dev/null
+
+          sudo systemctl restart submitty_autograding_shipper
+
+          seconds_waited=0
+          until sudo jq --exit-status '.primary.num_autograding_workers == 1' "$WORKER_CONFIG" > /dev/null; do
+            if [ "$seconds_waited" -ge 60 ]; then
+              echo "The shipper did not update the worker's config within 60 seconds"
+              exit 1
+            fi
+            sleep 1
+            seconds_waited=$((seconds_waited + 1))
+          done
+
+          sudo systemctl restart submitty_autograding_worker
+
       - name: Cache Node Modules
         uses: actions/cache@v6
         with:
@@ -977,7 +1013,7 @@ jobs:
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           spec: cypress/e2e/Cypress-${{matrix.containers}}/*
           browser: chrome
-          env: run_area=CI
+          expose: run_area=CI
 
       - name: Check for site errors
         working-directory: ${{ env.SUBMITTY_REPOSITORY }}
@@ -988,10 +1024,6 @@ jobs:
         with:
           name: Cypress-${{matrix.containers}}-Screenshots
           path: ${{env.SUBMITTY_REPOSITORY}}/site/cypress/screenshots
-
-      - name: Validate image
-        if: failure()
-        run: curl --show-error --fail --include http://localhost:1511
 
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -1063,16 +1095,16 @@ jobs:
 
       - name: Update database values
         run: |
-            tmp=$(mktemp) && jq --arg v "localhost" '.database_host = $v' "${{ github.WORKSPACE }}/.setup/data/configs/database.json" > "$tmp" && mv "$tmp" "${{ github.WORKSPACE }}/.setup/data/configs/database.json"
-            tmp=$(mktemp) && jq --arg v "DatabaseAuthentication" '.authentication_method = $v' "${{ github.WORKSPACE }}/.setup/data/configs/authentication.json" > "$tmp" && mv "$tmp" "${{ github.WORKSPACE }}/.setup/data/configs/authentication.json"
-            tmp=$(mktemp) && jq --arg v "http://localhost" '.submission_url = $v' "${{ github.WORKSPACE }}/.setup/data/configs/submitty.json" > "$tmp" && mv "$tmp" "${{ github.WORKSPACE }}/.setup/data/configs/submitty.json"
-            tmp=$(mktemp) && jq --arg v "http://localhost/cgi-bin" '.cgi_url = $v' "${{ github.WORKSPACE }}/.setup/data/configs/submitty.json" > "$tmp" && mv "$tmp" "${{ github.WORKSPACE }}/.setup/data/configs/submitty.json"
+            tmp=$(mktemp) && jq --arg v "localhost" '.database_host = $v' "${GITHUB_WORKSPACE}/.setup/data/configs/database.json" > "$tmp" && mv "$tmp" "${GITHUB_WORKSPACE}/.setup/data/configs/database.json"
+            tmp=$(mktemp) && jq --arg v "DatabaseAuthentication" '.authentication_method = $v' "${GITHUB_WORKSPACE}/.setup/data/configs/authentication.json" > "$tmp" && mv "$tmp" "${GITHUB_WORKSPACE}/.setup/data/configs/authentication.json"
+            tmp=$(mktemp) && jq --arg v "http://localhost" '.submission_url = $v' "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json" > "$tmp" && mv "$tmp" "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json"
+            tmp=$(mktemp) && jq --arg v "http://localhost/cgi-bin" '.cgi_url = $v' "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json" > "$tmp" && mv "$tmp" "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json"
 
       - name: Run ansible script
         shell: bash
         run: |
           cd .setup/ansible
-          ansible-playbook --private-key /home/runner/.ssh/id_rsa -e 'ansible_user=runner submitty_install_config_location=${{ github.WORKSPACE }}/.setup/data/configs/ submitty_install_submitty_version=${{ github.sha }} submitty_install_github_url=https://github.com/${{ github.repository }}.git' -i inventory/submitty playbooks/submitty_install.yml
+          ansible-playbook --private-key /home/runner/.ssh/id_rsa -e "ansible_user=runner submitty_install_config_location=${GITHUB_WORKSPACE}/.setup/data/configs/ submitty_install_submitty_version=${GITHUB_SHA} submitty_install_github_url=https://github.com/${GITHUB_REPOSITORY}.git" -i inventory/submitty playbooks/submitty_install.yml
           ansible-playbook --private-key /home/runner/.ssh/id_rsa -e 'ansible_user=runner' -i inventory/submitty playbooks/submitty_course_creation.yml
 
       - name: Set perms

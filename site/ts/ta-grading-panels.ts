@@ -18,7 +18,8 @@ type PanelElement
         | 'grade_inquiry_info'
         | 'discussion_browser'
         | 'peer_info'
-        | 'notebook-view';
+        | 'notebook-view'
+        | 'peer_participation';
 
 let panelElements: Array<{ str: PanelElement; icon: string }> = [
     { str: 'autograding_results', icon: '.grading_toolbar .fa-list' },
@@ -33,6 +34,7 @@ let panelElements: Array<{ str: PanelElement; icon: string }> = [
     { str: 'discussion_browser', icon: '.grading_toolbar .fa-comment-alt' },
     { str: 'grade_inquiry_info', icon: '.grading_toolbar .grade_inquiry_icon' },
     { str: 'notebook-view', icon: '.grading_toolbar .fas fa-book-open' },
+    { str: 'peer_participation', icon: '.grading_toolbar .fa-clipboard-list' },
 ];
 
 // Width of mobile and Tablet screens width
@@ -139,17 +141,17 @@ export function toggleFullScreenMode() {
 
 // Keep only those panels which are part of the two panel layout
 function setMultiPanelModeVisiblities() {
+    // Panels in positions the current layout doesn't use (e.g. the bottom ones
+    // after switching from 4 panels to 2) are remembered but stay hidden
+    const shownPanels = Object.keys(taLayoutDet.currentTwoPanels)
+        .filter((position) => taLayoutDet.currentActivePanels[position])
+        .map((position) => taLayoutDet.currentTwoPanels[position]);
     panelElements.forEach((panel) => {
         const id_str = document.getElementById(`#${panel.str}_btn`)
             ? `#${panel.str}_btn`
             : `#${panel.str}-btn`;
 
-        if (
-            taLayoutDet.currentTwoPanels.leftTop === panel.str
-            || taLayoutDet.currentTwoPanels.leftBottom === panel.str
-            || taLayoutDet.currentTwoPanels.rightTop === panel.str
-            || taLayoutDet.currentTwoPanels.rightBottom === panel.str
-        ) {
+        if (shownPanels.includes(panel.str)) {
             $(`#${panel.str}`).toggle(true);
             $(panel.icon).toggleClass('icon-selected', true);
             $(id_str).toggleClass('active', true);
@@ -245,6 +247,13 @@ function checkForTwoPanelLayoutChange(
 ) {
     // update the global variable
     if (isPanelAdded) {
+        // A panel can only be in one position, so forget any other position it was
+        // remembered in (e.g. a bottom one that a smaller layout doesn't use)
+        for (const position in taLayoutDet.currentTwoPanels) {
+            if (taLayoutDet.currentTwoPanels[position] === panelId) {
+                taLayoutDet.currentTwoPanels[position] = null;
+            }
+        }
         taLayoutDet.currentTwoPanels[panelPosition!] = panelId;
     }
     else {

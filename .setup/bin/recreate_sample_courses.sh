@@ -31,23 +31,36 @@ if [[ "$UID" -ne "0" ]] ; then
 fi
 
 # Get into the script's directory
-DIR=`echo $0 | sed -E 's/\/[^\/]+$/\//'`
-if [ "X$0" != "X$DIR" ]; then
+DIR=$(echo "$0" | sed -E 's/\/[^\/]+$/\//')
+if [ "$0" != "$DIR" ]; then
    cd "$DIR"
 fi
 
 # GIT_CHECKOUT/Submitty/.setup/bin -> GIT_CHECKOUT/Submitty
 cd ../../
 
+# shellcheck disable=SC1091
 source /usr/local/submitty/venv/bin/activate
 
 python3 ./.setup/bin/partial_reset.py
+# FLAG and COURSES are intentionally unquoted to word-split COURSES into separate arguments
+# shellcheck disable=SC2086
 python3 ./.setup/bin/setup_sample_courses.py ${FLAG} ${COURSES}
 
-PHP_VERSION=$(php -r 'print PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
-service php${PHP_VERSION}-fpm restart
+# Resets the submitty-admin API token (cleared by partial_reset.py) before setup_sample_courses.py restarts daemons.
+# Without this, submitty_daemon_jobs_handler fails to start when reading submitty_users.json for the missing token.
+python3 /usr/local/submitty/.setup/bin/init_auto_rainbow.py
 
 DAEMONS=( submitty_websocket_server submitty_autograding_shipper submitty_autograding_worker submitty_daemon_jobs_handler )
 for i in "${DAEMONS[@]}"; do
-    systemctl start ${i}
+    systemctl stop "${i}"
+    systemctl reset-failed "${i}" # submitty_daemon_jobs_handler will fail to start in setup_sample_courses.py
+done
+
+PHP_VERSION=$(php -r 'print PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+service php"${PHP_VERSION}"-fpm restart
+
+DAEMONS=( submitty_websocket_server submitty_autograding_shipper submitty_autograding_worker submitty_daemon_jobs_handler )
+for i in "${DAEMONS[@]}"; do
+    systemctl start "${i}"
 done
