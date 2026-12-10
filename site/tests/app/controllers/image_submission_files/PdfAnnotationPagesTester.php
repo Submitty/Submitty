@@ -4,6 +4,7 @@ namespace tests\app\controllers\image_submission_files;
 
 use app\controllers\image_submission_files\ImageController;
 use app\controllers\image_submission_files\PDFController;
+use app\libraries\Access;
 use app\libraries\Core;
 use app\libraries\FileUtils;
 use app\libraries\PdfAnnotationFiles;
@@ -14,6 +15,7 @@ use app\models\gradeable\Gradeable;
 use app\models\gradeable\GradedGradeable;
 use app\models\gradeable\Submitter;
 use app\models\User;
+use InvalidArgumentException;
 use tests\BaseUnitTest;
 
 class PdfAnnotationPagesTester extends BaseUnitTest {
@@ -27,9 +29,13 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         FileUtils::createDir(dirname($this->pdf_path), true);
         file_put_contents($this->pdf_path, 'PDF fixture for queue tests');
         FileUtils::createDir(FileUtils::joinPaths($this->course_path, 'daemon_job_queue'));
-        $this->output_dir = PdfAnnotationFiles::getOutputDirectory(
-            FileUtils::joinPaths($this->course_path, 'submissions_processed', 'hw1', 'testUser', '2'),
-            'part/report.PDF'
+        $this->output_dir = FileUtils::joinPaths(
+            $this->course_path,
+            'pdf_annotation_pages',
+            'hw1',
+            'testUser',
+            '2',
+            hash('sha256', 'part/report.PDF')
         );
     }
 
@@ -85,6 +91,7 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         $this->assertSame('GeneratePdfAnnotationPages', $job['job']);
         $this->assertSame(realpath($this->pdf_path), $job['pdf_file_path']);
         $this->assertSame($this->output_dir, $job['output_dir']);
+        $this->assertSame(dirname($this->output_dir), $job['staging_dir']);
 
         FileUtils::createDir($this->output_dir, true);
         file_put_contents(FileUtils::joinPaths($this->output_dir, 'page-1.jpg'), 'Generated image');
@@ -138,5 +145,12 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         $response = $released->showStudentImg('hw1', 'page-1.jpg', $page, $page)->json;
         $this->assertSame('success', $response['status']);
         $this->assertArrayHasKey('instructor', $response['data']['annotations']);
+    }
+
+    public function testPdfPageStorageIsNotAnOrdinaryDownloadDirectory(): void {
+        $access = new Access($this->makeCore(false, true));
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown directory pdf_annotation_pages');
+        $access->resolveDirPath('pdf_annotation_pages', FileUtils::joinPaths($this->output_dir, 'page-1.jpg'));
     }
 }

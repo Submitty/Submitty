@@ -122,14 +122,13 @@ class ImageController extends AbstractController {
                 if ($as_grader && !PdfAnnotationFiles::canAnnotate($this->core, $graded_gradeable, $file['name'])) {
                     return null;
                 }
-                $processed_dir = FileUtils::joinPaths(
+                $storage_dir = PdfAnnotationFiles::getStorageDirectory(
                     $this->core->getConfig()->getCoursePath(),
-                    'submissions_processed',
                     $gradeable->getId(),
                     $graded_gradeable->getSubmitter()->getId(),
                     $page['version']
                 );
-                $output_dir = PdfAnnotationFiles::getOutputDirectory($processed_dir, $file['relative_name']);
+                $output_dir = PdfAnnotationFiles::getOutputDirectory($storage_dir, $file['relative_name']);
                 $real_path = FileUtils::joinPaths($output_dir, $page['name']);
                 if (is_file($real_path) && !is_link($real_path)) {
                     return ['version' => $page['version'], 'name' => $page['name'], 'real_path' => $real_path];

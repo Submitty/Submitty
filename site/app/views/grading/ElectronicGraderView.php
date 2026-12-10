@@ -1635,10 +1635,15 @@ HTML;
             $add_files($submissions, array_merge($meta_files['submissions'], $files['submissions']), 'submissions', $graded_gradeable, true);
             $add_files($checkout, array_merge($meta_files['checkout'], $files['checkout']), 'checkout', $graded_gradeable);
             $add_files($submissions_processed, $display_version_instance->getProcessedFiles(), 'submissions_processed', $graded_gradeable);
-            $processed_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), 'submissions_processed', $gradeable->getId(), $graded_gradeable->getSubmitter()->getId(), $display_version);
+            $pdf_storage_dir = PdfAnnotationFiles::getStorageDirectory(
+                $this->core->getConfig()->getCoursePath(),
+                $gradeable->getId(),
+                $graded_gradeable->getSubmitter()->getId(),
+                $display_version
+            );
             foreach ($files['submissions'] as $file) {
                 if (PdfAnnotationFiles::isPdf($file['name']) && PdfAnnotationFiles::canAnnotate($this->core, $graded_gradeable, $file['name'])) {
-                    $pdf_annotation_pages[$file['relative_name']] = PdfAnnotationFiles::getPages($processed_dir, $display_version, $file['relative_name']);
+                    $pdf_annotation_pages[$file['relative_name']] = PdfAnnotationFiles::getPages($pdf_storage_dir, $display_version, $file['relative_name']);
                 }
             }
             $add_files($results, $display_version_instance->getResultsFiles(), 'results', $graded_gradeable);

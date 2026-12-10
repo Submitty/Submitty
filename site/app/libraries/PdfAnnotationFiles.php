@@ -27,13 +27,18 @@ final class PdfAnnotationFiles {
         return strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'pdf';
     }
 
-    public static function getOutputDirectory(string $processed_dir, string $relative_pdf): string {
-        return FileUtils::joinPaths($processed_dir, self::DIRECTORY, hash('sha256', $relative_pdf));
+    public static function getStorageDirectory(string $course_path, string $gradeable_id, string $submitter_id, int $version): string {
+        // Keep generated page images outside the course directories exposed to file and ZIP downloads.
+        return FileUtils::joinPaths($course_path, self::DIRECTORY, $gradeable_id, $submitter_id, $version);
+    }
+
+    public static function getOutputDirectory(string $storage_dir, string $relative_pdf): string {
+        return FileUtils::joinPaths($storage_dir, hash('sha256', $relative_pdf));
     }
 
     /** @return list<array{name: string, label: string, path: string}> */
-    public static function getPages(string $processed_dir, int $version, string $relative_pdf): array {
-        $files = FileUtils::getAllFiles(self::getOutputDirectory($processed_dir, $relative_pdf));
+    public static function getPages(string $storage_dir, int $version, string $relative_pdf): array {
+        $files = FileUtils::getAllFiles(self::getOutputDirectory($storage_dir, $relative_pdf));
         $prefix = self::DIRECTORY . '/' . $version . '/' . hash('sha256', $relative_pdf) . '/';
         $pages = [];
         foreach ($files as $name => $file) {

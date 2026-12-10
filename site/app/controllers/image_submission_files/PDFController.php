@@ -59,13 +59,12 @@ class PDFController extends AbstractController {
             return JsonResponse::getFailResponse('Submitted PDF could not be found');
         }
 
-        $staging_dir = FileUtils::joinPaths($course_path, 'submissions_processed');
-        $processed_dir = FileUtils::joinPaths($staging_dir, $gradeable_id, $submitter_id, $version);
-        $output_dir = PdfAnnotationFiles::getOutputDirectory($processed_dir, $relative_pdf);
+        $storage_dir = PdfAnnotationFiles::getStorageDirectory($course_path, $gradeable_id, $submitter_id, $version);
+        $output_dir = PdfAnnotationFiles::getOutputDirectory($storage_dir, $relative_pdf);
         $queue_dir = FileUtils::joinPaths($config->getSubmittyPath(), 'daemon_job_queue');
         $job_path = FileUtils::joinPaths($queue_dir, 'pdf_annotation_' . hash('sha256', $output_dir) . '.json');
         $pending = is_file($job_path);
-        $pages = PdfAnnotationFiles::getPages($processed_dir, $version, $relative_pdf);
+        $pages = PdfAnnotationFiles::getPages($storage_dir, $version, $relative_pdf);
         if ($pages !== []) {
             return JsonResponse::getSuccessResponse(['pages' => $pages]);
         }
@@ -110,7 +109,7 @@ class PDFController extends AbstractController {
                 'job' => 'GeneratePdfAnnotationPages',
                 'pdf_file_path' => $pdf_path,
                 'output_dir' => $output_dir,
-                'staging_dir' => $staging_dir,
+                'staging_dir' => $storage_dir,
             ];
             // Moving from the unwatched staging directory publishes only complete JSON.
             if (

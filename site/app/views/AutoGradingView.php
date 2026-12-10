@@ -449,9 +449,10 @@ class AutoGradingView extends AbstractView {
                 }
             }
         }
+        $pdf_storage_dir = PdfAnnotationFiles::getStorageDirectory($this->core->getConfig()->getCoursePath(), $gradeable->getId(), $id, $active_version);
         foreach ($uploaded_files['submissions'] as $file) {
             if (PdfAnnotationFiles::isPdf($file['name'])) {
-                foreach (PdfAnnotationFiles::getPages($img_dir, $active_version, $file['relative_name']) as $page) {
+                foreach (PdfAnnotationFiles::getPages($pdf_storage_dir, $active_version, $file['relative_name']) as $page) {
                     $uploaded_imgs[] = [
                         'name' => $page['name'],
                         'relative_name' => $file['relative_name'] . ' · ' . $page['label'],
