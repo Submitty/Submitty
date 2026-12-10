@@ -59,7 +59,7 @@ jobs:
       - name: Validate image
         run: curl --show-error --fail --include http://localhost:1511
 
-      - name: Show screenshot of VM 
+      - name: Show screenshot of VM
         if: failure()
         run: |
           mkdir -p "$RUNNER_TEMP/diagnostics"
