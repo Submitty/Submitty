@@ -103,6 +103,25 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         $this->assertSame([], glob(FileUtils::joinPaths($this->course_path, 'daemon_job_queue', '*.json')));
     }
 
+    public function testQueueLimitsDistinctConversionsWhileAllowingRetries(): void {
+        $queue_dir = FileUtils::joinPaths($this->course_path, 'daemon_job_queue');
+        $pending = FileUtils::joinPaths($queue_dir, 'pdf_annotation_pending.json');
+        $running = FileUtils::joinPaths($queue_dir, 'pdf_annotation_running.json');
+        foreach ([$pending, $running, FileUtils::joinPaths($queue_dir, 'PROCESSING_pdf_annotation_running.json')] as $path) {
+            file_put_contents($path, '{}');
+        }
+
+        $controller = new PDFController($this->makeCore(true));
+        $_POST = ['user_id' => 'anon123', 'relative_path' => 'part/report.PDF', 'version' => '2', 'start' => '1'];
+        $this->assertSame('PDF conversion is busy. Try again in a moment.', $controller->splitSubmissionPdf('hw1')->json['message']);
+        $this->assertCount(2, glob(FileUtils::joinPaths($queue_dir, 'pdf_annotation_*.json')));
+
+        unlink($pending);
+        $this->assertSame('success', $controller->splitSubmissionPdf('hw1')->json['status']);
+        $this->assertSame('success', $controller->splitSubmissionPdf('hw1')->json['status']);
+        $this->assertCount(2, glob(FileUtils::joinPaths($queue_dir, 'pdf_annotation_*.json')));
+    }
+
     public function testStudentCanReadFeedbackAfterRelease(): void {
         FileUtils::createDir($this->output_dir, true);
         file_put_contents(FileUtils::joinPaths($this->output_dir, 'page-1.jpg'), 'Generated image');

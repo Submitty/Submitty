@@ -1,12 +1,18 @@
 import unittest
+from io import BytesIO
 from pathlib import Path
+from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pymupdf
 from PIL import Image
 
-from submitty_jobs.generate_pdf_images import render_annotation_pages, render_page
+from submitty_jobs.generate_pdf_images import (
+    _write_annotation_pages,
+    render_annotation_pages,
+    render_page,
+)
 
 
 class TestPdfAnnotationPages(unittest.TestCase):
@@ -31,18 +37,21 @@ class TestPdfAnnotationPages(unittest.TestCase):
             with Image.open(path) as image:
                 self.assertEqual(image.size, ((100 + page_number) * 2, 240))
 
-        with patch("submitty_jobs.generate_pdf_images.render_page") as render:
+        with patch("submitty_jobs.generate_pdf_images.subprocess.run") as render:
             render_annotation_pages(self.pdf_path, self.output_dir, self.staging_dir)
             render.assert_not_called()
 
-    def test_failure_discards_partial_pages_and_allows_retry(self):
-        def render_then_fail(page, scale):
-            if page.number == 1:
-                raise RuntimeError("Page could not render")
-            return render_page(page, scale)
+    def test_timeout_discards_partial_pages_and_allows_retry(self):
+        def render_then_timeout(args, *, check, timeout):
+            self.assertTrue(check)
+            self.assertGreater(timeout, 0)
+            (Path(args[-1]) / "page-01.jpg").write_bytes(b"Partial output")
+            raise TimeoutExpired(args, timeout)
 
-        with patch("submitty_jobs.generate_pdf_images.render_page", side_effect=render_then_fail):
-            with self.assertRaisesRegex(RuntimeError, "Page could not render"):
+        with patch(
+            "submitty_jobs.generate_pdf_images.subprocess.run", side_effect=render_then_timeout
+        ):
+            with self.assertRaises(TimeoutExpired):
                 render_annotation_pages(self.pdf_path, self.output_dir, self.staging_dir)
 
         self.assertFalse(self.output_dir.exists())
@@ -50,3 +59,24 @@ class TestPdfAnnotationPages(unittest.TestCase):
 
         render_annotation_pages(self.pdf_path, self.output_dir, self.staging_dir)
         self.assertEqual(len(list(self.output_dir.iterdir())), 12)
+
+    def test_page_limit_is_checked_before_rendering(self):
+        with (
+            patch("submitty_jobs.generate_pdf_images.MAX_ANNOTATION_PAGES", 2),
+            patch("submitty_jobs.generate_pdf_images.render_page") as render,
+        ):
+            with self.assertRaisesRegex(ValueError, "page limit"):
+                _write_annotation_pages(self.pdf_path, self.output_dir)
+            render.assert_not_called()
+
+    def test_output_limit_applies_to_the_sum_of_page_sizes(self):
+        with pymupdf.open(self.pdf_path) as document:
+            with render_page(document[0]) as first_page, BytesIO() as jpeg:
+                first_page.save(jpeg, "JPEG", quality=85, optimize=True)
+                first_page_size = jpeg.tell()
+
+        self.output_dir.mkdir(parents=True)
+        with patch("submitty_jobs.generate_pdf_images.MAX_ANNOTATION_BYTES", first_page_size):
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                _write_annotation_pages(self.pdf_path, self.output_dir)
+        self.assertEqual([path.name for path in self.output_dir.iterdir()], ["page-01.jpg"])

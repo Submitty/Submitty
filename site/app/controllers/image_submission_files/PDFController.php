@@ -10,6 +10,7 @@ use app\libraries\response\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
 class PDFController extends AbstractController {
+    private const MAX_PENDING_PDF_CONVERSIONS = 2;
     public function __construct(Core $core) {
         parent::__construct($core);
     }
@@ -72,7 +73,7 @@ class PDFController extends AbstractController {
             return JsonResponse::getSuccessResponse(['pages' => []]);
         }
         if (!$start) {
-            return JsonResponse::getFailResponse('Could not split this PDF. Check that it opens and try again.');
+            return JsonResponse::getFailResponse('Could not split this PDF. Check that it opens. Large or complex PDFs may exceed conversion limits.');
         }
 
         // The daemon watches only the queue directory itself, so stage job JSON in a subdirectory.
@@ -92,6 +93,14 @@ class PDFController extends AbstractController {
             clearstatcache(true, $job_path);
             if (is_file($job_path) || is_dir($output_dir)) {
                 return JsonResponse::getSuccessResponse(['pages' => []]);
+            }
+            // The daemon keeps the original job file until the job finishes, so this counts running jobs too.
+            $pending_jobs = glob(FileUtils::joinPaths($queue_dir, 'pdf_annotation_*.json'));
+            if ($pending_jobs === false) {
+                return JsonResponse::getErrorResponse('Could not start PDF conversion');
+            }
+            if (count($pending_jobs) >= self::MAX_PENDING_PDF_CONVERSIONS) {
+                return JsonResponse::getFailResponse('PDF conversion is busy. Try again in a moment.');
             }
             $temp_path = tempnam($queue_staging, 'pdf_');
             if ($temp_path === false) {
