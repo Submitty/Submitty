@@ -64,6 +64,9 @@ class NotebookUtilsTester extends \PHPUnit\Framework\TestCase {
         $this->assertSame('x = 42', $cell['initial_value']);
         $this->assertSame(1, $cell['rows']);
         $this->assertStringStartsWith('notebook-cell-', $cell['filename']);
+        // NotebookUtils::parseCodeCell reads $filedata['language_info'] instead of
+        // $filedata['metadata']['language_info'], so codemirror_mode falls back to 'ipython'.
+        $this->assertSame('ipython', $cell['codemirror_mode']);
     }
 
     public function testEmptyAndRawCellsAreSkipped(): void {
