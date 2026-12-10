@@ -56,3 +56,20 @@ test.each(['upload.pdf', 'ordinary.jpg', 'page-1.jpg'])('opens the assigned PDF 
     scrollToPage(2);
     expect(viewFileFullPanel).toHaveBeenLastCalledWith('upload.pdf', 'pdf', 1);
 });
+
+test('scrolls the open PDF to the assigned page', () => {
+    document.body.innerHTML = `
+        <div id="file-view">
+            <span id="grading_file_name">report.pdf</span>
+            <div id="file-content"><div id="viewer">
+                <div class="page" id="pageContainer1"></div>
+                <div class="page" id="pageContainer2"></div>
+            </div></div>
+        </div>`;
+    Object.defineProperty(document.getElementById('file-view'), 'offsetWidth', { value: 300 });
+    Object.defineProperty(document.getElementById('pageContainer2'), 'offsetTop', { value: 400 });
+
+    scrollToPage(2);
+    expect(document.getElementById('file-content').scrollTop).toBe(400);
+    expect(viewFileFullPanel).not.toHaveBeenCalled();
+});

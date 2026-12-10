@@ -3147,16 +3147,18 @@ export function scrollToPage(page_num: number) {
         }
     }
 
-    const pdf = files.find((file) => file.textContent?.trim() === 'upload.pdf')?.getAttribute('file-url');
-    if (activeView && lastLoadedFile === 'upload.pdf' && $('#viewer > .page').length) {
+    if (activeView && $('#viewer > .page').length) {
         page_num = Math.min($('#viewer > .page').length, page_num);
         const page = $(`#pageContainer${page_num}`);
         if (page.length) {
             const scrollContainer = $('#file-content').length ? $('#file-content') : $('#submission_browser');
             scrollContainer.scrollTop(Math.max(page[0].offsetTop, 0));
         }
+        return;
     }
-    else if (pdf) {
+
+    const pdf = files.find((file) => file.textContent?.trim() === 'upload.pdf')?.getAttribute('file-url');
+    if (pdf) {
         void viewFileFullPanel('upload.pdf', pdf, page_num - 1);
     }
 }
