@@ -1115,7 +1115,7 @@ HTML;
                 "message" => "Withdrawn Student"
             ];
         }
-        if ($graded_gradeable->hasOverriddenGrades()) {
+        if (!$is_peer_grader && $graded_gradeable->hasOverriddenGrades()) {
             $total_possible = $gradeable->getAutogradingConfig()->getTotalNonExtraCredit() + $gradeable->getManualGradingPoints();
             $overridden_message = "Overridden grades: " . $graded_gradeable->getTotalScore() . " / " . $total_possible;
             $overridden_comment = trim($graded_gradeable->getOverriddenComment());
@@ -1249,7 +1249,8 @@ HTML;
             $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderPeerEditMarksPanel', $graded_gradeable);
         }
         if ($isPeerParticipationPanel) {
-            $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderPeerParticipationPanel', $graded_gradeable);
+            $anonymize = $anon_mode || $blind_grading !== 'unblind';
+            $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderPeerParticipationPanel', $graded_gradeable, $anonymize);
         }
         if ($isDiscussionPanel) {
             $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderDiscussionForum', $graded_gradeable->getGradeable()->getDiscussionThreadId(), $graded_gradeable->getSubmitter(), $graded_gradeable->getGradeable()->isTeamAssignment());
@@ -1776,7 +1777,7 @@ HTML;
         $version_conflict = $graded_gradeable->getAutoGradedGradeable()->getActiveVersion() !== $display_version;
         $has_active_version = $graded_gradeable->getAutoGradedGradeable()->hasActiveVersion();
         $has_submission = $graded_gradeable->getAutoGradedGradeable()->hasSubmission();
-        $has_overridden_grades = $graded_gradeable->hasOverriddenGrades();
+        $has_overridden_grades = !$is_peer_grader && $graded_gradeable->hasOverriddenGrades();
         $show_clear_conflicts = false;
         $active_version = $graded_gradeable->getAutoGradedGradeable()->getActiveVersion();
         $ta_graded_gradeable = $graded_gradeable->getTaGradedGradeable();
@@ -2014,19 +2015,84 @@ HTML;
      * Render the Peer Participation panel
      *
      * @param GradedGradeable $graded_gradeable
+     * @param bool $anonymize Show anonymous IDs instead of real user IDs
      * @return string
      */
-    public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable): string {
+    public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable, bool $anonymize = false): string {
         $submitter = $graded_gradeable->getSubmitter();
-        $participation = [];
+        $entries = [];
+        $ungraded = [];
+        $assigned_count = 0;
+        $graded_count = 0;
+        $partial_count = 0;
+        $peer_component_count = count(array_filter(
+            $graded_gradeable->getGradeable()->getComponents(),
+            fn ($component) => $component->isPeerComponent()
+        ));
         if (!$submitter->isTeam()) {
+            $gradeable_id = $graded_gradeable->getGradeable()->getId();
             $participation = $this->core->getQueries()->getPeerParticipationForGrader(
                 $submitter->getId(),
-                $graded_gradeable->getGradeable()->getId()
+                $gradeable_id
             );
+            // Students this student was assigned to peer grade but has not graded anything for
+            $graded_ids = array_map('strval', array_keys($participation));
+            $assigned_ids = array_values(array_unique($this->core->getQueries()->getPeerAssignment($gradeable_id, $submitter->getId())));
+            $ungraded_ids = array_values(array_diff($assigned_ids, $graded_ids));
+            sort($ungraded_ids);
+            $assigned_count = count($assigned_ids);
+            // A student only counts as graded once every peer component has been graded
+            foreach ($assigned_ids as $assigned_id) {
+                if (isset($participation[$assigned_id])) {
+                    if (count($participation[$assigned_id]['components']) >= $peer_component_count) {
+                        $graded_count++;
+                    }
+                    else {
+                        $partial_count++;
+                    }
+                }
+            }
+
+            $user_ids = array_merge($graded_ids, $ungraded_ids);
+            if ($user_ids !== []) {
+                // One batched query for both modes
+                $anon_ids = $this->core->getQueries()->getAnonId($user_ids, $gradeable_id);
+                $grade_url = $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'grade']);
+                $student_link = static function (string $user_id) use ($anon_ids, $anonymize, $grade_url): array {
+                    $anon_id = $anon_ids[$user_id] ?? null;
+                    return [
+                        'display_id' => $anonymize ? ($anon_id ?? 'Unknown') : $user_id,
+                        'grade_url' => $anon_id !== null
+                            ? $grade_url . '?' . http_build_query(['who_id' => $anon_id])
+                            : null,
+                    ];
+                };
+                foreach ($participation as $user_id => $data) {
+                    $graded_id = (string) $user_id;
+                    // A student can have graded someone who was later unassigned from them
+                    $entries[] = array_merge($data, $student_link($graded_id), [
+                        'assigned' => in_array($graded_id, $assigned_ids, true),
+                        'fully_graded' => count($data['components']) >= $peer_component_count,
+                    ]);
+                }
+                foreach ($ungraded_ids as $user_id) {
+                    $ungraded[] = $student_link($user_id);
+                }
+                if ($anonymize) {
+                    $by_display_id = static fn (array $a, array $b): int => strcmp($a['display_id'], $b['display_id']);
+                    usort($entries, $by_display_id);
+                    usort($ungraded, $by_display_id);
+                }
+            }
         }
         return $this->core->getOutput()->renderTwigTemplate("grading/electronic/PeerParticipationPanel.twig", [
-            'participation' => $participation
+            'participation' => $entries,
+            'ungraded' => $ungraded,
+            'assigned_count' => $assigned_count,
+            'graded_count' => $graded_count,
+            'partial_count' => $partial_count,
+            'peer_component_count' => $peer_component_count,
+            'is_team' => $submitter->isTeam()
         ]);
     }
 

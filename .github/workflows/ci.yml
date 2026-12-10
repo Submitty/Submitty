@@ -18,9 +18,10 @@ env:
   SUBMITTY_DATA_DIR: /var/local/submitty
   SUBMITTY_INSTALL_DIR: /usr/local/submitty
   SUBMITTY_REPOSITORY: /usr/local/submitty/GIT_CHECKOUT/Submitty
+  VENV_PATH: /usr/local/submitty/venv
   POSTGRES_HOST: localhost
   PHP_VER: 8.2
-  NODE_VERSION: 20
+  NODE_VERSION: 26
   PYTHON_VERSION: "3.10"
 
 concurrency:
@@ -32,7 +33,7 @@ concurrency:
 jobs:
   verify-migration-freshness:
     name: Verify Migration Datestamp
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout code
@@ -43,7 +44,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Verify migration datestamp freshness
         run: python .github/scripts/verify_migration_datestamp.py
@@ -188,7 +189,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.37.2
+      - uses: shivammathur/setup-php@2.40.0
         with:
           php-version: ${{ env.PHP_VER }}
       - name: Cache Composer
@@ -215,7 +216,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.37.2
+      - uses: shivammathur/setup-php@2.40.0
         with:
           php-version: ${{ env.PHP_VER }}
       - name: Cache Composer
@@ -251,7 +252,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.37.2
+      - uses: shivammathur/setup-php@2.40.0
         with:
           php-version: ${{ env.PHP_VER }}
           extensions: imagick
@@ -780,7 +781,6 @@ jobs:
           spec: cypress/e2e/Cypress-System/autograding_status_1.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
-          env: autograding_shipper_off=True
 
       - name: Restart autograding shipper
         run: |
@@ -793,7 +793,6 @@ jobs:
           spec: cypress/e2e/Cypress-System/autograding_status_2.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
-          env: autograding_shipper_off=True
 
       - name: Restart autograding worker
         run: |
@@ -962,18 +961,32 @@ jobs:
             ${{ (matrix.containers == 'Autograding-Development' || matrix.containers == 'Autograding-Tutorial') && '--no_submissions' ||
                 '--test_only_grading' }}
 
-      - name: Cache Node Modules
-        uses: actions/cache@v6
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-cache-node-modules-dev-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-              ${{ runner.os }}-cache-node-modules-dev
-
-      - name: Install node dependencies
-        working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
+      # Grading several docker network submissions at once appears to overload the runner,
+      # making this job's page loads flaky. The shipper updates the worker's config when it
+      # starts, so the worker must not restart until that has happened.
+      - name: Limit autograding to one worker
+        if: matrix.containers == 'Autograding-Tutorial'
+        env:
+          SHIPPER_CONFIG: ${{ env.SUBMITTY_INSTALL_DIR }}/config/autograding_workers.json
+          WORKER_CONFIG: ${{ env.SUBMITTY_DATA_DIR }}/autograding_TODO/autograding_worker.json
         run: |
-          npm ci
+          # Write with tee so that the file keeps its owner and permissions
+          new_config=$(sudo jq '.primary.num_autograding_workers = 1' "$SHIPPER_CONFIG")
+          echo "$new_config" | sudo tee "$SHIPPER_CONFIG" > /dev/null
+
+          sudo systemctl restart submitty_autograding_shipper
+
+          seconds_waited=0
+          until sudo jq --exit-status '.primary.num_autograding_workers == 1' "$WORKER_CONFIG" > /dev/null; do
+            if [ "$seconds_waited" -ge 60 ]; then
+              echo "The shipper did not update the worker's config within 60 seconds"
+              exit 1
+            fi
+            sleep 1
+            seconds_waited=$((seconds_waited + 1))
+          done
+
+          sudo systemctl restart submitty_autograding_worker
 
       - name: Get status of daemons
         run: |
@@ -987,7 +1000,7 @@ jobs:
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           spec: cypress/e2e/Cypress-${{matrix.containers}}/*
           browser: chrome
-          env: run_area=CI
+          expose: run_area=CI
 
       - name: Check for site errors
         working-directory: ${{ env.SUBMITTY_REPOSITORY }}
@@ -998,10 +1011,6 @@ jobs:
         with:
           name: Cypress-${{matrix.containers}}-Screenshots
           path: ${{env.SUBMITTY_REPOSITORY}}/site/cypress/screenshots
-
-      - name: Validate image
-        if: failure()
-        run: curl --show-error --fail --include http://localhost:1511
 
       - uses: actions/upload-artifact@v7
         if: failure()
