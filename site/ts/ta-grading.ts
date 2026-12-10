@@ -803,27 +803,32 @@ const fileFullPanelOptions = {
     },
 };
 
+const pendingFileLoads: Partial<Record<FileFullPanelOptions, JQuery.jqXHR<string>>> = {};
+
 export function viewFileFullPanel(name: string, path: string, page_num = 0, panelStr: string = 'submission') {
     const panel = panelStr as FileFullPanelOptions;
+    pendingFileLoads[panel]?.abort();
     if ($(fileFullPanelOptions[panel]['viewer']).length !== 0) {
         $(fileFullPanelOptions[panel]['viewer']).remove();
     }
 
     $(fileFullPanelOptions[panel]['imageRotateBar']).hide();
 
-    const promise = loadFileForFullView(name, path, page_num, panel);
+    const promise = loadFileForFullView(name, path, page_num, panel, () => {
+        const header = $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
+        if (panel === 'submission') {
+            header.attr('data-file-path', path);
+            localStorage.setItem('ta-grading-files-full-view-last-opened', name);
+            localStorage.setItem('ta-grading-files-full-view-last-path', path);
+        }
+    });
+    pendingFileLoads[panel] = promise;
     // .show() would set display: block and undo the column layout in electronic.css.
     // Queued so a collapse that is still animating can't hide the view again when it finishes.
     $(fileFullPanelOptions[panel]['fileView']).queue((next) => {
         $(fileFullPanelOptions[panel]['fileView']).css('display', 'flex');
         next();
     });
-    $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
-    if (panel === 'submission') {
-        $('#grading_file_name').attr('data-file-path', path);
-        localStorage.setItem('ta-grading-files-full-view-last-opened', name);
-        localStorage.setItem('ta-grading-files-full-view-last-path', path);
-    }
     const precision
         = $(fileFullPanelOptions[panel]['panel']).width()!
             - $(fileFullPanelOptions[panel]['innerPanel']).width()!;
@@ -914,9 +919,7 @@ $(document).on('click', '[data-pdf-page-path]', function (this: HTMLButtonElemen
     }
 });
 
-function loadFileForFullView(name: string, path: string, page_num: number, panelStr: string = 'submission') {
-    const panel = panelStr as FileFullPanelOptions;
-
+function loadFileForFullView(name: string, path: string, page_num: number, panel: FileFullPanelOptions, onLoaded: () => void) {
     // Clean up any open annotation editor when loading a new file
     if (typeof window.cleanupAnnotationEditor === 'function') {
         window.cleanupAnnotationEditor();
@@ -933,6 +936,7 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
         $('#save_status').show();
         return $.ajax({
             type: 'POST',
+            dataType: 'html',
             url: buildCourseUrl(['gradeable', gradeable_id, 'grading', 'pdf']),
             data: {
                 user_id: anon_submitter_id,
@@ -943,9 +947,13 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                 csrf_token: window.csrfToken,
             },
             success: function (data: string) {
+                if (!data.includes('id="viewer"')) {
+                    return;
+                }
                 // Clear previous PDF content before appending new content
                 $('#file-content').empty();
                 $('#file-content').append(data);
+                onLoaded();
             },
         });
     }
@@ -965,6 +973,7 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
 
             return $.ajax({
                 type: 'POST',
+                dataType: 'html',
                 url: buildCourseUrl(['gradeable', gradeable_id, 'grading', 'img']),
                 data: {
                     user_id: anon_submitter_id,
@@ -974,6 +983,10 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     csrf_token: window.csrfToken,
                 },
                 success: function (data: string) {
+                    // The endpoint also returns JSON errors with a successful HTTP status.
+                    if (!data.includes('id="image-content-wrapper"')) {
+                        return;
+                    }
                     // Clean up annotation editor and reset manager before loading new content
                     if (typeof window.cleanupAnnotationEditor === 'function') {
                         window.cleanupAnnotationEditor();
@@ -982,6 +995,7 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     // Clear previous image content before appending new content
                     $(fileFullPanelOptions[panel]['fileContent']).empty();
                     $(fileFullPanelOptions[panel]['fileContent']).append(data);
+                    onLoaded();
                     if (panel === 'submission') {
                         window.initImageZoom();
                     }
@@ -1015,6 +1029,7 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
             $(
                 `#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}_iframe`,
             ).css('max-height', '1200px');
+            onLoaded();
         }
     }
 }
@@ -1029,6 +1044,7 @@ window.zoomFile = function (delta: number) {
 
 window.collapseFile = function (rawPanel: string = 'submission') {
     const panel: FileFullPanelOptions = rawPanel as FileFullPanelOptions;
+    pendingFileLoads[panel]?.abort();
     // Removing these two to reset the full panel viewer.
     $(`#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}`).remove();
     // Also remove image annotation containers
