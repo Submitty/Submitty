@@ -55,6 +55,7 @@ function updatePollAcceptingAnswers(pollid, base_url) {
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
     const isOpening = $(accepting_answers_checkbox).is(':checked');
+    stopIndexTimer(pollid);
     if (isOpening) {
         $(visible_checkbox).prop('checked', true);
         url += '/setOpen';
@@ -76,7 +77,7 @@ function updatePollAcceptingAnswers(pollid, base_url) {
                     if (msg.status === 'success' && msg.data && msg.data.end_time && $(accepting_answers_checkbox).is(':checked')) {
                         startIndexTimer(pollid, new Date(msg.data.end_time));
                     }
-                    else {
+                    else if (!$(accepting_answers_checkbox).is(':checked')) {
                         stopIndexTimer(pollid);
                     }
                 }
@@ -84,7 +85,7 @@ function updatePollAcceptingAnswers(pollid, base_url) {
                     console.error(err);
                 }
             }
-            else {
+            else if (!$(accepting_answers_checkbox).is(':checked')) {
                 stopIndexTimer(pollid);
             }
         },
@@ -105,6 +106,7 @@ function updatePollVisible(pollid, base_url) {
     const isClosing = !$(visible_checkbox).is(':checked');
     if (isClosing) {
         $(accepting_answers_checkbox).prop('checked', false);
+        stopIndexTimer(pollid);
         url += '/setClosed';
     }
     else {
@@ -118,7 +120,7 @@ function updatePollVisible(pollid, base_url) {
         cache: false,
         contentType: false,
         success: function () {
-            if (isClosing) {
+            if (isClosing && !$(accepting_answers_checkbox).is(':checked')) {
                 stopIndexTimer(pollid);
             }
         },
