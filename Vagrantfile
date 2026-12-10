@@ -17,7 +17,7 @@
 #
 # VAGRANT_BOX=ubuntu/focal64 vagrant up
 #
-# To use a base box you built locally with .setup/vagrant/base-box/build-base-box-<arch>.sh (VirtualBox only):
+# To use a base box you built locally with .setup/vagrant/base-box/build-base-box.sh (VirtualBox only):
 #
 # LOCAL_BOX=1 vagrant up
 #
@@ -161,7 +161,7 @@ Vagrant.configure(2) do |config|
   apple_silicon = Vagrant::Util::Platform.darwin? && (arm || (`sysctl -n machdep.cpu.brand_string`.chomp.start_with? 'Apple M'))
   use_prebuilt_version = !ENV.fetch('PREBUILT_VERSION', '').empty?
   custom_box = ENV.has_key?('VAGRANT_BOX')
-  # LOCAL_BOX=1 uses the box built by .setup/vagrant/base-box/build-base-box-<arch>.sh (VirtualBox only).
+  # LOCAL_BOX=1 uses the box built by .setup/vagrant/base-box/build-base-box.sh (VirtualBox only).
   use_local_box = !custom_box && !ENV.fetch('LOCAL_BOX', '').empty?
   local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
                              "ubuntu-22.04-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")

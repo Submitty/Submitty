@@ -49,7 +49,7 @@ jobs:
           PKR_VAR_memory: 8192
           PKR_VAR_boot_wait: 25s
           PKR_VAR_ssh_timeout: 120m
-        run: bash .setup/vagrant/base-box/build-base-box-amd64.sh -k -p "$(date -u +%Y.%m.%d%H%M)"
+        run: bash .setup/vagrant/base-box/build-base-box.sh -k -p "$(date -u +%Y.%m.%d%H%M)"
 
       # -k leaves the VM running on failure, so capture what its screen shows and VirtualBox's logs.
       - name: Collect VM diagnostics

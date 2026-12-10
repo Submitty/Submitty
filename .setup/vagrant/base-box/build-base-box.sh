@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# build-base-box.sh - Build an Ubuntu 22.04 VirtualBox base box for this machine's architecture
+# (arm64 or amd64), using ubuntu-22.04.pkr.hcl.
 set -euo pipefail
 
 usage() {
@@ -13,7 +15,7 @@ EOF
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 BOX_NAME=${BOX_NAME:-SubmittyBot/ubuntu22-base}
-ARCH=arm64; ON_ERROR=cleanup; ADD_BOX=false; PUBLISH_VERSION=""
+ON_ERROR=cleanup; ADD_BOX=false; PUBLISH_VERSION=""
 while getopts "kap:h" opt; do
   case $opt in
     k) ON_ERROR=abort ;; a) ADD_BOX=true ;; p) PUBLISH_VERSION=$OPTARG ;;
@@ -21,10 +23,11 @@ while getopts "kap:h" opt; do
   esac
 done
 
-# VirtualBox only runs guests of the host's architecture.
+# VirtualBox only runs guests of the host's architecture, so build for this machine's.
 case $(uname -m) in
-  arm64|aarch64) ;;
-  *) echo "Error: this host isn't ARM; use build-base-box-amd64.sh instead" >&2; exit 1 ;;
+  arm64|aarch64) ARCH=arm64 ;;
+  x86_64|amd64) ARCH=amd64 ;;
+  *) echo "Error: unsupported architecture $(uname -m); only arm64 and amd64 are supported" >&2; exit 1 ;;
 esac
 
 command -v packer >/dev/null || {
@@ -52,7 +55,7 @@ native_path() {
 BOX_FILE=$SCRIPT_DIR/output/ubuntu-22.04-$ARCH-virtualbox.box
 mkdir -p "$(dirname "$BOX_FILE")"
 rm -f "$BOX_FILE"
-TEMPLATE=$(native_path "$SCRIPT_DIR/ubuntu-22.04-arm64.pkr.hcl")
+TEMPLATE=$(native_path "$SCRIPT_DIR/ubuntu-22.04.pkr.hcl")
 
 echo "==> Installing Packer plugins..."
 packer init "$TEMPLATE"
@@ -60,7 +63,7 @@ packer init "$TEMPLATE"
 echo "==> Building $ARCH box (the unattended install takes 15-30 minutes)..."
 # Packer's working directory holds the VM and export; keep it next to the template.
 cd "$SCRIPT_DIR"
-packer build -force -on-error="$ON_ERROR" -var "output_box=$(native_path "$BOX_FILE")" "$TEMPLATE"
+packer build -force -on-error="$ON_ERROR" -var "arch=$ARCH" -var "output_box=$(native_path "$BOX_FILE")" "$TEMPLATE"
 
 echo
 echo "Done: $BOX_FILE"
@@ -72,7 +75,7 @@ fi
 
 if [[ -n $PUBLISH_VERSION ]]; then
   echo "==> Publishing to R2 as $BOX_NAME $PUBLISH_VERSION ($ARCH)..."
-  bash ./push-to-r2.sh -f "$BOX_FILE" -n "$BOX_NAME" -p virtualbox -a "$ARCH" -v "$PUBLISH_VERSION"
+  bash ./push-to-r2.sh -f "$BOX_FILE" -n "$BOX_NAME" -a "$ARCH" -v "$PUBLISH_VERSION"
 elif ! $ADD_BOX; then
   cat <<EOF
 
