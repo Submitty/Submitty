@@ -2,6 +2,7 @@
 /* global csrfToken displaySuccessMessage displayErrorMessage Plotly WebSocketClient */
 
 const activeIndexTimers = {};
+const pollTransitionVersions = {};
 
 $(document).ready(() => {
     $('.dropdown-bar').on('click', function () {
@@ -55,6 +56,22 @@ function updatePollAcceptingAnswers(pollid, base_url) {
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
     const isOpening = $(accepting_answers_checkbox).is(':checked');
+    const prevAccepting = !isOpening;
+    const prevVisible = $(visible_checkbox).is(':checked');
+    const prevEndDate = activeIndexTimers[pollid] ? activeIndexTimers[pollid].endDate : null;
+    const transitionVersion = (pollTransitionVersions[pollid] || 0) + 1;
+    pollTransitionVersions[pollid] = transitionVersion;
+
+    const restoreState = () => {
+        if (pollTransitionVersions[pollid] === transitionVersion) {
+            $(accepting_answers_checkbox).prop('checked', prevAccepting);
+            $(visible_checkbox).prop('checked', prevVisible);
+            if (prevEndDate !== null) {
+                startIndexTimer(pollid, prevEndDate);
+            }
+        }
+    };
+
     stopIndexTimer(pollid);
     if (isOpening) {
         $(visible_checkbox).prop('checked', true);
@@ -71,18 +88,30 @@ function updatePollAcceptingAnswers(pollid, base_url) {
         cache: false,
         contentType: false,
         success: function (data) {
+            if (pollTransitionVersions[pollid] !== transitionVersion) {
+                return;
+            }
             if (isOpening) {
                 try {
                     const msg = JSON.parse(data);
-                    if (msg.status === 'success' && msg.data && msg.data.end_time && $(accepting_answers_checkbox).is(':checked')) {
-                        startIndexTimer(pollid, new Date(msg.data.end_time));
+                    if (msg.status === 'success') {
+                        if (msg.data && msg.data.end_time && $(accepting_answers_checkbox).is(':checked')) {
+                            startIndexTimer(pollid, new Date(msg.data.end_time));
+                        }
+                        else if (!$(accepting_answers_checkbox).is(':checked')) {
+                            stopIndexTimer(pollid);
+                        }
                     }
-                    else if (!$(accepting_answers_checkbox).is(':checked')) {
-                        stopIndexTimer(pollid);
+                    else {
+                        console.error(msg);
+                        restoreState();
+                        window.alert('Something went wrong. Please try again.');
                     }
                 }
                 catch (err) {
                     console.error(err);
+                    restoreState();
+                    window.alert('Something went wrong. Please try again.');
                 }
             }
             else if (!$(accepting_answers_checkbox).is(':checked')) {
@@ -91,6 +120,7 @@ function updatePollAcceptingAnswers(pollid, base_url) {
         },
         error: function (err) {
             console.error(err);
+            restoreState();
             window.alert('Something went wrong. Please try again.');
         },
     });
@@ -104,6 +134,12 @@ function updatePollVisible(pollid, base_url) {
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
     const isClosing = !$(visible_checkbox).is(':checked');
+    const prevVisible = isClosing;
+    const prevAccepting = $(accepting_answers_checkbox).is(':checked');
+    const prevEndDate = activeIndexTimers[pollid] ? activeIndexTimers[pollid].endDate : null;
+    const transitionVersion = (pollTransitionVersions[pollid] || 0) + 1;
+    pollTransitionVersions[pollid] = transitionVersion;
+
     if (isClosing) {
         $(accepting_answers_checkbox).prop('checked', false);
         stopIndexTimer(pollid);
@@ -120,12 +156,22 @@ function updatePollVisible(pollid, base_url) {
         cache: false,
         contentType: false,
         success: function () {
+            if (pollTransitionVersions[pollid] !== transitionVersion) {
+                return;
+            }
             if (isClosing && !$(accepting_answers_checkbox).is(':checked')) {
                 stopIndexTimer(pollid);
             }
         },
         error: function (err) {
             console.error(err);
+            if (pollTransitionVersions[pollid] === transitionVersion) {
+                $(visible_checkbox).prop('checked', prevVisible);
+                $(accepting_answers_checkbox).prop('checked', prevAccepting);
+                if (prevEndDate !== null) {
+                    startIndexTimer(pollid, prevEndDate);
+                }
+            }
             window.alert('Something went wrong. Please try again.');
         },
     });
@@ -295,7 +341,7 @@ function updateTimer(endDate, timerSelector = '#timer', displaySelector = '#time
 
 function stopIndexTimer(pollId, text = '') {
     if (activeIndexTimers[pollId]) {
-        clearInterval(activeIndexTimers[pollId]);
+        clearInterval(activeIndexTimers[pollId].timerId);
         delete activeIndexTimers[pollId];
     }
     $(`#poll_${pollId}_timer`).text(text);
@@ -309,7 +355,7 @@ function startIndexTimer(pollId, endDate) {
         $(`#poll_${pollId}_view_results`).prop('checked', false);
     });
     if (timerId !== null) {
-        activeIndexTimers[pollId] = timerId;
+        activeIndexTimers[pollId] = { timerId, endDate };
     }
 }
 
