@@ -982,11 +982,29 @@ class Access {
         //So now that we know the file is valid, we need to make sure they have the specific
         // permissions to access what the file is part of. Generally this is either a
         // gradeable check or a basic "is user group" check
-        if (array_key_exists("permissions", $info) && array_key_exists($action, $info["permissions"])) {
-            return $this->canUser($user, $info["permissions"][$action], $args);
+        if (isset($info["permissions"][$action]) && !$this->canUser($user, $info["permissions"][$action], $args)) {
+            return false;
         }
 
-        //There isn't any extra permissions for this action, let em at it
+        if ($dir === 'annotations' && $action === 'path.read' && preg_match('/\A[a-f0-9]{32}_[^\/]+\.json\z/', $end_path) === 1) {
+            // Image and PDF feedback share this directory. The saved reference identifies PDF page feedback.
+            $contents = @file_get_contents($path);
+            $annotation = $contents === false ? null : json_decode($contents, true);
+            if (!is_array($annotation)) {
+                return false;
+            }
+            $reference = $annotation['file_path'] ?? null;
+            if (is_string($reference) && str_starts_with($reference, PdfAnnotationFiles::DIRECTORY . '/')) {
+                $page = PdfAnnotationFiles::parsePage($reference);
+                $graded_gradeable = $args['graded_gradeable'] ?? null;
+                return $page !== null
+                    && $page['version'] === ($args['gradeable_version'] ?? null)
+                    && $graded_gradeable instanceof GradedGradeable
+                    && $this->isGradedGradeableByUser($graded_gradeable, $user)
+                    && PdfAnnotationFiles::canViewFeedback($graded_gradeable, $page['version']);
+            }
+        }
+
         return true;
     }
 

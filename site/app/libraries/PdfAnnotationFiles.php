@@ -27,6 +27,15 @@ final class PdfAnnotationFiles {
         return strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'pdf';
     }
 
+    public static function canViewFeedback(GradedGradeable $graded_gradeable, int $version): bool {
+        $gradeable = $graded_gradeable->getGradeable();
+        return $gradeable->isStudentView()
+            && $gradeable->isTaGrading()
+            && (!$gradeable->hasReleaseDate() || $gradeable->isTaGradeReleased())
+            && $graded_gradeable->isTaGradingComplete()
+            && $version === $graded_gradeable->getAutoGradedGradeable()->getActiveVersion();
+    }
+
     public static function getStorageDirectory(string $course_path, string $gradeable_id, string $submitter_id, int $version): string {
         // Keep generated page images outside the course directories exposed to file and ZIP downloads.
         return FileUtils::joinPaths($course_path, self::DIRECTORY, $gradeable_id, $submitter_id, $version);

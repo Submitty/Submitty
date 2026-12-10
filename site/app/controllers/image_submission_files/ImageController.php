@@ -109,11 +109,7 @@ class ImageController extends AbstractController {
         }
         $gradeable = $graded_gradeable->getGradeable();
         $auto_graded = $graded_gradeable->getAutoGradedGradeable();
-        if (
-            !$as_grader && (!$gradeable->isStudentView() || !$gradeable->isTaGrading()
-            || ($gradeable->hasReleaseDate() && !$gradeable->isTaGradeReleased())
-            || !$graded_gradeable->isTaGradingComplete() || $page['version'] !== $auto_graded->getActiveVersion())
-        ) {
+        if (!$as_grader && !PdfAnnotationFiles::canViewFeedback($graded_gradeable, $page['version'])) {
             return null;
         }
         $version = $auto_graded->getAutoGradedVersionInstance($page['version']);

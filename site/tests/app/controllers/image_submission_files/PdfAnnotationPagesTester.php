@@ -44,10 +44,11 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         $_POST = [];
     }
 
-    private function makeCore(bool $grader, bool $released = false): Core {
+    private function makeCore(bool $grader, bool $released = false, bool $grading_complete = true): Core {
         $gradeable = $this->createMockModel(Gradeable::class);
         $gradeable->method('getId')->willReturn('hw1');
         $gradeable->method('isStudentView')->willReturn(true);
+        $gradeable->method('canStudentDownload')->willReturn(true);
         $gradeable->method('isTaGrading')->willReturn(true);
         $gradeable->method('hasReleaseDate')->willReturn(true);
         $gradeable->method('isTaGradeReleased')->willReturn($released);
@@ -59,6 +60,7 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         ]]]);
         $auto_graded = $this->createMockModel(AutoGradedGradeable::class);
         $auto_graded->method('getActiveVersion')->willReturn(2);
+        $auto_graded->method('getHighestVersion')->willReturn(2);
         $auto_graded->method('getAutoGradedVersionInstance')->willReturnMap([[2, $version]]);
 
         $submitter = $this->createMockModel(Submitter::class);
@@ -67,16 +69,23 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         $graded->method('getGradeable')->willReturn($gradeable);
         $graded->method('getSubmitter')->willReturn($submitter);
         $graded->method('getAutoGradedGradeable')->willReturn($auto_graded);
-        $graded->method('isTaGradingComplete')->willReturn(true);
+        $graded->method('isTaGradingComplete')->willReturn($grading_complete);
 
         $core = $this->createMockCore(
             ['course_path' => $this->course_path, 'tmp_path' => $this->course_path],
             ['access_grading' => $grader],
-            ['getGradeableConfig' => $gradeable, 'getGradedGradeable' => $graded, 'getSubmitterIdFromAnonId' => 'testUser'],
+            [
+                'getGradeableConfig' => $gradeable,
+                'getGradedGradeable' => $graded,
+                'getSubmitterIdFromAnonId' => 'testUser',
+                'getSubmitterById' => $submitter,
+                'getGradedGradeableForSubmitter' => $graded,
+            ],
             ['grading.electronic.grade']
         );
         $core->getAccess()->method('checkGroupPrivilege')->willReturn($grader);
         $core->getUser()->method('getGroup')->willReturn($grader ? User::GROUP_INSTRUCTOR : User::GROUP_STUDENT);
+        $submitter->method('getUser')->willReturn($core->getUser());
         return $core;
     }
 
@@ -133,11 +142,7 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         FileUtils::createDir($this->output_dir, true);
         file_put_contents(FileUtils::joinPaths($this->output_dir, 'page-1.jpg'), 'Generated image');
         $page = PdfAnnotationFiles::DIRECTORY . '/2/' . hash('sha256', 'part/report.PDF') . '/page-1.jpg';
-        $annotation_dir = FileUtils::joinPaths($this->course_path, 'annotations/hw1/testUser/2');
-        FileUtils::createDir($annotation_dir, true);
-        FileUtils::writeJsonFile(FileUtils::joinPaths($annotation_dir, md5($page) . '_instructor.json'), [
-            'grader_id' => 'instructor', 'annotations' => ['markers' => [['typeName' => 'FrameMarker']]],
-        ]);
+        $this->writeFeedbackFixture(2, $page);
 
         $unreleased = new ImageController($this->makeCore(false));
         $this->assertSame('fail', $unreleased->showStudentImg('hw1', 'page-1.jpg', $page, $page)->json['status']);
@@ -145,6 +150,39 @@ class PdfAnnotationPagesTester extends BaseUnitTest {
         $response = $released->showStudentImg('hw1', 'page-1.jpg', $page, $page)->json;
         $this->assertSame('success', $response['status']);
         $this->assertArrayHasKey('instructor', $response['data']['annotations']);
+    }
+
+    public function testRawPdfFeedbackRequiresCompletedReleasedGradingForTheActiveVersion(): void {
+        $pdf_hash = hash('sha256', 'part/report.PDF');
+        $active = $this->writeFeedbackFixture(2, "pdf_annotation_pages/2/$pdf_hash/page-1.jpg");
+        $inactive = $this->writeFeedbackFixture(1, "pdf_annotation_pages/1/$pdf_hash/page-1.jpg");
+        $bulk_image = $this->writeFeedbackFixture(2, 'submissions_processed/hw1/testUser/2/upload_page_01.jpg');
+
+        $unreleased = $this->makeCore(false);
+        $this->assertFalse((new Access($unreleased))->canUser($unreleased->getUser(), 'path.read', ['dir' => 'annotations', 'path' => $active]));
+        $this->assertTrue((new Access($unreleased))->canUser($unreleased->getUser(), 'path.read', ['dir' => 'annotations', 'path' => $bulk_image]));
+
+        $incomplete = $this->makeCore(false, true, false);
+        $this->assertFalse((new Access($incomplete))->canUser($incomplete->getUser(), 'path.read', ['dir' => 'annotations', 'path' => $active]));
+
+        $released = $this->makeCore(false, true);
+        $access = new Access($released);
+        $this->assertFalse($access->canUser($released->getUser(), 'path.read', ['dir' => 'annotations', 'path' => $inactive]));
+        $this->assertTrue($access->canUser($released->getUser(), 'path.read', ['dir' => 'annotations', 'path' => $active]));
+    }
+
+    private function writeFeedbackFixture(int $version, string $reference): string {
+        $name = md5($reference) . '_instructor.json';
+        $directory = FileUtils::joinPaths($this->course_path, "annotations/hw1/testUser/$version");
+        if (!is_dir($directory)) {
+            FileUtils::createDir($directory, true);
+        }
+        FileUtils::writeJsonFile(FileUtils::joinPaths($directory, $name), [
+            'file_path' => $reference,
+            'grader_id' => 'instructor',
+            'annotations' => ['markers' => [['typeName' => 'FrameMarker']]],
+        ]);
+        return $this->course_path . "/annotations/hw1/testUser/$version/$name";
     }
 
     public function testPdfPageStorageIsNotAnOrdinaryDownloadDirectory(): void {
