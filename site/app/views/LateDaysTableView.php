@@ -16,13 +16,15 @@ class LateDaysTableView extends AbstractView {
         return $table_data;
     }
 
-    public function showLateTablePage(LateDays $late_days) {
+    /** @param \app\models\gradeable\Gradeable[] $other_gradeables */
+    public function showLateTablePage(LateDays $late_days, array $other_gradeables = []) {
         $this->core->getOutput()->addBreadcrumb("My Late Days");
         $this->core->getOutput()->addInternalCss('table.css');
         $this->core->getOutput()->addInternalCss('latedaystableplugin.css');
         $this->core->getOutput()->enableMobileViewport();
         return $this->core->getOutput()->renderTwigTemplate('LateDaysTable.twig', [
             'late_days' => $late_days,
+            'other_gradeables' => $other_gradeables,
         ]);
     }
 

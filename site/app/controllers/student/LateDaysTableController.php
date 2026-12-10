@@ -25,6 +25,11 @@ class LateDaysTableController extends AbstractController {
      */
     #[Route("/courses/{_semester}/{_course}/late_table")]
     public function showLateTablePage() {
-        $this->core->getOutput()->renderOutput(['LateDaysTable'], 'showLateTablePage', LateDays::fromUser($this->core, $this->core->getUser()));
+        $gradeables = [];
+        foreach ($this->core->getQueries()->getGradeableConfigs(null, ['submission_due_date', 'grade_released_date', 'g_id']) as $gradeable) {
+            $gradeables[] = $gradeable;
+        }
+        $late_days = LateDays::fromUser($this->core, $this->core->getUser(), $gradeables);
+        $this->core->getOutput()->renderOutput(['LateDaysTable'], 'showLateTablePage', $late_days, $late_days->getUnlistedGradeables($gradeables));
     }
 }
