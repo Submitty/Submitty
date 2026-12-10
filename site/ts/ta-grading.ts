@@ -819,6 +819,11 @@ export function viewFileFullPanel(name: string, path: string, page_num = 0, pane
         next();
     });
     $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
+    if (panel === 'submission') {
+        $('#grading_file_name').attr('data-file-path', path);
+        localStorage.setItem('ta-grading-files-full-view-last-opened', name);
+        localStorage.setItem('ta-grading-files-full-view-last-path', path);
+    }
     const precision
         = $(fileFullPanelOptions[panel]['panel']).width()!
             - $(fileFullPanelOptions[panel]['innerPanel']).width()!;
@@ -911,8 +916,6 @@ $(document).on('click', '[data-pdf-page-path]', function (this: HTMLButtonElemen
 
 function loadFileForFullView(name: string, path: string, page_num: number, panelStr: string = 'submission') {
     const panel = panelStr as FileFullPanelOptions;
-    // Store the file name of the last opened file for scrolling when switching between students
-    localStorage.setItem('ta-grading-files-full-view-last-opened', name);
 
     // Clean up any open annotation editor when loading a new file
     if (typeof window.cleanupAnnotationEditor === 'function') {

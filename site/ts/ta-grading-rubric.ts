@@ -3102,61 +3102,62 @@ async function openComponentGrading(component_id: number) {
 
 /**
  * Scrolls the submission panel to the page number specified by the component
- * Will open the associated image or PDF depending on if the last opened file was a bulk upload image.
- * TODO: This is currently very clunky, and only works with test files (aka upload.pdf).
+ * Opens the corresponding generated page, bulk-upload image, or page of upload.pdf.
  * @param {int} page_num
  * @return {void}
  */
-function scrollToPage(page_num: number) {
-    const files = $('.openable-element-submissions, .openable-element-submissions_processed');
+export function scrollToPage(page_num: number) {
+    const files = $('.openable-element-submissions, .openable-element-submissions_processed').toArray();
     const activeView = $('#file-view').is(':visible');
-    let lastLoadedFile = activeView ? $('#grading_file_name').text().trim() : localStorage.getItem('ta-grading-files-full-view-last-opened') ?? 'upload.pdf';
-    if (lastLoadedFile.charAt(0) === '.') {
-        lastLoadedFile = lastLoadedFile.substring(1);
-    }
-    if (!lastLoadedFile.includes('pdf')) {
-        const lastLoadedFilePageNum = parseInt(lastLoadedFile.split('_')[2].split('.')[0]);
-        if (activeView && page_num === lastLoadedFilePageNum) {
+    const lastLoadedFile = activeView ? $('#grading_file_name').text().trim() : localStorage.getItem('ta-grading-files-full-view-last-opened') ?? 'upload.pdf';
+    const lastPath = activeView ? $('#grading_file_name').attr('data-file-path') : localStorage.getItem('ta-grading-files-full-view-last-path');
+    // The path identifies the source PDF, since different PDFs can all have a page-1.jpg.
+    const generatedPage = /^pdf_annotation_pages%2F\d+%2F([a-f0-9]{64})%2Fpage-(\d+)\.jpg$/.exec(lastPath ?? '');
+    if (generatedPage) {
+        if (activeView && Number(generatedPage[2]) === page_num) {
             return;
         }
-        let maxPage = -1;
-        let maxPageName = '';
-        let maxPageLoc = '';
-        for (let i = 0; i < files.length; i++) {
-            const filename = files[i].innerText.trim();
-            const filenameNoPeriod = filename.charAt(0) === '.' ? filename.substring(1) : filename;
-            if (filenameNoPeriod.startsWith('upload_page_')) {
-                const currPageNum = parseInt(filename.split('_')[2].split('.')[0]);
-                if (page_num === currPageNum) {
-                    void viewFileFullPanel(filename, files[i].getAttribute('file-url')!);
-                    return;
-                }
-                else if (currPageNum > maxPage) {
-                    maxPage = currPageNum;
-                    maxPageName = filename;
-                    maxPageLoc = files[i].getAttribute('file-url')!;
-                }
-            }
-        }
-        if (maxPage !== -1) {
-            void viewFileFullPanel(maxPageName, maxPageLoc);
+        const pages = Array.from(document.querySelectorAll<HTMLButtonElement>('#submission_browser button[data-pdf-page-path]'))
+            .filter((button) => button.dataset.pdfPagePath?.split('/')[2] === generatedPage[1]);
+        const page = pages.find((button) => Number(/^page-(\d+)\.jpg$/.exec(button.dataset.pdfPageName ?? '')?.[1]) === page_num)
+            ?? pages[pages.length - 1];
+        if (page) {
+            page.click();
             return;
         }
     }
-    for (let i = 0; i < files.length; i++) {
-        if (files[i].innerText.trim() === 'upload.pdf') {
-            if (activeView) {
-                page_num = Math.min($('#viewer > .page').length, page_num);
-                const page = $(`#pageContainer${page_num}`);
-                if (page.length) {
-                    const scrollContainer = $('#file-content').length ? $('#file-content') : $('#submission_browser');
-                    scrollContainer.scrollTop(Math.max(page[0].offsetTop, 0));
-                }
-            }
-            else {
-                void viewFileFullPanel('upload.pdf', files[i].getAttribute('file-url')!, page_num - 1);
-            }
+
+    const bulkPagePattern = /^\.?upload_page_(\d+)\.jpg$/i;
+    const bulkPage = bulkPagePattern.exec(lastLoadedFile);
+    if (bulkPage) {
+        if (activeView && page_num === Number(bulkPage[1])) {
+            return;
         }
+        const bulkPages = files.flatMap((file) => {
+            const name = file.textContent?.trim() ?? '';
+            const match = bulkPagePattern.exec(name);
+            const path = file.getAttribute('file-url');
+            return match && path ? [{ name, path, number: Number(match[1]) }] : [];
+        });
+        const page = bulkPages.find((file) => file.number === page_num)
+            ?? bulkPages.reduce<typeof bulkPages[number] | undefined>((last, file) => !last || file.number > last.number ? file : last, undefined);
+        if (page) {
+            void viewFileFullPanel(page.name, page.path);
+            return;
+        }
+    }
+
+    const pdf = files.find((file) => file.textContent?.trim() === 'upload.pdf')?.getAttribute('file-url');
+    if (activeView && lastLoadedFile === 'upload.pdf' && $('#viewer > .page').length) {
+        page_num = Math.min($('#viewer > .page').length, page_num);
+        const page = $(`#pageContainer${page_num}`);
+        if (page.length) {
+            const scrollContainer = $('#file-content').length ? $('#file-content') : $('#submission_browser');
+            scrollContainer.scrollTop(Math.max(page[0].offsetTop, 0));
+        }
+    }
+    else if (pdf) {
+        void viewFileFullPanel('upload.pdf', pdf, page_num - 1);
     }
 }
 
