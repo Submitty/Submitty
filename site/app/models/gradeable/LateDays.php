@@ -225,7 +225,11 @@ class LateDays extends AbstractModel {
     public function getUnlistedGradeables(iterable $all_gradeables): array {
         $unlisted = [];
         foreach ($all_gradeables as $gradeable) {
-            if (self::filterIsVisible($this->core, $gradeable) && $this->getLateDayInfoByGradeable($gradeable) === null) {
+            if (!self::filterIsVisible($this->core, $gradeable) || !$gradeable->canView($this->core->getUser())) {
+                continue;
+            }
+            $info = $this->getLateDayInfoByGradeable($gradeable);
+            if ($info === null || $info->isLateDayUpdate()) {
                 $unlisted[] = $gradeable;
             }
         }

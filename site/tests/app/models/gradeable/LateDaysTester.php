@@ -302,7 +302,7 @@ class LateDaysTester extends BaseUnitTest {
         $this->assertFalse(LateDays::filterCanView($core, $gradeable));
     }
 
-    private function mockSubmissionGradeable(string $gradeable_id, bool $student_view) {
+    private function mockSubmissionGradeable(string $gradeable_id, bool $student_view, bool $can_view = true) {
         $gradeable = $this->mockGradeable($gradeable_id);
         $gradeable->method('getType')->willReturn(\app\libraries\GradeableType::ELECTRONIC_FILE);
         $gradeable->method('isStudentSubmit')->willReturn(true);
@@ -311,6 +311,7 @@ class LateDaysTester extends BaseUnitTest {
         $gradeable->method('isStudentView')->willReturn($student_view);
         $gradeable->method('isTaViewOpen')->willReturn(true);
         $gradeable->method('isSubmissionOpen')->willReturn(true);
+        $gradeable->method('canView')->willReturn($can_view);
         return $gradeable;
     }
 
@@ -320,7 +321,22 @@ class LateDaysTester extends BaseUnitTest {
         $unlisted = $this->mockSubmissionGradeable('not_listed', true);
         $hidden = $this->mockSubmissionGradeable('hidden', false);
 
-        $this->assertSame([$unlisted], $late_days->getUnlistedGradeables([$listed, $unlisted, $hidden]));
+        $until_grades = $this->mockSubmissionGradeable('until_grades', true, false);
+
+        $this->assertSame([$unlisted], $late_days->getUnlistedGradeables([$listed, $unlisted, $hidden, $until_grades]));
+    }
+
+    public function testGetUnlistedGradeablesWithUpdateKey() {
+        $updates = [
+            [
+                'since_timestamp' => new \DateTime('11-10-2010 11:59:58'),
+                'allowed_late_days' => 3
+            ]
+        ];
+        $late_days = $this->makeTestLateDays(2, $updates);
+        $gradeable = $this->mockSubmissionGradeable('1', true);
+
+        $this->assertSame([$gradeable], $late_days->getUnlistedGradeables([$gradeable]));
     }
 
     public function testGetGradeablesByStatus() {
