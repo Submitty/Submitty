@@ -8,6 +8,7 @@ This script is a work-in-progress.  Additional checks will be added or
 revised as needed.
 """
 
+import glob
 import json
 import os
 import pwd
@@ -100,6 +101,57 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
     return ret_val
 
 
+def _parse_php_size_bytes(raw_value):
+    """Parse a PHP ini size value (e.g., '200M', '1G', '0') into bytes."""
+    value = raw_value.strip().upper()
+    if not value:
+        return None
+    multipliers = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
+    unit = value[-1]
+    if unit in multipliers:
+        num = value[:-1].strip()
+        return int(num) * multipliers[unit] if num.isdigit() else None
+    return int(value) if value.isdigit() else None
+
+
+def CheckPhpIniUploadLimits(ini_paths=None):
+    """Warn if PHP FPM post_max_size is not strictly greater than upload_max_filesize."""
+    if ini_paths is None:
+        ini_paths = sorted(glob.glob("/etc/php/*/fpm/php.ini"))
+
+    all_ok = True
+    for ini_path in ini_paths:
+        if not os.path.isfile(ini_path):
+            continue
+        upload_max = None
+        post_max = None
+        with open(ini_path, encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                stripped = line.split(";", 1)[0].strip()
+                if "=" not in stripped:
+                    continue
+                key, val = (part.strip() for part in stripped.split("=", 1))
+                if key == "upload_max_filesize":
+                    upload_max = val
+                elif key == "post_max_size":
+                    post_max = val
+        if upload_max is None or post_max is None:
+            continue
+        upload_bytes = _parse_php_size_bytes(upload_max)
+        post_bytes = _parse_php_size_bytes(post_max)
+        if upload_bytes is None or post_bytes is None:
+            continue
+        # In PHP, post_max_size = 0 disables the POST size limit.
+        if post_bytes != 0 and post_bytes <= upload_bytes:
+            print(
+                f"WARNING! {ini_path}: post_max_size ({post_max}) should be greater than "
+                f"upload_max_filesize ({upload_max}).\n",
+                file=sys.stderr,
+            )
+            all_ok = False
+    return all_ok
+
+
 ###########################################################################
 def main():
 
@@ -157,6 +209,7 @@ def main():
             global_success &= CheckItemBits(course_path+"/reports/summary_html",True,c_instructor,c_group,0o770)
             global_success &= CheckItemBits(course_path+"/reports/all_grades",True,PHP_USER,c_group,0o770)
 
+    CheckPhpIniUploadLimits()
 
     if not global_success:
         raise SystemExit("One or more errors need to be addressed in the configuration and/or " +
