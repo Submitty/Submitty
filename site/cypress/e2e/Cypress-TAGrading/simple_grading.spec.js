@@ -102,3 +102,74 @@ describe('Test cases revolving around simple grading test', () => {
         });
     });
 });
+
+describe('Test cases for auto-expand rows in simple grading', () => {
+    ['grader', 'ta', 'instructor'].forEach((user) => {
+        it(`${user} should see Auto-Expand Rows checkbox on checkpoint and numeric grading pages`, () => {
+            cy.login(user);
+            cy.visit(['sample', 'gradeable', 'grading_lab', 'grading']);
+            cy.get('#expand-row-heights').should('be.visible');
+
+            cy.visit(['sample', 'gradeable', 'grading_test', 'grading']);
+            cy.get('#expand-row-heights').should('be.visible');
+        });
+    });
+
+    it('keeps newly typed multiline text expanded on blur when Auto-Expand Rows is checked', () => {
+        cy.intercept('POST', '**/gradeable/grading_test/grading').as('saveGrade');
+        cy.login('grader');
+        cy.visit(['sample', 'gradeable', 'grading_test', 'grading']);
+        verifyWebSocketStatus();
+
+        cy.get('#expand-row-heights').should('be.visible');
+        cy.get('#expand-row-heights').check();
+        cy.get('#expand-row-heights').should('be.checked');
+
+        cy.get('#cell-4-0-2').dblclick();
+        cy.get('#cell-4-0-2').clear();
+        cy.get('#cell-4-0-2').type('Line 1{enter}Line 2{enter}Line 3{enter}Line 4');
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.be.greaterThan(30);
+        });
+
+        cy.get('#cell-4-0-2').blur();
+        cy.wait('@saveGrade');
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.be.greaterThan(30);
+        });
+
+        cy.reload();
+        cy.get('#expand-row-heights').should('be.checked');
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.be.greaterThan(30);
+        });
+
+        cy.get('#expand-row-heights').uncheck();
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.equal(30);
+        });
+        cy.get('#cell-4-0-2').focus();
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.be.greaterThan(30);
+        });
+        cy.get('#cell-4-0-2').blur();
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.equal(30);
+        });
+
+        cy.get('#expand-row-heights').check();
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.be.greaterThan(30);
+        });
+
+        // Clear text cell and reset preference
+        cy.get('#cell-4-0-2').dblclick();
+        cy.get('#cell-4-0-2').clear();
+        cy.get('#cell-4-0-2').blur();
+        cy.wait('@saveGrade');
+        cy.get('#cell-4-0-2').should(($el) => {
+            expect(parseFloat($el.css('height'))).to.equal(30);
+        });
+        cy.get('#expand-row-heights').uncheck();
+    });
+});
