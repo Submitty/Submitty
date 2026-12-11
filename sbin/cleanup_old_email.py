@@ -74,7 +74,7 @@ def main():
             days_to_preserve = int(sys.argv[1])
         if days_to_preserve < 7:
             print("ERROR: Should preserve at least 1 week of email")
-            return
+            sys.exit(1)
         print(f"preserving {days_to_preserve} days of email")
 
         maximum_to_delete = 1000
@@ -82,7 +82,7 @@ def main():
             maximum_to_delete = int(sys.argv[2])
         if maximum_to_delete < 10 or maximum_to_delete > 100000:
             print("ERROR: maximum to delete should be between 10 and 100000")
-            return
+            sys.exit(1)
         print(f"deleting at most {maximum_to_delete} emails")
 
         delete_old_emails(db, days_to_preserve, maximum_to_delete)
@@ -93,6 +93,7 @@ def main():
         )
         database_queries.LOG_FILE.write(e + "\n")
         print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

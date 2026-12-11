@@ -154,8 +154,10 @@ def generate_grade_summaries(semester, course, token):
                     ),
                     file=stderr,
                 )
+                exit(1)
         else:
             print("ERROR: Submitty Service Unavailable.", file=stderr)
+            exit(1)
     except Exception as grade_generation_exception:
         print(
             "ERROR: Failed to generate grade summaries for {}.{} - {}".format(

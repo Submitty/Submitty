@@ -6,6 +6,7 @@ This script is intended to be run periodically (e.g. by cron) to cleanup stale l
 """
 
 import os
+import sys
 
 import database_queries
 from sqlalchemy import create_engine, text
@@ -19,12 +20,8 @@ def _cleanup_course(db_user, db_pass, db_host, db_name):
     else:
         conn_string = f"postgresql://{db_user}:{db_pass}@{db_host}/{db_name}"
 
-    try:
-        engine = create_engine(conn_string)
-        course_conn = engine.connect()
-    except SQLAlchemyError as e:
-        print(f"Error connecting to course database {db_name}: {e}")
-        return 0
+    engine = create_engine(conn_string)
+    course_conn = engine.connect()
 
     # "timestamp" is quoted because it is a reserved word in SQL
     delete_query = text("""
@@ -47,7 +44,7 @@ def main():
         master_conn, _ = database_queries.setup_db()
     except SQLAlchemyError as e:
         print(f"Error connecting to master database: {e}")
-        return
+        sys.exit(1)
 
     # 2. Get list of active courses (status=1 means the course is active)
     try:
@@ -55,7 +52,7 @@ def main():
         result = master_conn.execute(query)
     except SQLAlchemyError as e:
         print(f"Error fetching courses: {e}")
-        return
+        sys.exit(1)
 
     master_conn.close()
 
@@ -63,6 +60,7 @@ def main():
     db_pass = database_queries.DB_PASSWORD
     db_host = database_queries.DB_HOST
     count = 0
+    had_error = False
 
     for row in result:
         try:
@@ -81,8 +79,11 @@ def main():
             count += 1
         except SQLAlchemyError as e:
             print(f"Failed to cleanup {db_name}: {e}")
+            had_error = True
 
     print(f"Finished active_graders cleanup. Processed {count} courses.")
+    if had_error:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ Deletes all expired sessions from the sessions table in the main Submitty databa
 
 import database_queries
 import datetime
+import sys
 from sqlalchemy import text
 
 
@@ -37,6 +38,7 @@ def main():
         e_str = f"[{datetime.datetime.now()}] Error while deleting sessions: {e}"
         database_queries.LOG_FILE.write(e_str + "\n")
         print(e_str)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

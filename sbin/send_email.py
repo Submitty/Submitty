@@ -312,6 +312,7 @@ def main():
         )
         LOG_FILE.write(e + "\n")
         print(e)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

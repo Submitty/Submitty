@@ -23,7 +23,7 @@ $options = getopt(
 
 if (empty($options)) {
     echo "No option specified. Please refer to SAML documentation to use this." . PHP_EOL;
-    exit();
+    exit(1);
 }
 
 $action = null;
@@ -33,7 +33,7 @@ foreach ($long_opts as $option) {
     if (array_key_exists($option, $options)) {
         if ($action !== null) {
             echo "Cannot specify multiple options!" . PHP_EOL;
-            exit();
+            exit(1);
         }
         $action = $option;
     }
@@ -140,5 +140,8 @@ function validate_users(Core $core, SamlAuthentication $saml_auth) {
     }
     if ($valid) {
         echo "No invalid users!" . PHP_EOL;
+    }
+    else {
+        exit(1);
     }
 }

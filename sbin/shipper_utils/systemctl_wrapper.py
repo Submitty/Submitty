@@ -198,7 +198,7 @@ def main(daemon, target, mode):
     if WORKERS == None:
       print("ERROR: the autograding_workers.json was not found on your machine. Please make sure you are installed\
               as a primary machine.")
-      system.exit(EXIT_CODES['failure'])
+      sys.exit(EXIT_CODES['failure'])
     # if we are checking the status of a daemon on another machine, make sure we are running
     #    as DAEMON_USER, who has the ssh keys.
     if not int(os.getuid()) == DAEMON_UID:

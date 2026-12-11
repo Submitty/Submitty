@@ -487,6 +487,7 @@ def main():
         m = f"[{datetime.datetime.now()}] Error Sending Notification(s): {str(notification_error)}"
         LOG_FILE.write(f"{m}\n")
         print(m)
+        sys.exit(1)
     finally:
         # Manually close the log file to avoid resource leaks
         if LOG_FILE and not LOG_FILE.closed:
