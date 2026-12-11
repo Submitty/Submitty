@@ -3,6 +3,7 @@
 from .base_testcase import BaseTestCase
 from submitty_jobs import bulk_upload_split, bulk_qr_split
 from pathlib import Path
+from PyPDF2 import PdfWriter
 import os
 import json
 import urllib.parse
@@ -191,5 +192,43 @@ class TestBulkPdfSplit(BaseTestCase):
 
                 self.assertTrue("confidences" in scan)
                 self.assertTrue("id" in scan)
+                confidences = json.loads(scan["confidences"])
+                self.assertIsInstance(confidences, list)
+                self.assertEqual(len(confidences), len(scan["id"]))
+                for conf in confidences:
+                    self.assertIsInstance(conf, (int, float))
+                    self.assertGreaterEqual(conf, 0.0)
+                    self.assertLessEqual(conf, 1.0)
                 # self.assertTrue('page_count' in scan)
                 # self.assertEqual(scan['page_count'], 1)
+
+    def test_split_qr_ocr_without_qr(self):
+        split_path_dir = self.working_dir.joinpath("split")
+        tgt_filename = "blank_no_qr.pdf"
+        pdf_path = split_path_dir.joinpath(tgt_filename)
+
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        with open(pdf_path, "wb") as out:
+            writer.write(out)
+
+        args = [
+            tgt_filename,
+            str(split_path_dir),
+            "",
+            "",
+            str(split_path_dir.joinpath("bulk_upload_log.txt")),
+            True,
+        ]
+
+        os.chdir(split_path_dir)
+        bulk_qr_split.main(args)
+
+        self.assertTrue(Path("decoded.json").is_file())
+        with open("decoded.json", "r") as bulk_json:
+            metadata = json.load(bulk_json)
+            split_filename = "blank_no_qr_000.pdf"
+            self.assertIn(split_filename, metadata)
+            self.assertEqual(metadata[split_filename]["id"], "BLANK")
+            self.assertIn("confidences", metadata[split_filename])
+            self.assertEqual(json.loads(metadata[split_filename]["confidences"]), [])

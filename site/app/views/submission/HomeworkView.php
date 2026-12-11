@@ -660,25 +660,39 @@ class HomeworkView extends AbstractView {
         ]);
     }
 
-    private function removeLowConfidenceDigits($confidences, $id) {
-        $ret = "";
-        $str_id = strval($id);
+    /**
+     * @param array<int|string, mixed>|null $confidences
+     */
+    private function removeLowConfidenceDigits(?array $confidences, string $id): string {
+        if ($confidences === null || count($confidences) === 0 || $id === '') {
+            return $id;
+        }
+
+        $ret = '';
         $i = 0;
         $low_conf = 0;
+        $id_len = strlen($id);
         foreach ($confidences as $confidence_val) {
-            if ($confidence_val <= .50) {
-                $ret .= "_";
+            if ($i >= $id_len) {
+                break;
+            }
+            if (!is_numeric($confidence_val) || (float) $confidence_val <= .50) {
+                $ret .= '_';
                 $low_conf++;
             }
             else {
-                $ret .= $str_id[$i];
+                $ret .= $id[$i];
             }
 
             $i++;
         }
 
-        //if we didn't find any digits can't suggest similar ids
-        return $low_conf === strlen($str_id) ? $str_id : $ret;
+        if ($i < $id_len) {
+            $ret .= substr($id, $i);
+        }
+
+        // if we didn't find any digits can't suggest similar ids
+        return $low_conf === $id_len ? $id : $ret;
     }
 
     /**
@@ -692,7 +706,6 @@ class HomeworkView extends AbstractView {
         $cover_images = [];
         $count = 1;
         $count_array = [];
-        $matches = [];
         $use_ocr = false;
 
         foreach ($all_directories as $timestamp => $content) {
@@ -776,16 +789,21 @@ class HomeworkView extends AbstractView {
                 $page_count = 0;
                 $is_valid = true;
                 $id = '';
+                $matches = [];
 
                 //decoded.json may be read before the associated data is written, check if key exists first
                 if (array_key_exists('is_qr', $bulk_upload_data) && $bulk_upload_data['is_qr']) {
                     $use_ocr = array_key_exists('use_ocr', $bulk_upload_data) && $bulk_upload_data['use_ocr'];
                     $data = $bulk_upload_data[$file['filename_full']];
 
-                    if ($use_ocr) {
-                        $tgt_string = $this->removeLowConfidenceDigits(json_decode($data['confidences']), $data['id']);
+                    if ($use_ocr && array_key_exists('id', $data) && is_scalar($data['id'])) {
+                        $raw_confidences = $data['confidences'] ?? null;
+                        $decoded_confidences = is_array($raw_confidences)
+                            ? $raw_confidences
+                            : (is_string($raw_confidences) ? json_decode($raw_confidences, true) : null);
+                        $confidences = is_array($decoded_confidences) ? $decoded_confidences : null;
+                        $tgt_string = $this->removeLowConfidenceDigits($confidences, (string) $data['id']);
 
-                        $matches = [];
                         if (strpos($tgt_string, '_') !== false) {
                             $matches = $this->core->getQueries()->getSimilarNumericIdMatches($tgt_string);
                         }

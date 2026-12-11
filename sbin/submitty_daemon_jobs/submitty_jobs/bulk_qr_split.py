@@ -2,6 +2,7 @@
 
 """Split PDFS by QR code and move images and PDFs to correct folder."""
 
+import json
 import os
 import traceback
 import numpy
@@ -38,6 +39,7 @@ def main(args):
         i = id_index = 0
         page_count = 1
         prev_file = data = "BLANK"
+        confidences = []
         output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr}
         json_file = os.path.join(split_path, "decoded.json")
 
@@ -90,7 +92,7 @@ def main(args):
                     buff += "Found student ID number of '" + data + "' on"
                     buff += " page " + str(page_number) + ", "
                     buff += "Confidences: " + str(confidences) + " "
-                    output[output_filename]["confidences"] = str(confidences)
+                    output[output_filename]["confidences"] = json.dumps(confidences)
 
                 output[output_filename]["id"] = data
                 # save pdf
@@ -132,6 +134,8 @@ def main(args):
                     output[output_filename] = {}
                     # set the value as blank so a human can check what happened
                     output[output_filename]["id"] = "BLANK"
+                    if use_ocr:
+                        output[output_filename]["confidences"] = json.dumps([])
                     prev_file = output_filename
                     id_index += 1
                     cover_writer = PdfWriter()
@@ -158,7 +162,7 @@ def main(args):
         output[prev_file]["id"] = data
         output[prev_file]["page_count"] = page_count
         if use_ocr:
-            output[prev_file]["confidences"] = str(confidences)
+            output[prev_file]["confidences"] = json.dumps(confidences)
 
         logger.write_to_json(json_file, output)
 
