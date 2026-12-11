@@ -101,8 +101,34 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
     return ret_val
 
 
+def _parse_php_int(num_str):
+    """Parse an integer literal using PHP ini_parse_quantity base rules."""
+    s = num_str.strip().lower()
+    if not s:
+        return None
+    sign = 1
+    if s[0] in {"+", "-"}:
+        if s[0] == "-":
+            sign = -1
+        s = s[1:]
+    if not s:
+        return None
+    try:
+        if s.startswith("0x"):
+            return sign * int(s[2:], 16)
+        if s.startswith("0b"):
+            return sign * int(s[2:], 2)
+        if s.startswith("0o"):
+            return sign * int(s[2:], 8)
+        if len(s) > 1 and s.startswith("0"):
+            return sign * int(s, 8)
+        return sign * int(s, 10)
+    except ValueError:
+        return None
+
+
 def _parse_php_size_bytes(raw_value):
-    """Parse a PHP ini size value (e.g., '200M', '1G', '0') into bytes."""
+    """Parse a PHP ini size value (e.g., '200M', '0200M', '1G', '0') into bytes."""
     value = raw_value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
         value = value[1:-1].strip()
@@ -112,9 +138,9 @@ def _parse_php_size_bytes(raw_value):
     multipliers = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
     unit = value[-1]
     if unit in multipliers:
-        num = value[:-1].strip()
-        return int(num) * multipliers[unit] if num.isdigit() else None
-    return int(value) if value.isdigit() else None
+        parsed = _parse_php_int(value[:-1])
+        return parsed * multipliers[unit] if parsed is not None else None
+    return _parse_php_int(value)
 
 
 def CheckPhpIniUploadLimits(ini_paths=None):
@@ -126,8 +152,9 @@ def CheckPhpIniUploadLimits(ini_paths=None):
     for ini_path in ini_paths:
         if not os.path.isfile(ini_path):
             continue
-        upload_max = None
-        post_max = None
+        # PHP built-in defaults when directives are omitted from php.ini.
+        upload_max = "2M"
+        post_max = "8M"
         with open(ini_path, encoding="utf-8", errors="ignore") as f:
             for line in f:
                 stripped = line.split(";", 1)[0].strip()
@@ -138,14 +165,12 @@ def CheckPhpIniUploadLimits(ini_paths=None):
                     upload_max = val
                 elif key == "post_max_size":
                     post_max = val
-        if upload_max is None or post_max is None:
-            continue
         upload_bytes = _parse_php_size_bytes(upload_max)
         post_bytes = _parse_php_size_bytes(post_max)
         if upload_bytes is None or post_bytes is None:
             continue
-        # In PHP, post_max_size = 0 disables the POST size limit.
-        if post_bytes != 0 and post_bytes <= upload_bytes:
+        # In PHP, post_max_size = 0 disables the POST limit, while upload_max_filesize = 0 allows unlimited file uploads.
+        if post_bytes > 0 and (upload_bytes == 0 or post_bytes <= upload_bytes):
             print(
                 f"WARNING! {ini_path}: post_max_size ({post_max}) should be greater than "
                 f"upload_max_filesize ({upload_max}).\n",
