@@ -12,6 +12,7 @@ import glob
 import json
 import os
 import pwd
+import re
 import stat
 import grp
 import sys
@@ -101,42 +102,38 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
     return ret_val
 
 
+_PHP_INT_RE = re.compile(
+    r"^\s*([+-]?)(0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+|0[0-7]*|[1-9][0-9]*)"
+)
+
+
 def _parse_php_int(num_str):
-    """Parse an integer literal using PHP ini_parse_quantity base rules."""
-    s = num_str.strip().lower()
-    if not s:
+    """Parse a leading integer using PHP ini_parse_quantity base rules."""
+    match = _PHP_INT_RE.match(num_str)
+    if not match:
         return None
-    sign = 1
-    if s[0] in {"+", "-"}:
-        if s[0] == "-":
-            sign = -1
-        s = s[1:]
-    if not s:
-        return None
-    try:
-        if s.startswith("0x"):
-            return sign * int(s[2:], 16)
-        if s.startswith("0b"):
-            return sign * int(s[2:], 2)
-        if s.startswith("0o"):
-            return sign * int(s[2:], 8)
-        if len(s) > 1 and s.startswith("0"):
-            return sign * int(s, 8)
-        return sign * int(s, 10)
-    except ValueError:
-        return None
+    sign = -1 if match.group(1) == "-" else 1
+    digits = match.group(2).lower()
+    if digits.startswith("0x"):
+        return sign * int(digits[2:], 16)
+    if digits.startswith("0b"):
+        return sign * int(digits[2:], 2)
+    if digits.startswith("0o"):
+        return sign * int(digits[2:], 8)
+    if len(digits) > 1 and digits.startswith("0"):
+        return sign * int(digits, 8)
+    return sign * int(digits, 10)
 
 
 def _parse_php_size_bytes(raw_value):
-    """Parse a PHP ini size value (e.g., '200M', '0200M', '1G', '0') into bytes."""
+    """Parse a PHP ini size value (e.g., '200M', '0200M', '1G', '') into bytes."""
     value = raw_value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
         value = value[1:-1].strip()
-    value = value.upper()
     if not value:
-        return None
+        return 0
     multipliers = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
-    unit = value[-1]
+    unit = value[-1].upper()
     if unit in multipliers:
         parsed = _parse_php_int(value[:-1])
         return parsed * multipliers[unit] if parsed is not None else None
@@ -168,9 +165,15 @@ def CheckPhpIniUploadLimits(ini_paths=None):
         upload_bytes = _parse_php_size_bytes(upload_max)
         post_bytes = _parse_php_size_bytes(post_max)
         if upload_bytes is None or post_bytes is None:
+            print(
+                f"WARNING! {ini_path}: unable to parse upload_max_filesize ({upload_max}) "
+                f"or post_max_size ({post_max}).\n",
+                file=sys.stderr,
+            )
+            all_ok = False
             continue
-        # In PHP, post_max_size = 0 disables the POST limit, while upload_max_filesize = 0 allows unlimited file uploads.
-        if post_bytes > 0 and (upload_bytes == 0 or post_bytes <= upload_bytes):
+        # In PHP, values <= 0 disable the corresponding POST or upload size limit.
+        if post_bytes > 0 and (upload_bytes <= 0 or post_bytes <= upload_bytes):
             print(
                 f"WARNING! {ini_path}: post_max_size ({post_max}) should be greater than "
                 f"upload_max_filesize ({upload_max}).\n",
