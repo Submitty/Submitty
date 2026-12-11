@@ -8,6 +8,7 @@ This script is a work-in-progress.  Additional checks will be added or
 revised as needed.
 """
 
+import glob
 import json
 import os
 import pwd
@@ -100,6 +101,61 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
     return ret_val
 
 
+def _parse_php_size_bytes(raw_value):
+    """Parse a PHP ini size shorthand (K/M/G or bytes) into bytes."""
+    value = raw_value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        value = value[1:-1].strip()
+    if not value:
+        return 0
+    multipliers = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
+    unit = value[-1].upper()
+    num_part = value[:-1].strip() if unit in multipliers else value
+    try:
+        return int(num_part) * multipliers.get(unit, 1)
+    except ValueError:
+        return None
+
+
+def CheckPhpIniUploadLimits(ini_paths=None):
+    """Warn if PHP FPM post_max_size is not strictly greater than upload_max_filesize."""
+    if ini_paths is None:
+        ini_paths = sorted(glob.glob("/etc/php/*/fpm/php.ini"))
+
+    for ini_path in ini_paths:
+        if not os.path.isfile(ini_path):
+            continue
+        # PHP built-in defaults when directives are omitted from php.ini.
+        upload_max = "2M"
+        post_max = "8M"
+        with open(ini_path, encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                stripped = line.split(";", 1)[0].strip()
+                if "=" not in stripped:
+                    continue
+                key, val = (part.strip() for part in stripped.split("=", 1))
+                if key == "upload_max_filesize":
+                    upload_max = val
+                elif key == "post_max_size":
+                    post_max = val
+        upload_bytes = _parse_php_size_bytes(upload_max)
+        post_bytes = _parse_php_size_bytes(post_max)
+        if upload_bytes is None or post_bytes is None:
+            print(
+                f"WARNING! {ini_path}: unable to parse upload_max_filesize ({upload_max}) "
+                f"or post_max_size ({post_max}).\n",
+                file=sys.stderr,
+            )
+            continue
+        # In PHP, values <= 0 disable the corresponding POST or upload size limit.
+        if post_bytes > 0 and (upload_bytes <= 0 or post_bytes <= upload_bytes):
+            print(
+                f"WARNING! {ini_path}: post_max_size ({post_max}) should be greater than "
+                f"upload_max_filesize ({upload_max}).\n",
+                file=sys.stderr,
+            )
+
+
 ###########################################################################
 def main():
 
@@ -157,6 +213,7 @@ def main():
             global_success &= CheckItemBits(course_path+"/reports/summary_html",True,c_instructor,c_group,0o770)
             global_success &= CheckItemBits(course_path+"/reports/all_grades",True,PHP_USER,c_group,0o770)
 
+    CheckPhpIniUploadLimits()
 
     if not global_success:
         raise SystemExit("One or more errors need to be addressed in the configuration and/or " +
