@@ -12,7 +12,6 @@ import glob
 import json
 import os
 import pwd
-import re
 import stat
 import grp
 import sys
@@ -102,37 +101,8 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
     return ret_val
 
 
-_PHP_INT64_MIN = -(1 << 63)
-_PHP_INT64_MAX = (1 << 63) - 1
-_PHP_INT_RE = re.compile(
-    r"^\s*([+-]?)(0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+|0[0-7]*|[1-9][0-9]*)"
-)
-
-
-def _parse_php_int(num_str):
-    """Parse a leading integer using PHP ini_parse_quantity base rules."""
-    match = _PHP_INT_RE.match(num_str)
-    if not match:
-        return None
-    sign = -1 if match.group(1) == "-" else 1
-    digits = match.group(2).lower()
-    if digits.startswith("0x"):
-        val = sign * int(digits[2:], 16)
-    elif digits.startswith("0b"):
-        val = sign * int(digits[2:], 2)
-    elif digits.startswith("0o"):
-        val = sign * int(digits[2:], 8)
-    elif len(digits) > 1 and digits.startswith("0"):
-        val = sign * int(digits, 8)
-    else:
-        val = sign * int(digits, 10)
-    if val < _PHP_INT64_MIN or val > _PHP_INT64_MAX:
-        return None
-    return val
-
-
 def _parse_php_size_bytes(raw_value):
-    """Parse a PHP ini size value (e.g., '200M', '0200M', '1G', '') into bytes."""
+    """Parse a PHP ini size shorthand (K/M/G or bytes) into bytes."""
     value = raw_value.strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
         value = value[1:-1].strip()
@@ -140,15 +110,11 @@ def _parse_php_size_bytes(raw_value):
         return 0
     multipliers = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
     unit = value[-1].upper()
-    if unit in multipliers:
-        parsed = _parse_php_int(value[:-1])
-        if parsed is None:
-            return None
-        total = parsed * multipliers[unit]
-        if total < _PHP_INT64_MIN or total > _PHP_INT64_MAX:
-            return None
-        return total
-    return _parse_php_int(value)
+    num_part = value[:-1].strip() if unit in multipliers else value
+    try:
+        return int(num_part) * multipliers.get(unit, 1)
+    except ValueError:
+        return None
 
 
 def CheckPhpIniUploadLimits(ini_paths=None):
@@ -156,7 +122,6 @@ def CheckPhpIniUploadLimits(ini_paths=None):
     if ini_paths is None:
         ini_paths = sorted(glob.glob("/etc/php/*/fpm/php.ini"))
 
-    all_ok = True
     for ini_path in ini_paths:
         if not os.path.isfile(ini_path):
             continue
@@ -181,7 +146,6 @@ def CheckPhpIniUploadLimits(ini_paths=None):
                 f"or post_max_size ({post_max}).\n",
                 file=sys.stderr,
             )
-            all_ok = False
             continue
         # In PHP, values <= 0 disable the corresponding POST or upload size limit.
         if post_bytes > 0 and (upload_bytes <= 0 or post_bytes <= upload_bytes):
@@ -190,8 +154,6 @@ def CheckPhpIniUploadLimits(ini_paths=None):
                 f"upload_max_filesize ({upload_max}).\n",
                 file=sys.stderr,
             )
-            all_ok = False
-    return all_ok
 
 
 ###########################################################################
