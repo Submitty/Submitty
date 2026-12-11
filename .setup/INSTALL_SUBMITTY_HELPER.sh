@@ -191,6 +191,10 @@ set -e
 ########################################################################################################################
 # UPDATE PYTHON AND SOURCE SUBMITTY VIRTUAL ENVIRONMENT
 
+if [[ "${CLEAN}" -eq 1 ]]; then
+    rm -rf "${SUBMITTY_INSTALL_DIR}/venv"
+fi
+
 /bin/bash "${SUBMITTY_REPOSITORY}/.setup/update_python.sh"
 
 source "${SUBMITTY_INSTALL_DIR}/venv/bin/activate"
