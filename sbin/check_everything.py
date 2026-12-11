@@ -102,6 +102,8 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
     return ret_val
 
 
+_PHP_INT64_MIN = -(1 << 63)
+_PHP_INT64_MAX = (1 << 63) - 1
 _PHP_INT_RE = re.compile(
     r"^\s*([+-]?)(0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+|0[0-7]*|[1-9][0-9]*)"
 )
@@ -115,14 +117,18 @@ def _parse_php_int(num_str):
     sign = -1 if match.group(1) == "-" else 1
     digits = match.group(2).lower()
     if digits.startswith("0x"):
-        return sign * int(digits[2:], 16)
-    if digits.startswith("0b"):
-        return sign * int(digits[2:], 2)
-    if digits.startswith("0o"):
-        return sign * int(digits[2:], 8)
-    if len(digits) > 1 and digits.startswith("0"):
-        return sign * int(digits, 8)
-    return sign * int(digits, 10)
+        val = sign * int(digits[2:], 16)
+    elif digits.startswith("0b"):
+        val = sign * int(digits[2:], 2)
+    elif digits.startswith("0o"):
+        val = sign * int(digits[2:], 8)
+    elif len(digits) > 1 and digits.startswith("0"):
+        val = sign * int(digits, 8)
+    else:
+        val = sign * int(digits, 10)
+    if val < _PHP_INT64_MIN or val > _PHP_INT64_MAX:
+        return None
+    return val
 
 
 def _parse_php_size_bytes(raw_value):
@@ -136,7 +142,12 @@ def _parse_php_size_bytes(raw_value):
     unit = value[-1].upper()
     if unit in multipliers:
         parsed = _parse_php_int(value[:-1])
-        return parsed * multipliers[unit] if parsed is not None else None
+        if parsed is None:
+            return None
+        total = parsed * multipliers[unit]
+        if total < _PHP_INT64_MIN or total > _PHP_INT64_MAX:
+            return None
+        return total
     return _parse_php_int(value)
 
 
