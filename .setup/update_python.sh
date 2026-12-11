@@ -27,32 +27,28 @@ fi
 VENV_PATH="${SUBMITTY_INSTALL_DIR}/venv"
 
 # If the venv is out of date with the python version
-# or is partially unbuilt, reinstall the venv
-SYSTEM_PYTHON=$(python3 -c 'import sysconfig; print(sysconfig.get_python_version())')
+# or is partially built, reinstall the venv
+SYSTEM_PYTHON_VERSION=$(python3 -c 'import sysconfig; print(sysconfig.get_python_version())')
 
 if [[ -d "${VENV_PATH}" ]]; then
-    if [[ ! -d "${VENV_PATH}/lib/python${SYSTEM_PYTHON}" ]] || ! "${VENV_PATH}/bin/python3" -m pip --version > /dev/null 2>&1; then
-        # leave the venv directory in case the script is running inside it
-        cd "${SUBMITTY_INSTALL_DIR}"
-
+    if [[ ! -d "${VENV_PATH}/lib/python${SYSTEM_PYTHON_VERSION}" ]] || ! "${VENV_PATH}/bin/python3" -m pip --version > /dev/null 2>&1; then
         if [[ -d "${VENV_PATH}.old" ]]; then
             # remove the incomplete replacement venv
             rm -rf "${VENV_PATH}"
         else
             mv "${VENV_PATH}" "${VENV_PATH}.old"
         fi
-
-        if python3 -m venv "${VENV_PATH}"; then
-            rm -rf "${VENV_PATH}.old"
-        else # if creating the venv fails, keep using the old venv
-            rm -rf "${VENV_PATH}"
-            mv "${VENV_PATH}.old" "${VENV_PATH}"
-            exit 1
-        fi
     fi
-else # if the venv does not exist, just create it
-    python3 -m venv "${VENV_PATH}"
-    rm -rf "${VENV_PATH}.old"
+fi
+
+if [[ ! -d "${VENV_PATH}" ]]; then
+    if python3 -m venv "${VENV_PATH}"; then # if the venv does not exist, just create it
+        rm -rf "${VENV_PATH}.old"
+    else # if creating the venv fails, keep using the old venv
+        rm -rf "${VENV_PATH}"
+        mv "${VENV_PATH}.old" "${VENV_PATH}"
+        exit 1
+    fi
 fi
 
 # shellcheck disable=SC1091
