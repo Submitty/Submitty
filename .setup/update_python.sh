@@ -35,24 +35,24 @@ if [[ -d "${VENV_PATH}" ]]; then
         # leave the venv directory in case the script is running inside it
         cd "${SUBMITTY_INSTALL_DIR}"
 
-        if [[ -d "${VENV_PATH}.tmp" ]]; then
+        if [[ -d "${VENV_PATH}.old" ]]; then
             # remove the incomplete replacement venv
             rm -rf "${VENV_PATH}"
         else
-            mv "${VENV_PATH}" "${VENV_PATH}.tmp"
+            mv "${VENV_PATH}" "${VENV_PATH}.old"
         fi
 
         if python3 -m venv "${VENV_PATH}"; then
-            rm -rf "${VENV_PATH}.tmp"
+            rm -rf "${VENV_PATH}.old"
         else # if creating the venv fails, keep using the old venv
             rm -rf "${VENV_PATH}"
-            mv "${VENV_PATH}.tmp" "${VENV_PATH}"
+            mv "${VENV_PATH}.old" "${VENV_PATH}"
             exit 1
         fi
     fi
 else # if the venv does not exist, just create it
     python3 -m venv "${VENV_PATH}"
-    rm -rf "${VENV_PATH}.tmp"
+    rm -rf "${VENV_PATH}.old"
 fi
 
 # shellcheck disable=SC1091
