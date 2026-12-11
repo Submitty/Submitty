@@ -103,7 +103,10 @@ def CheckCourseInstructorAndGroup(my_instructor, my_group):
 
 def _parse_php_size_bytes(raw_value):
     """Parse a PHP ini size value (e.g., '200M', '1G', '0') into bytes."""
-    value = raw_value.strip().upper()
+    value = raw_value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+        value = value[1:-1].strip()
+    value = value.upper()
     if not value:
         return None
     multipliers = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
