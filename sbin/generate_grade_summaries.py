@@ -143,9 +143,9 @@ def generate_grade_summaries(semester, course, token):
         )
 
         if grade_generation_response.status_code == 200:
-            grade_generation_response = grade_generation_response.json()
+            grade_generation_json = grade_generation_response.json()
 
-            if grade_generation_response["status"] == "success":
+            if grade_generation_json["status"] == "success":
                 print("Successfully generated grade summaries for {}.{}".format(semester, course))
             else:
                 print(

@@ -240,11 +240,12 @@ def send_email():
     mail_client = construct_mail_client()
 
     success_count = 0
+    had_error = False
 
     queued_emails = queued_emails + get_external_queue(db, 100 - len(queued_emails))
 
     if len(queued_emails) == 0:
-        return
+        return False
 
     for email_data in queued_emails:
         name, term, course = email_data["user_id"], email_data["term"], email_data["course"]
@@ -287,6 +288,7 @@ def send_email():
             success_count += 1
 
         except Exception as email_send_error:
+            had_error = True
             store_error(
                 email_data["id"], db, metadata, "ERROR: sending email " + str(email_send_error)
             )
@@ -298,6 +300,7 @@ def send_email():
 
     e = "[{}] Successfully Emailed {} Users".format(str(datetime.datetime.now()), success_count)
     LOG_FILE.write(e + "\n")
+    return had_error
 
 
 def main():
@@ -305,7 +308,8 @@ def main():
         return
     # Send queued Submitty emails and log any errors.
     try:
-        send_email()
+        if send_email():
+            sys.exit(1)
     except Exception as email_send_error:
         e = "[{}] Error Sending Email: {}".format(
             str(datetime.datetime.now()), str(email_send_error)
