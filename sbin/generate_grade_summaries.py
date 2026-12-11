@@ -150,14 +150,16 @@ def generate_grade_summaries(semester, course, token):
             else:
                 print(
                     "ERROR: Failed to generate grade summaries for {}.{} - {}".format(
-                        semester, course, get_error_message(grade_generation_response)
+                        semester,
+                        course,
+                        grade_generation_json.get("message", grade_generation_json),
                     ),
                     file=stderr,
                 )
-                exit(1)
+                exit(-1)
         else:
             print("ERROR: Submitty Service Unavailable.", file=stderr)
-            exit(1)
+            exit(-1)
     except Exception as grade_generation_exception:
         print(
             "ERROR: Failed to generate grade summaries for {}.{} - {}".format(
