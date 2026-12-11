@@ -1882,6 +1882,53 @@ function getFocusableElements() {
 }
 
 /**
+ * Inspect a markdown AJAX response and return an error message if it failed,
+ * redirected to a login page, or returned an unexpected HTML/JSON payload.
+ *
+ * @param {unknown} responseData
+ * @param {JQuery.jqXHR | { responseURL?: string, status?: number } | undefined} jqXHR
+ * @param {string} defaultErrorMessage
+ * @param {string} actionLabel
+ * @returns {string | null}
+ */
+function getMarkdownRequestError(responseData, jqXHR, defaultErrorMessage, actionLabel) {
+    const responseUrl = jqXHR && typeof jqXHR.responseURL === 'string' ? jqXHR.responseURL : '';
+    if (/\/authentication\/login(?:[?#]|$)/.test(responseUrl)) {
+        return `Your login session has expired. Please log in again to ${actionLabel}.`;
+    }
+
+    if (responseData && typeof responseData === 'object') {
+        if (responseData.status === 'fail') {
+            return responseData.message || defaultErrorMessage;
+        }
+        return defaultErrorMessage;
+    }
+
+    if (typeof responseData === 'string') {
+        const trimmed = responseData.trim();
+        if (trimmed.startsWith('{')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (parsed && parsed.status === 'fail') {
+                    return parsed.message || defaultErrorMessage;
+                }
+            }
+            catch {
+                // Non-JSON string response
+            }
+        }
+        if (/^(?:<!doctype\s+html|<html[\s>])/i.test(trimmed)) {
+            if (/id=["']login["']|\/authentication\/login/i.test(trimmed)) {
+                return `Your login session has expired. Please log in again to ${actionLabel}.`;
+            }
+            return defaultErrorMessage;
+        }
+    }
+
+    return null;
+}
+
+/**
  * Function to toggle markdown rendering preview
  *
  * @param {string} mode String representing what mode to switch the markdown area to.
@@ -1924,6 +1971,18 @@ function previewMarkdown(mode) {
         throw new Error('Could not obtain accessibility_message');
     }
 
+    const restoreEditMode = () => {
+        markdown_preview_load_spinner.hide();
+        markdown_preview.empty();
+        markdown_preview.hide();
+        markdown_textarea.show();
+        markdown_toolbar.show();
+        markdown_header.attr('data-mode', 'edit');
+        accessibility_message.show();
+        markdown_area.find('.markdown-write-mode').addClass('active');
+        markdown_area.find('.markdown-preview-mode').removeClass('active');
+    };
+
     if (mode === 'preview') {
         if (markdown_header.attr('data-mode') === 'preview') {
             return;
@@ -1940,25 +1999,34 @@ function previewMarkdown(mode) {
                 ...data,
                 csrf_token: csrfToken,
             },
-            success: function (markdown_data) {
+            success: (markdown_data, _textStatus, jqXHR) => {
+                const errorMessage = getMarkdownRequestError(
+                    markdown_data,
+                    jqXHR,
+                    'Something went wrong while trying to preview markdown. Please try again.',
+                    'preview markdown',
+                );
+                if (errorMessage !== null) {
+                    restoreEditMode();
+                    displayErrorMessage(errorMessage);
+                    return;
+                }
                 markdown_preview_load_spinner.hide();
                 markdown_preview.html(markdown_data);
                 markdown_header.attr('data-mode', 'preview');
             },
-            error: function () {
+            error: (jqXHR) => {
+                restoreEditMode();
+                if (jqXHR && (jqXHR.status === 401 || jqXHR.status === 403)) {
+                    displayErrorMessage('Your login session has expired. Please log in again to preview markdown.');
+                    return;
+                }
                 displayErrorMessage('Something went wrong while trying to preview markdown. Please try again.');
             },
         });
     }
     else {
-        markdown_preview.empty();
-        markdown_preview.hide();
-        markdown_textarea.show();
-        markdown_toolbar.show();
-        markdown_header.attr('data-mode', 'edit');
-        accessibility_message.show();
-        $('.markdown-write-mode').addClass('active');
-        $('.markdown-preview-mode').removeClass('active');
+        restoreEditMode();
     }
 }
 
@@ -1978,11 +2046,25 @@ function renderMarkdown(markdownContainer, url, content) {
             content: content,
             csrf_token: csrfToken,
         },
-        success: function (data) {
+        success: (data, _textStatus, jqXHR) => {
+            const errorMessage = getMarkdownRequestError(
+                data,
+                jqXHR,
+                'Something went wrong while trying to preview markdown. Please try again.',
+                'render markdown',
+            );
+            if (errorMessage !== null) {
+                displayErrorMessage(errorMessage);
+                return;
+            }
             markdownContainer.empty();
             markdownContainer.append(data);
         },
-        error: function () {
+        error: (jqXHR) => {
+            if (jqXHR && (jqXHR.status === 401 || jqXHR.status === 403)) {
+                displayErrorMessage('Your login session has expired. Please log in again to render markdown.');
+                return;
+            }
             displayErrorMessage('Something went wrong while trying to preview markdown. Please try again.');
         },
     });
