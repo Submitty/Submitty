@@ -55,7 +55,7 @@ def main():
                     f"Attempted {max_retries} times but failed to "
                     "establish a connection with main Submitty database.\n"
                 )
-                sys.exit()
+                sys.exit(1)
     courses = Table("courses", db_metadata, autoload_with=db_engine)
     courses_select = select(courses)
     courses_rows = db_conn.execute(courses_select)

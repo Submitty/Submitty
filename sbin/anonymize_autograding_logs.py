@@ -91,7 +91,7 @@ def anon_log(in_filename,out_filename,offset):
 def anon_dir(indir,outdir,offset):
     if indir==outdir:
         print("ERROR! directories cannot match!")
-        exit();
+        exit(1);
     for file in os.listdir(indir):
         print("processing... "+file)
         anon_log(indir+"/"+file,outdir+"/"+file,offset)
@@ -104,6 +104,6 @@ if len(sys.argv) == 5 and sys.argv[1]=="file":
 
 if len(sys.argv) != 4:
     print ("ERROR! 3 arguments required: log_directory output_directory offset")
-    exit();
+    exit(1);
 
 anon_dir(sys.argv[1],sys.argv[2],sys.argv[3])

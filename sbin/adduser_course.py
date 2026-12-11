@@ -122,4 +122,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if main() is False:
+        sys.exit(1)

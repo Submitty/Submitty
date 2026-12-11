@@ -143,19 +143,23 @@ def generate_grade_summaries(semester, course, token):
         )
 
         if grade_generation_response.status_code == 200:
-            grade_generation_response = grade_generation_response.json()
+            grade_generation_json = grade_generation_response.json()
 
-            if grade_generation_response["status"] == "success":
+            if grade_generation_json["status"] == "success":
                 print("Successfully generated grade summaries for {}.{}".format(semester, course))
             else:
                 print(
                     "ERROR: Failed to generate grade summaries for {}.{} - {}".format(
-                        semester, course, get_error_message(grade_generation_response)
+                        semester,
+                        course,
+                        grade_generation_json.get("message", grade_generation_json),
                     ),
                     file=stderr,
                 )
+                exit(1)
         else:
             print("ERROR: Submitty Service Unavailable.", file=stderr)
+            exit(1)
     except Exception as grade_generation_exception:
         print(
             "ERROR: Failed to generate grade summaries for {}.{} - {}".format(

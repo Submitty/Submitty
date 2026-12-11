@@ -279,6 +279,7 @@ def send_notifications(course, course_db, master_db, lists, notification_type):
             # Commit the changes to the individual databases
             course_db.commit()
             master_db.commit()
+        return True
     except DatabaseError as notification_error:
         # Rollback the changes if an error occurs
         course_db.rollback()
@@ -287,11 +288,13 @@ def send_notifications(course, course_db, master_db, lists, notification_type):
         m = f"[{timestamp}] ({course}) Error Sending Notification(s): {str(notification_error)}\n"
         LOG_FILE.write(m)
         print(m)
+        return False
 
 
 def send_pending_notifications():
     """Send pending gradeable notifications for all active courses."""
     notified = 0
+    had_error = False
     master_db = connect_db("submitty")
     active_courses = "SELECT term, course FROM courses WHERE status = '1';"
     courses = master_db.execute(text(active_courses))
@@ -373,8 +376,10 @@ def send_pending_notifications():
 
         if grades_available:
             lists = construct_notifications(term, course, grades_available, "grades_release")
-            send_notifications(course, course_db, master_db, lists, "grades_release")
-            notified += len(lists[0])
+            if send_notifications(course, course_db, master_db, lists, "grades_release"):
+                notified += len(lists[0])
+            else:
+                had_error = True
 
         # Retrieve all gradeables with pending release notifications
         release_available = course_db.execute(
@@ -463,30 +468,35 @@ def send_pending_notifications():
 
         if release_available:
             lists = construct_notifications(term, course, release_available, "gradeable_release")
-            send_notifications(course, course_db, master_db, lists, "gradeable_release")
-            notified += len(lists[0])
+            if send_notifications(course, course_db, master_db, lists, "gradeable_release"):
+                notified += len(lists[0])
+            else:
+                had_error = True
 
         course_db.close()
 
     master_db.close()
 
-    return notified
+    return notified, had_error
 
 
 def main():
     """Driver method to release course notifications"""
     try:
-        notified = send_pending_notifications()
+        notified, had_error = send_pending_notifications()
         m = (
             f"[{datetime.datetime.now()}] Successfully released "
             f"{notified} notification{'s' if notified != 1 else ''}"
         )
         LOG_FILE.write(f"{m}\n\n")
         LOG_FILE.close()
+        if had_error:
+            sys.exit(1)
     except (IOError, DatabaseError) as notification_error:
         m = f"[{datetime.datetime.now()}] Error Sending Notification(s): {str(notification_error)}"
         LOG_FILE.write(f"{m}\n")
         print(m)
+        sys.exit(1)
     finally:
         # Manually close the log file to avoid resource leaks
         if LOG_FILE and not LOG_FILE.closed:
