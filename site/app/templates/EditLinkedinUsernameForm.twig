@@ -4,11 +4,12 @@
 {% block body %}
     <div class="flex-col" id="user_settings_modal">
         <p class="std-margin">Share your LinkedIn username with your instructors!</p>
-        <p>Go to your LinkedIn profile page. Your username is visible in the URL to your profile. (linkedin.com/in/YOUR-USERNAME)
-            To find your username on LinkedIn's mobile app, go to your profile and click the “...” next to “Add section”. Navigate to “Contact Info” and view your profile URL.</p>
-            <br>
-            <input id="user-linkedin-csrf" type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-            <h2>My LinkedIn Username</h2>
+        <p>Go to your LinkedIn profile page. Your username is visible in the URL to your profile. (linkedin.com/in/YOUR-USERNAME)</p>
+        <br>
+        <p>Alternatively, to find your username on LinkedIn's mobile app go to your profile and click the “...” next to “Add section”. Navigate to “Contact Info” and view your profile URL.</p>
+        <br>
+        <input id="user-linkedin-csrf" type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <h2>My LinkedIn Username</h2>
             <div class="edit_user_row ui-front">
                 <label for="user-linkedin-username-change">LinkedIn Username:&emsp;</label>
                 <input type="text"
