@@ -198,7 +198,7 @@ def scanForDigits(images):
         out = np.exp(out) / sum(np.exp(out))
         max_index = np.argmax(out)
 
-        confidences.append(out[max_index])
+        confidences.append(float(out[max_index]))
         ret += str(max_index)
         if len(ret) == expected_box_count:
             break
