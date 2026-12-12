@@ -29,7 +29,9 @@
                     <td data-before-content="Assignment Name" class="align-left">{{ gradeable.getTitle() }}</td>
                     <td data-before-content="Due Date">{{ gradeable.getSubmissionDueDate()|date('Y-m-d') }}</td>
                     <td data-before-content="Late Policy">
-                        {% if gradeable.isLateSubmissionAllowed() %}
+                        {% if gradeable.isLateSubmissionAllowed() and gradeable.getLateDays() == 0 %}
+                            0 late days allowed
+                        {% elseif gradeable.isLateSubmissionAllowed() %}
                             Up to {{ gradeable.getLateDays() }} late {{ gradeable.getLateDays() == 1 ? 'day' : 'days' }}
                         {% else %}
                             No late submissions
