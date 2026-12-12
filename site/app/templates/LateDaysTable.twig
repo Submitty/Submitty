@@ -10,4 +10,36 @@
         the opportunity to earn additional days.
     </p>
     {% include 'LateDaysTablePlugin.twig' %}
+    {% if other_gradeables is not empty %}
+        <h2>Other Assignments</h2>
+        <p class='late-days-description'>
+            These assignments are not part of your late day history above.
+        </p>
+        <table id="late-day-other-table" class="table table-striped mobile-table">
+            <thead>
+                <tr>
+                    <th>Assignment name</th>
+                    <th>Due date</th>
+                    <th>Late submission policy</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for gradeable in other_gradeables %}
+                <tr>
+                    <td data-before-content="Assignment Name" class="align-left">{{ gradeable.getTitle() }}</td>
+                    <td data-before-content="Due Date">{{ gradeable.getSubmissionDueDate()|date('Y-m-d') }}</td>
+                    <td data-before-content="Late Policy">
+                        {% if gradeable.isLateSubmissionAllowed() and gradeable.getLateDays() == 0 %}
+                            0 late days allowed
+                        {% elseif gradeable.isLateSubmissionAllowed() %}
+                            Up to {{ gradeable.getLateDays() }} late {{ gradeable.getLateDays() == 1 ? 'day' : 'days' }}
+                        {% else %}
+                            No late submissions
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
 </div>

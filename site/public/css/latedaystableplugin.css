@@ -2,7 +2,8 @@
     margin-left: 30px;
 }
 
-#late-day-table td::before {
+#late-day-table td::before,
+#late-day-other-table td::before {
     content: attr(data-before-content);
 }
 
