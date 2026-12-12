@@ -266,6 +266,7 @@ class SubmissionController extends AbstractController {
      * If failure, also returns message explaining what happened.
      * If success, also returns highest version of the student gradeable.
      */
+    #[AccessControl(role: "FULL_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/verify", methods: ["POST"])]
     public function ajaxValidGradeable($gradeable_id) {
 
