@@ -211,6 +211,11 @@ class AccessTester extends BaseUnitTest {
         $user2->method("getId")->willReturn("user2");
         $user3->method("getId")->willReturn("user3");
 
+        foreach ([$user1, $user2, $user3] as $user) {
+            $user->method("getRegistrationType")->willReturn("graded");
+            $user->method("getRegistrationSection")->willReturn("1");
+        }
+
         /* @var MockObject $queries */
         $queries = $this->core->getQueries();
         $queries->method("getPeerAssignment")->will(
@@ -254,6 +259,45 @@ class AccessTester extends BaseUnitTest {
         self::assertFalse($this->access->isGradedGradeableInPeerAssignment($g1, $gg1, $user3));
         self::assertFalse($this->access->isGradedGradeableInPeerAssignment($g2, $gg2, $user3));
         self::assertFalse($this->access->isGradedGradeableInPeerAssignment($g3, $gg3, $user3));
+    }
+
+    public function testIsGradedGradeableInPeerAssignmentExcludesWithdrawnAndDropped() {
+        $grader = $this->createMockModel(User::class);
+        $grader->method("getId")->willReturn("grader");
+
+        $enrolled = $this->createMockModel(User::class);
+        $enrolled->method("getId")->willReturn("enrolled");
+        $enrolled->method("getRegistrationType")->willReturn("graded");
+        $enrolled->method("getRegistrationSection")->willReturn("1");
+
+        $withdrawn = $this->createMockModel(User::class);
+        $withdrawn->method("getId")->willReturn("withdrawn");
+        $withdrawn->method("getRegistrationType")->willReturn("withdrawn");
+        $withdrawn->method("getRegistrationSection")->willReturn("1");
+
+        $dropped = $this->createMockModel(User::class);
+        $dropped->method("getId")->willReturn("dropped");
+        $dropped->method("getRegistrationType")->willReturn("graded");
+        $dropped->method("getRegistrationSection")->willReturn(null);
+
+        /* @var MockObject $queries */
+        $queries = $this->core->getQueries();
+        $queries->method("getPeerAssignment")->willReturn(["enrolled", "withdrawn", "dropped"]);
+
+        $gradeable = $this->createMockModel(\app\models\gradeable\Gradeable::class);
+        $gradeable->method("getId")->willReturn("g1");
+        $gradeable->method("hasPeerComponent")->willReturn(true);
+
+        $make_graded_gradeable = function (User $submitter) use ($gradeable) {
+            $graded_gradeable = $this->createMockModel(GradedGradeable::class);
+            $graded_gradeable->method("getSubmitter")->willReturn(new Submitter($this->core, $submitter));
+            $graded_gradeable->method("getGradeable")->willReturn($gradeable);
+            return $graded_gradeable;
+        };
+
+        self::assertTrue($this->access->isGradedGradeableInPeerAssignment($gradeable, $make_graded_gradeable($enrolled), $grader));
+        self::assertFalse($this->access->isGradedGradeableInPeerAssignment($gradeable, $make_graded_gradeable($withdrawn), $grader));
+        self::assertFalse($this->access->isGradedGradeableInPeerAssignment($gradeable, $make_graded_gradeable($dropped), $grader));
     }
 
     public static function checkGroupPrivilegeProvider() {
