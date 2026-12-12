@@ -59,6 +59,11 @@
             </ul>
 
             <div class="row-wrapper">
+                {% if full_access_grader_permission and not gradeable.isTeamAssignment() %}
+                <label for="toggle-filter-withdrawn" data-testid="filter-withdrawn-label" class="column-wrapper"> Hide Withdrawn Students
+                    <input type="checkbox" id="toggle-filter-withdrawn" data-testid="filter-withdrawn-checkbox" onchange="filter_withdrawn_students()">
+                </label>
+                {% endif %}
                 {% if show_all_sections_button %}
                 <label for="toggle-view-sections" data-testid="view-sections-label" class="column-wrapper" > Only Assigned Sections
                     <input type="checkbox" id="toggle-view-sections" data-testid="view-sections" onchange="changeSections()">
@@ -77,11 +82,6 @@
                 {% if grade_inquiry_only_button %}
                 <label for="toggle-inquiry-only" data-testid="inquiry-only-label" class="column-wrapper"> Grade Inquiries Only
                     <input type="checkbox" id="toggle-inquiry-only" data-testid="inquiry-only-checkbox" onchange="changeInquiry()">
-                </label>
-                {% endif %}
-                {% if full_access_grader_permission and not gradeable.isTeamAssignment() %}
-                <label for="toggle-filter-withdrawn" data-testid="filter-withdrawn-label" class="column-wrapper"> Hide Withdrawn Students
-                    <input type="checkbox" id="toggle-filter-withdrawn" data-testid="filter-withdrawn-checkbox" onchange="filter_withdrawn_students()">
                 </label>
                 {% endif %}
                 {% if full_access_grader_permission and is_clustering_allowed and current_algorithm is not null %}
