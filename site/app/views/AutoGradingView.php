@@ -11,6 +11,7 @@ use app\models\gradeable\TaGradedGradeable;
 use app\models\User;
 use app\views\AbstractView;
 use app\libraries\FileUtils;
+use app\libraries\PdfAnnotationFiles;
 
 class AutoGradingView extends AbstractView {
     /**
@@ -448,6 +449,19 @@ class AutoGradingView extends AbstractView {
                 }
             }
         }
+        $pdf_storage_dir = PdfAnnotationFiles::getStorageDirectory($this->core->getConfig()->getCoursePath(), $gradeable->getId(), $id, $active_version);
+        foreach ($uploaded_files['submissions'] as $file) {
+            if (PdfAnnotationFiles::isPdf($file['name'])) {
+                foreach (PdfAnnotationFiles::getPages($pdf_storage_dir, $active_version, $file['relative_name']) as $page) {
+                    $uploaded_imgs[] = [
+                        'name' => $page['name'],
+                        'relative_name' => $file['relative_name'] . ' · ' . $page['label'],
+                        'path' => $page['path'],
+                        'anon_path' => $page['path'],
+                    ];
+                }
+            }
+        }
 
         $display_version = 0;
         if ($version_instance !== null) {
@@ -471,7 +485,7 @@ class AutoGradingView extends AbstractView {
                     $annotation_file_parts = explode("_", $file_info->getFilename());
 
                     if ($annotation_file_parts[0] === $image_path_md5 && file_get_contents($file_info->getPathname()) !== "") {
-                        $img_annotation_paths[$image_file['name']] = $file_info->getPathname();
+                        $img_annotation_paths[$image_file['path']] = $file_info->getPathname();
                         break;
                     }
                 }

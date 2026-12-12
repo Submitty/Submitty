@@ -465,6 +465,64 @@ describe('Test cases involving zooming images in the full panel view', () => {
         });
     });
 
+    it('splits a submitted PDF and keeps page annotations after a reload', () => {
+        const pdfRow = '[data-testid="submission-browser-file"][data-file-name="words_249.pdf"]';
+        const pages = '[data-testid="pdf-annotation-pages"] button';
+        function showPdfRow() {
+            cy.get('#submission_browser').then(($browser) => {
+                if (!$browser.is(':visible')) {
+                    cy.get('#submission_browser_btn').click();
+                }
+            });
+            cy.get('#div_viewer_sd1').then(($submissions) => {
+                if (!$submissions.is(':visible')) {
+                    cy.get('#submissions').click();
+                }
+            });
+            cy.get(pdfRow).should('be.visible');
+        }
+
+        cy.get('[aria-label="Collapse File"]').click();
+        showPdfRow();
+        cy.get(`[data-testid="submission-browser-file"][data-file-name="${imageName}"]`)
+            .find('[data-testid="split-submission-pdf"]').should('not.exist');
+        cy.get(pdfRow).find('[data-testid="split-submission-pdf"]').click();
+        cy.get(`${pdfRow} ${pages}`, { timeout: 65000 }).first().should('have.text', 'Page 1').click();
+        cy.get('#annotatable-image').should(($image) => {
+            expect($image[0].naturalWidth).to.be.greaterThan(0);
+        });
+        cy.get('#add-annotations-btn').click();
+        cy.get('#global-annotation-editor').then(($editor) => {
+            const editor = $editor[0];
+            const { naturalWidth: width, naturalHeight: height } = editor.targetImage;
+            editor.restoreState({
+                width,
+                height,
+                markers: [{
+                    typeName: 'FrameMarker',
+                    left: width * 0.1,
+                    top: height * 0.1,
+                    width: width * 0.2,
+                    height: height * 0.2,
+                    rotationAngle: 0,
+                    strokeColor: '#ff0000',
+                    strokeWidth: 2,
+                }],
+            });
+        });
+        cy.get('#global-annotation-editor').shadow().find('[aria-label="OK"]').click();
+        cy.get('#save-annotations-btn').click();
+        cy.get('#annotation-status').should('contain.text', 'Annotations saved successfully');
+        cy.get('[aria-label="Collapse File"]').click();
+        cy.reload();
+        showPdfRow();
+        cy.get(`${pdfRow} ${pages}`).first().should('have.text', 'Page 1').click();
+        cy.get('#annotation-marker-view').should(($view) => {
+            expect($view[0].markers).to.have.length(1);
+        });
+        cy.screenshot('pdf-page-annotation');
+    });
+
     it('keeps markers aligned through restored zoom, editing, cancel, save, and cleanup', () => {
         cy.window().then((win) => win.localStorage.setItem('image-scale', '1.3'));
         openImage();
