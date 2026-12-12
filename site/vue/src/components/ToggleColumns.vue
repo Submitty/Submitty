@@ -22,22 +22,22 @@ const selected = ref<boolean[]>([]);
 const visible = ref(false);
 
 function loadColumns() {
+    selected.value = columns.map((col) => !hiddenColumns.includes(col));
     if (format === 'json') {
         const cookieData: Record<string, boolean> = JSON.parse(decodeURIComponent(Cookies.get(cookie) ?? encodeURIComponent('{}'))) as Record<string, boolean>;
-        for (const cookieCol of Object.keys(cookieData)) {
-            if (columns.includes(cookieCol)) {
-                selected.value[columns.indexOf(cookieCol)] = cookieData[cookieCol];
+        columns.forEach((col, idx) => {
+            if (typeof cookieData[col] === 'boolean') {
+                selected.value[idx] = cookieData[col];
             }
-        }
-        for (const col of columns) {
-            if (cookieData[col] === undefined && !hiddenColumns.includes(col)) {
-                selected.value[columns.indexOf(col)] = true;
-            }
-        }
+        });
     }
     else if (format === 'bits') {
-        const cookieData = Cookies.get(cookie)?.split('-') || Array(columns.length).fill('1');
-        selected.value = columns.map((_, i) => cookieData[i] === '1');
+        const cookieData = Cookies.get(cookie)?.split('-');
+        if (cookieData !== undefined) {
+            selected.value = columns.map((col, i) => (
+                cookieData[i] === undefined ? !hiddenColumns.includes(col) : cookieData[i] === '1'
+            ));
+        }
     }
     columns.forEach((col, idx) => {
         if (forced.includes(col)) {

@@ -2132,6 +2132,22 @@ ALTER TABLE public.ta_grading_clusters_members ALTER COLUMN id ADD GENERATED ALW
 
 
 --
+-- Name: ta_grading_time; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ta_grading_time (
+    session_id character varying(64) NOT NULL,
+    g_id character varying(255) NOT NULL,
+    submitter_id character varying(255) NOT NULL,
+    grader_id character varying(255) NOT NULL,
+    opened_at timestamp with time zone NOT NULL,
+    closed_at timestamp with time zone,
+    last_activity_at timestamp with time zone NOT NULL,
+    activity_confirmed boolean DEFAULT true NOT NULL
+);
+
+
+--
 -- Name: teams; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3002,6 +3018,14 @@ ALTER TABLE ONLY public.ta_grading_clusters
 
 
 --
+-- Name: ta_grading_time ta_grading_time_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_pkey PRIMARY KEY (session_id);
+
+
+--
 -- Name: teams teams_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3223,6 +3247,27 @@ CREATE INDEX ta_grading_clusters_members_team_id_idx ON public.ta_grading_cluste
 --
 
 CREATE INDEX ta_grading_clusters_members_user_id_idx ON public.ta_grading_clusters_members USING btree (user_id);
+
+
+--
+-- Name: ta_grading_time_g_id_grader_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ta_grading_time_g_id_grader_id_idx ON public.ta_grading_time USING btree (g_id, grader_id) WHERE (closed_at IS NOT NULL);
+
+
+--
+-- Name: ta_grading_time_g_id_submitter_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ta_grading_time_g_id_submitter_id_idx ON public.ta_grading_time USING btree (g_id, submitter_id) WHERE (closed_at IS NOT NULL);
+
+
+--
+-- Name: ta_grading_time_open_grader_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ta_grading_time_open_grader_id_idx ON public.ta_grading_time USING btree (grader_id) WHERE (closed_at IS NULL);
 
 
 --
@@ -4143,6 +4188,22 @@ ALTER TABLE ONLY public.ta_grading_clusters_members
 
 ALTER TABLE ONLY public.ta_grading_clusters_members
     ADD CONSTRAINT ta_grading_clusters_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(user_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ta_grading_time ta_grading_time_g_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_g_id_fkey FOREIGN KEY (g_id) REFERENCES public.gradeable(g_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ta_grading_time ta_grading_time_grader_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_grader_id_fkey FOREIGN KEY (grader_id) REFERENCES public.users(user_id) ON DELETE CASCADE;
 
 
 --
