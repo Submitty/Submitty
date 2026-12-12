@@ -16336,24 +16336,6 @@ parameters:
 			path: app/views/submission/HomeworkView.php
 
 		-
-			rawMessage: 'Method app\views\submission\HomeworkView::removeLowConfidenceDigits() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/views/submission/HomeworkView.php
-
-		-
-			rawMessage: 'Method app\views\submission\HomeworkView::removeLowConfidenceDigits() has parameter $confidences with no type specified.'
-			identifier: missingType.parameter
-			count: 1
-			path: app/views/submission/HomeworkView.php
-
-		-
-			rawMessage: 'Method app\views\submission\HomeworkView::removeLowConfidenceDigits() has parameter $id with no type specified.'
-			identifier: missingType.parameter
-			count: 1
-			path: app/views/submission/HomeworkView.php
-
-		-
 			rawMessage: 'Method app\views\submission\HomeworkView::renderSingleGradeInquiryPost() has parameter $post with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
