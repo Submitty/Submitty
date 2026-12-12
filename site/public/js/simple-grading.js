@@ -345,9 +345,16 @@ function generateCheckpointCookie(user_id, g_id, old_scores, new_scores) {
 }
 
 function adjustHeight(el) {
-    el.style.height = (el.scrollHeight > el.clientHeight) ? `${el.scrollHeight}px` : '30px';
+    el.style.height = '30px';
+    const borderHeight = el.offsetHeight - el.clientHeight;
+    el.style.height = `${Math.max(30, el.scrollHeight + borderHeight)}px`;
 }
+
 function minimizeHeight(el) {
+    if (document.getElementById('expand-row-heights')?.checked) {
+        adjustHeight(el);
+        return;
+    }
     el.style.height = '30px';
 }
 
@@ -887,6 +894,9 @@ function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date)
             const numnumeric = parseInt(tr_elem.parent().data('numnumeric'));
             const elem = $(`#cell-comment-${split_id[1]}-${split_id[2]}-${elem_id - numnumeric}`);
             elem.val(value);
+            if (elem.length > 0 && document.getElementById('expand-row-heights')?.checked) {
+                adjustHeight(elem[0]);
+            }
         }
         // otherwise it is a checkpoint
         else {
@@ -942,6 +952,9 @@ function numericSocketHandler(elem_id, anon_id, value, total) {
         elem.data('origval', value);
         elem.attr('data-origval', value);
         elem.val(value);
+        if (elem.length > 0 && elem[0].tagName.toLowerCase() === 'textarea' && document.getElementById('expand-row-heights')?.checked) {
+            adjustHeight(elem[0]);
+        }
         elem.css('background-color', 'var(--default-white)');
         if (value === 0) {
             elem.css('color', 'var(--standard-light-medium-gray)');
@@ -957,7 +970,10 @@ function numericSocketHandler(elem_id, anon_id, value, total) {
 
 function autoResize() {
     const filterCheckbox = document.getElementById('expand-row-heights');
-    const textareas = document.querySelectorAll('textarea');
+    if (!filterCheckbox) {
+        return;
+    }
+    const textareas = document.querySelectorAll('#data-table textarea');
 
     if (filterCheckbox.checked) {
         textareas.forEach((textarea) => {
@@ -991,6 +1007,11 @@ window.addEventListener('DOMContentLoaded', () => {
             withdrawnFilterBox.checked = true;
             withdrawnFilterElements.hide();
         }
+        withdrawnFilterBox.addEventListener('change', () => {
+            if (document.getElementById('expand-row-heights')?.checked) {
+                autoResize();
+            }
+        });
     }
 
     const expandRowBox = document.getElementById('expand-row-heights');
