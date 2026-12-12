@@ -1832,7 +1832,7 @@ ORDER BY {$orderby}",
      * @param  string $section_key key we are basing grading sections off of
      * @return array<int,int> with a key representing a section and value representing the number of bad submissions
      */
-    public function getBadUserSubmissionsByGradingSection($g_id, $sections, $section_key) {
+    public function getBadUserSubmissionsByGradingSection($g_id, $sections, $section_key, bool $include_withdrawn_students = true) {
         $return = [];
         $params = [$g_id];
         $where = "";
@@ -1842,6 +1842,9 @@ ORDER BY {$orderby}",
             $placeholders = $this->createParameterList(count($sections_keys));
             $where = "WHERE ({$section_key} IN {$placeholders}) IS NOT FALSE";
             $params = array_merge($params, $sections_keys);
+        }
+        if (!$include_withdrawn_students) {
+            $where .= ($where === "" ? "WHERE" : " AND") . " registration_type != 'withdrawn'";
         }
         if ($section_key === 'registration_section') {
             $orderby = "SUBSTRING({$section_key}, '^[^0-9]*'), COALESCE(SUBSTRING({$section_key}, '[0-9]+')::INT, -1), SUBSTRING({$section_key}, '[^0-9]*$')";
