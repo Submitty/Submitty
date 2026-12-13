@@ -461,8 +461,8 @@ describe('Test cases revolving around polls functionality', () => {
         cy.login();
         cy.visit(['sample', 'polls']);
 
-        // Time Remaining column shows the running countdown on the index page
-        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').find('.poll-countdown').should('be.visible');
+        // The poll is still running, so the Time Remaining column shows a countdown
+        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').find('.poll-countdown').invoke('text').should('match', /^\d+:\d{2}:\d{2}$/);
         cy.contains('Poll Cypress Test').siblings(':nth-child(9)').click();
         cy.get('[data-testid="timer"]').should('be.visible');
         // this timeout is set to 30 seconds because Cypress needs to wait for the poll to end.
