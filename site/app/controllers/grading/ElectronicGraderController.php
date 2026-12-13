@@ -2343,11 +2343,11 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
-        // Check if user has permission to view all peer grades
-        /*if ($all_peers) {
-            $this->core->getOutput()->renderJsonFail('Insufficient permissions to get view peer panel');
+        // Students can only view their own peer grades
+        if ($all_peers && !$grader->accessGrading()) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view all peer grades');
             return;
-        }*/
+        }
 
         // Get / create the TA grade
         $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
@@ -2385,7 +2385,7 @@ class ElectronicGraderController extends AbstractController {
         //remove non peer component scores from combined score to get the combined peer score
         $combined_peer_score = $combined_score - $ta_graded_gradeable->getTotalTaScore($this->core->getUser());
 
-        // If there is autograding, also send that information TODO: this should be restricted to non-peer
+        // If there is autograding, also send that information (peer graders get it removed below)
         if (count($gradeable->getAutogradingConfig()->getPersonalizedTestcases($submitter)) > 1) {
             // NOTE/REDESIGN FIXME: We might have autograding that is
             // penalty only.  The available positive autograding
@@ -2418,6 +2418,24 @@ class ElectronicGraderController extends AbstractController {
             $response_data['ta_grading_earned'] = $ta_graded_gradeable->getTotalScore(null);
             $response_data['user_group'] = $this->core->getUser()->getGroup();
             $response_data['peer_gradeable'] = false;
+        }
+
+        // Peer graders and students only get grades on peer components
+        if ($response_data['peer_only_grader'] || !$grader->accessGrading()) {
+            foreach ($gradeable->getComponents() as $component) {
+                if (!$component->isPeerComponent()) {
+                    unset($response_data['graded_components'][$component->getId()], $response_data['peer_scores'][$component->getId()]);
+                }
+            }
+            unset(
+                $response_data['ta_grading_earned'],
+                $response_data['auto_grading_total'],
+                $response_data['auto_grading_earned']
+            );
+        }
+        // Students also don't get other graders' comments or the combined peer score
+        if (!$grader->accessGrading()) {
+            unset($response_data['overall_comments'], $response_data['combined_peer_score']);
         }
 
         $response_data['anon_id'] = $graded_gradeable->getSubmitter()->getAnonId($gradeable->getId());
