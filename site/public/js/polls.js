@@ -57,6 +57,7 @@ function updatePollAcceptingAnswers(pollid, base_url) {
         url += '/setOpen';
     }
     else {
+        $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
         url += '/setEnded';
     }
     $.ajax({
@@ -82,6 +83,7 @@ function updatePollVisible(pollid, base_url) {
     fd.append('poll_id', pollid);
     if (!$(visible_checkbox).is(':checked')) {
         $(accepting_answers_checkbox).prop('checked', false);
+        $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
         url += '/setClosed';
     }
     else {
