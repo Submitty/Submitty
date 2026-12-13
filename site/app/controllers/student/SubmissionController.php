@@ -898,7 +898,14 @@ class SubmissionController extends AbstractController {
             $user_id = $user_obj->getId();
         }
 
-        $path = $_POST['path'];
+        $path = rawurldecode(htmlspecialchars_decode($_POST['path']));
+
+        $uploaded_file = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "split_pdf", $gradeable->getId(), $path);
+        $uploaded_file = rawurldecode(htmlspecialchars_decode($uploaded_file));
+
+        if (!$this->core->getAccess()->canI("path.write", ["path" => $uploaded_file, "dir" => "split_pdf"])) {
+            return $this->uploadResult("Invalid path", false);
+        }
 
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable($gradeable, $user_id, null);
 
@@ -998,10 +1005,6 @@ class SubmissionController extends AbstractController {
         $current_time = $this->core->getDateTimeNow()->format("Y-m-d H:i:sO");
         $current_time_string_tz = $current_time . " " . $this->core->getConfig()->getTimezone()->getName();
 
-        $path = rawurldecode(htmlspecialchars_decode($path));
-
-        $uploaded_file = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "split_pdf", $gradeable->getId(), $path);
-        $uploaded_file = rawurldecode(htmlspecialchars_decode($uploaded_file));
         $uploaded_file_base_name = "upload.pdf";
 
         //get any and all images associated with this PDF if they exist.
