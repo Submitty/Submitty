@@ -266,7 +266,6 @@ class ChatroomController extends AbstractController {
                 'id' => $message->getId(),
                 'content' => $message->getContent(),
                 'timestamp' => $message->getTimestamp()->format('Y-m-d H:i:s'),
-                'user_id' => $message->getUserId(),
                 'display_name' => $message->getDisplayName(),
                 'role' => $message->getRole()
             ];

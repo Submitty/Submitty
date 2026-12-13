@@ -7,6 +7,8 @@ use app\libraries\DiffViewer;
 use app\libraries\GradeableType;
 use app\libraries\response\RedirectResponse;
 use app\libraries\routers\AccessControl;
+use app\models\gradeable\AutoGradedTestcase;
+use app\models\gradeable\AutoGradedVersion;
 use app\models\gradeable\Component;
 use app\models\gradeable\Gradeable;
 use app\models\gradeable\GradedComponent;
@@ -419,6 +421,12 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
+        // Keep in sync with ajaxGetStudentOutput
+        if (!$this->core->getAccess()->canI("autograding.load_checks", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view this output');
+            return;
+        }
+
         // get the requested version
         $version_instance = $this->tryGetVersion($graded_gradeable->getAutoGradedGradeable(), $version);
         if ($version_instance === false) {
@@ -428,6 +436,11 @@ class ElectronicGraderController extends AbstractController {
         // Get the requested testcase
         $testcase = $this->tryGetTestcase($version_instance, $index);
         if ($testcase === false) {
+            return;
+        }
+
+        if ($testcase->getTestcase()->isHidden() && !$this->canViewHiddenTestcase($gradeable, $graded_gradeable, $version_instance, $testcase)) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view this output');
             return;
         }
 
@@ -3448,16 +3461,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         try {
-            //display hidden testcases only if the user can view the entirety of this gradeable.
-            $can_view_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable]);
-
-            // For students, require that grades are released and the requested version is graded
-            // Also check that the specific hidden test case has "release_hidden_details" set to true
-            if ($can_view_hidden && $this->core->getUser()->getGroup() === User::GROUP_STUDENT) {
-                $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
-                $grades_released = (!$gradeable->isTaGrading() || $version_instance->getVersion() === $ta_graded_gradeable->getGradedVersion(false)) && $gradeable->isTaGradeReleased();
-                $can_view_hidden = $grades_released && $testcase->getTestcase()->isReleaseHiddenDetails();
-            }
+            $can_view_hidden = $this->canViewHiddenTestcase($gradeable, $graded_gradeable, $version_instance, $testcase);
             $popup_css = "diff-viewer.css";
             $this->core->getOutput()->renderJsonSuccess(
                 $this->core->getOutput()->renderTemplate(
@@ -3475,6 +3479,21 @@ class ElectronicGraderController extends AbstractController {
         catch (\Exception $e) {
             $this->core->getOutput()->renderJsonError($e->getMessage());
         }
+    }
+
+    /**
+     * Whether the current user may see a hidden test case's output for this submission.
+     * This needs autograding.show_hidden_cases. Students also need grades to be released (for the
+     * graded version, if the gradeable has TA grading) and the test case to have "release_hidden_details" set.
+     */
+    private function canViewHiddenTestcase(Gradeable $gradeable, GradedGradeable $graded_gradeable, AutoGradedVersion $version_instance, AutoGradedTestcase $testcase): bool {
+        $can_view_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable]);
+        if ($can_view_hidden && $this->core->getUser()->getGroup() === User::GROUP_STUDENT) {
+            $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
+            $grades_released = (!$gradeable->isTaGrading() || $version_instance->getVersion() === $ta_graded_gradeable->getGradedVersion(false)) && $gradeable->isTaGradeReleased();
+            $can_view_hidden = $grades_released && $testcase->getTestcase()->isReleaseHiddenDetails();
+        }
+        return $can_view_hidden;
     }
 
     /**
