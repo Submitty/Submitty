@@ -711,27 +711,12 @@ progress::-webkit-progress-value {
     margin: 5px;
 }
 
-.icon-selected.fa-list {
-    box-shadow: 0 0 3px 3px var(--standard-vibrant-pink);
-    background-color: var(--standard-vibrant-pink);
-}
-
 .icon-grading-panel {
     background: url("../img/glyphicons-151-edit.png") no-repeat;
     display: inline-block;
     height: 22px;
     width: 22px;
     margin: 5px;
-}
-
-.icon-selected.fa-edit {
-    box-shadow: 0 0 3px 3px var(--standard-mint-green);
-    background-color: var(--standard-mint-green);
-}
-
-.icon-selected.fa-comment-alt {
-    box-shadow: 0 0 3px 3px var(--standard-light-seafoam);
-    background-color: var(--standard-light-seafoam);
 }
 
 .icon-files {
@@ -742,11 +727,6 @@ progress::-webkit-progress-value {
     margin: 5px;
 }
 
-.icon-selected.fa-folder-open {
-    box-shadow: 0 0 3px 3px var(--standard-aqua);
-    background-color: var(--standard-aqua);
-}
-
 .icon-status {
     background: url("../img/glyphicons-4-user.png") no-repeat;
     display: inline-block;
@@ -755,30 +735,9 @@ progress::-webkit-progress-value {
     margin: 5px;
 }
 
-.icon-selected.fa-user {
-    box-shadow: 0 0 3px 3px var(--black-moderately-transparent);
-    background-color: var(--black-moderately-transparent);
-}
-
-.icon-selected.fa-users {
-    box-shadow: 0 0 3px 3px var(--standard-mediumorchid);
-    background-color: var(--standard-mediumorchid);
-}
-
-/* stylelint-disable-next-line selector-class-pattern */
-.icon-selected.grade_inquiry_icon {
-    box-shadow: 0 0 3px 3px var(--standard-vibrant-orange);
-    background-color: var(--standard-vibrant-orange);
-}
-
 .icon-header {
     text-align: center;
     width: 1em;
-}
-
-.icon-selected.fa-wrench {
-    box-shadow: 0 0 3px 3px var(--standard-light-medium-gray);
-    background-color: var(--standard-light-medium-gray);
 }
 
 .icon-refresh {
