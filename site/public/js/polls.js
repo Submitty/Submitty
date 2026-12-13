@@ -52,12 +52,13 @@ function updatePollAcceptingAnswers(pollid, base_url) {
     const fd = new FormData();
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
+    let stopping = false;
     if ($(accepting_answers_checkbox).is(':checked')) {
         $(visible_checkbox).prop('checked', true);
         url += '/setOpen';
     }
     else {
-        $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
+        stopping = true;
         url += '/setEnded';
     }
     $.ajax({
@@ -67,6 +68,11 @@ function updatePollAcceptingAnswers(pollid, base_url) {
         processData: false,
         cache: false,
         contentType: false,
+        success: function () {
+            if (stopping) {
+                $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
+            }
+        },
         error: function (err) {
             console.error(err);
             window.alert('Something went wrong. Please try again.');
@@ -81,9 +87,10 @@ function updatePollVisible(pollid, base_url) {
     const fd = new FormData();
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
+    let closing = false;
     if (!$(visible_checkbox).is(':checked')) {
         $(accepting_answers_checkbox).prop('checked', false);
-        $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
+        closing = true;
         url += '/setClosed';
     }
     else {
@@ -96,6 +103,11 @@ function updatePollVisible(pollid, base_url) {
         processData: false,
         cache: false,
         contentType: false,
+        success: function () {
+            if (closing) {
+                $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
+            }
+        },
         error: function (err) {
             console.error(err);
             window.alert('Something went wrong. Please try again.');
