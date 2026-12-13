@@ -4078,11 +4078,32 @@ class ElectronicGraderController extends AbstractController {
             $this->core->getOutput()->renderJsonError("This gradeable is not an electronic file gradeable");
             return null;
         }
-        $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id)->getGradeableId() == $gradeable_id;
+        // Students can only rate the peers who graded their own submission
+        if ($user_id !== $this->core->getUser()->getId()) {
+            $this->core->getOutput()->renderJsonFail("You can only give feedback on your own submission");
+            return null;
+        }
+        $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id);
         if ($graded_gradeable === false) {
             return null;
         }
-        if ($gradeable->setPeerFeedback($this->core->getQueries()->getUserFromAnon($grader_id, $gradeable_id)[$grader_id], $user_id, $feedback)) {
+        $grader_user_id = $this->core->getQueries()->getUserFromAnon($grader_id, $gradeable_id)[$grader_id] ?? null;
+        $grader = $grader_user_id === null ? null : $this->core->getQueries()->getUserById($grader_user_id);
+        $ta_graded_gradeable = $graded_gradeable->getTaGradedGradeable();
+        $graded_by_grader = false;
+        if ($grader !== null && $ta_graded_gradeable !== null) {
+            foreach ($gradeable->getPeerComponents() as $component) {
+                if ($ta_graded_gradeable->getGradedComponent($component, $grader) !== null) {
+                    $graded_by_grader = true;
+                    break;
+                }
+            }
+        }
+        if (!$graded_by_grader) {
+            $this->core->getOutput()->renderJsonFail("Invalid peer grader");
+            return null;
+        }
+        if ($gradeable->setPeerFeedback($grader_user_id, $user_id, $feedback)) {
             $this->core->getOutput()->renderJsonSuccess("Feedback successfully uploaded");
         }
         else {
