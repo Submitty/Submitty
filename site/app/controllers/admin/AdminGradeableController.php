@@ -897,10 +897,10 @@ class AdminGradeableController extends AbstractController {
         if (!$gradeable->hasPeerComponent() || $grade_start_date === null || $grade_start_date > $this->core->getDateTimeNow()) {
             return null;
         }
-        $peer_component_count = count(array_filter(
-            $gradeable->getComponents(),
-            fn (Component $component) => $component->isPeerComponent()
-        ));
+        if ($peer_grader_pairs === []) {
+            return null;
+        }
+        $peer_component_count = count($gradeable->getPeerComponents());
         return GradeableUtils::getPeerGradingStatus(
             $peer_grader_pairs,
             $this->core->getQueries()->getPeerGradedComponentCounts($gradeable->getId()),

@@ -682,16 +682,6 @@ pre.CodeMirror-line {
     margin-bottom: 8px;
 }
 
-/* A symbol as well as a color, so the status doesn't rely on color alone.
-   Added with CSS so the IDs in the table text stay unchanged. */
-.peer-status-complete::before {
-    content: "\2713\00a0";
-}
-
-.peer-status-started::before {
-    content: "\25D0\00a0";
-}
-
-.peer-status-none::before {
-    content: "\2717\00a0";
+.peer-status-icon {
+    margin-right: 4px;
 }

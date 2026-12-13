@@ -44,11 +44,13 @@
         <div id="peer_loader" class="loader hide"></div>
         <div class="table-wrapper" data-testid="table-wrapper">
             {% set status_labels = {'complete': 'Fully graded', 'started': 'Partially graded', 'none': 'Not started'} %}
+            {# An icon as well as a color, so the status doesn't rely on color alone #}
+            {% set status_icons = {'complete': 'fa-check', 'started': 'fa-circle-half-stroke', 'none': 'fa-xmark'} %}
             {% if peer_grading_status is not null %}
                 <div class="peer-status-legend" data-testid="peer-status-legend">
                     Grading progress:
                     {% for status, label in status_labels %}
-                        <span class="peer-status-{{ status }}">{{ label }}</span>
+                        <span class="peer-status-{{ status }}"><i class="fas {{ status_icons[status] }} peer-status-icon" aria-hidden="true"></i>{{ label }}</span>
                     {% endfor %}
                 </div>
             {% endif %}
@@ -66,7 +68,7 @@
                     {% set grading_status = peer_grading_status[key] ?? null %}
                     <tr>
                         {% if grading_status %}
-                            <td class="peer-table-grader peer-status-{{ grading_status.grader }}" data-testid="peer-table-grader" data-grading-status="{{ grading_status.grader }}" title="{{ status_labels[grading_status.grader] }}">{{key}}</td>
+                            <td class="peer-table-grader peer-status-{{ grading_status.grader }}" data-testid="peer-table-grader" data-grading-status="{{ grading_status.grader }}" title="{{ status_labels[grading_status.grader] }}"><i class="fas {{ status_icons[grading_status.grader] }} peer-status-icon" aria-hidden="true"></i>{{key}}</td>
                         {% else %}
                             <td class="peer-table-grader" data-testid="peer-table-grader">{{key}}</td>
                         {% endif %}
@@ -74,7 +76,7 @@
                             {% for entry in value %}
                                 {% if grading_status %}
                                     {% set student_status = grading_status.students[entry] %}
-                                    <span class="peer-status-{{ student_status }}" data-testid="peer-table-student" data-grading-status="{{ student_status }}" title="{{ status_labels[student_status] }}">{{entry}} </span>
+                                    <span class="peer-status-{{ student_status }}" data-testid="peer-table-student" data-grading-status="{{ student_status }}" title="{{ status_labels[student_status] }}"><i class="fas {{ status_icons[student_status] }} peer-status-icon" aria-hidden="true"></i>{{entry}} </span>
                                 {% else %}
                                     <span data-testid="peer-table-student">{{entry}} </span>
                                 {% endif %}
