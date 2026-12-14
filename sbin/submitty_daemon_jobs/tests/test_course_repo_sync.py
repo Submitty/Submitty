@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 import tempfile
 import unittest
 from unittest import mock
@@ -311,6 +312,103 @@ class TestCourseRepoSync(unittest.TestCase):
             for key in SyncCourseRepo._PRESERVED_ACCESS_COLUMNS:
                 self.assertNotIn(key, provided)
 
+    def test_unusable_access_value_is_not_recorded_as_provided(self):
+        # Regression: a key present but unreadable used to count as provided.
+        # _to_bool then returned the permissive default and the preservation
+        # pass skipped the key, so "student_view": null on an existing
+        # gradeable published work the course had restricted.
+        for bad in (None, "", "maybe", [], {}):
+            with tempfile.TemporaryDirectory() as root:
+                g = self._manifest_fixture(
+                    root,
+                    {
+                        "id": "hw1",
+                        "student_view": bad,
+                        "student_download": bad,
+                        "student_submit": bad,
+                        "student_view_after_grades": bad,
+                    },
+                )
+                provided = set(g["provided_keys"])
+                for key in (
+                    "student_view",
+                    "student_download",
+                    "student_submit",
+                    "student_view_after_grades",
+                ):
+                    self.assertNotIn(key, provided, f"{key} counted as provided for {bad!r}")
+                joined = " ".join(g["manifest_warnings"])
+                self.assertIn("student_view", joined)
+                self.assertIn("ignored invalid", joined)
+
+    def test_unusable_anonymity_value_is_not_recorded_as_provided(self):
+        # The same fault via _to_int would have fallen back to the unblinded
+        # default, and an identity shown to a grader cannot be taken back.
+        for bad in (None, 0, 7, "nope", -1):
+            with tempfile.TemporaryDirectory() as root:
+                g = self._manifest_fixture(
+                    root,
+                    {
+                        "id": "hw1",
+                        "instructor_blind": bad,
+                        "limited_access_blind": bad,
+                        "peer_blind": bad,
+                    },
+                )
+                provided = set(g["provided_keys"])
+                for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
+                    self.assertNotIn(key, provided, f"{key} counted as provided for {bad!r}")
+                self.assertIn("ignored invalid", " ".join(g["manifest_warnings"]))
+
+    def test_valid_access_and_anonymity_overrides_are_still_applied(self):
+        # The guard must not swallow legitimate values, including the string
+        # and numeric spellings _to_bool accepts.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "student_view": "false",
+                    "student_download": 0,
+                    "student_submit": True,
+                    "student_view_after_grades": "yes",
+                    "instructor_blind": 2,
+                    "peer_blind": "3",
+                },
+            )
+            provided = set(g["provided_keys"])
+            for key in (
+                "student_view",
+                "student_download",
+                "student_submit",
+                "student_view_after_grades",
+                "instructor_blind",
+                "peer_blind",
+            ):
+                self.assertIn(key, provided, f"{key} missing from provided_keys")
+            self.assertFalse(g["student_view"])
+            self.assertFalse(g["student_download"])
+            self.assertTrue(g["student_submit"])
+            self.assertTrue(g["student_view_after_grades"])
+            self.assertEqual(g["instructor_blind"], 2)
+            self.assertEqual(g["peer_blind"], 3)
+            self.assertEqual(g["manifest_warnings"], [])
+
+    def test_rejected_value_is_bounded_in_the_warning(self):
+        # The manifest is repository-controlled and these warnings land in the
+        # status file the site renders, so a huge value must not be copied in.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1", "student_view": "x" * 5000})
+            self.assertNotIn("student_view", set(g["provided_keys"]))
+            joined = " ".join(g["manifest_warnings"])
+            self.assertLess(len(joined), 200)
+            self.assertIn("...", joined)
+
+    def test_manifest_without_warnings_reports_none(self):
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1"})
+            self.assertEqual(g["manifest_warnings"], [])
+
     def test_preserved_access_columns_cover_grading_anonymity(self):
         for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
             self.assertIn(key, SyncCourseRepo._PRESERVED_ACCESS_COLUMNS)
@@ -324,3 +422,34 @@ class TestCourseRepoSync(unittest.TestCase):
             self.assertTrue(
                 SyncCourseRepo._GRADEABLE_ID_PATTERN.match(good), f"{good} should be accepted"
             )
+
+    def test_write_json_atomic_gives_new_files_group_write(self):
+        # Regression: a file the sync created inherited the daemon umask (644),
+        # so the site, which reaches these through the course group, could not
+        # rewrite a gradeable's form config.
+        old_umask = os.umask(0o022)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "form_hw01.json")
+                SyncCourseRepo._write_json_atomic(path, {"gradeable_id": "hw01"})
+                mode = stat.S_IMODE(os.stat(path).st_mode)
+                self.assertEqual(mode, 0o660, "new file mode was %o" % mode)
+                self.assertTrue(mode & stat.S_IWGRP, "group write missing")
+                self.assertFalse(os.path.exists(path + ".tmp"))
+        finally:
+            os.umask(old_umask)
+
+    def test_write_json_atomic_keeps_an_existing_mode(self):
+        old_umask = os.umask(0o022)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "config.json")
+                with open(path, "w") as handle:
+                    json.dump({"a": 1}, handle)
+                os.chmod(path, 0o640)
+                SyncCourseRepo._write_json_atomic(path, {"a": 2})
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o640)
+                with open(path) as handle:
+                    self.assertEqual(json.load(handle), {"a": 2})
+        finally:
+            os.umask(old_umask)

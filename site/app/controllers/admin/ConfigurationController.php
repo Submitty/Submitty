@@ -171,7 +171,7 @@ class ConfigurationController extends AbstractController {
         ) {
             $entry = $entry === "true";
         }
-        elseif ($name == "course_home_url") {
+        elseif ($name === "course_home_url") {
             if (!filter_var($entry, FILTER_VALIDATE_URL) && !empty($entry)) {
                 return JsonResponse::getFailResponse($entry . ' is not a valid URL');
             }
@@ -353,6 +353,14 @@ class ConfigurationController extends AbstractController {
         return null;
     }
 
+    /**
+     * Apply the repository-field rules the Pull job also enforces.
+     *
+     * Exactly one key is ever set: 'value' carries the normalized entry to
+     * store, 'message' the reason it was rejected.
+     *
+     * @return array{value?: string, message?: string}
+     */
     private function normalizeCourseRepositorySetting(string $name, string $entry): array {
         // json_encode() returns false on invalid UTF-8, which would leave the
         // daemon with an empty job file while the request reported success.

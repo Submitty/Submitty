@@ -316,6 +316,12 @@ class SyncCourseRepo(CourseJob):
                 # Not running as a user that may hand the file to another owner;
                 # the mode above still keeps group access intact.
                 pass
+        else:
+            # A file the sync creates has no mode to inherit, and the daemon's
+            # umask would leave it without group write. The site runs as
+            # PHP_USER and reaches these files through the course group, so it
+            # could never rewrite a gradeable the sync created.
+            os.chmod(tmp_path, SyncCourseRepo._NEW_FILE_MODE)
 
         os.replace(tmp_path, path)
 
@@ -339,6 +345,13 @@ class SyncCourseRepo(CourseJob):
             return int(value)
         except Exception:
             return default
+
+    @staticmethod
+    def _describe_bad_value(value):
+        text = repr(value)
+        if len(text) > SyncCourseRepo._MAX_WARNING_VALUE_CHARS:
+            text = text[: SyncCourseRepo._MAX_WARNING_VALUE_CHARS] + "..."
+        return text
 
     @staticmethod
     def _to_float(value, default=0.0):
@@ -581,6 +594,15 @@ class SyncCourseRepo(CourseJob):
     _LATE_DAY_SETTINGS = ("default_hw_late_days", "default_student_late_days")
     _MAX_LATE_DAYS = 10000
 
+    # A rejected value is echoed back in a warning, and those warnings are
+    # written into the status file the site renders. The manifest is
+    # repository-controlled, so the echo is bounded rather than copied whole.
+    _MAX_WARNING_VALUE_CHARS = 80
+
+    # Owner and group read/write, matching what create_course.sh installs for
+    # config.json, so the site keeps access to anything the sync creates.
+    _NEW_FILE_MODE = 0o660
+
     _PRESERVED_ACCESS_COLUMNS = {
         "student_view": "eg_student_view",
         "student_view_after_grades": "eg_student_view_after_grades",
@@ -631,11 +653,56 @@ class SyncCourseRepo(CourseJob):
         dates = self._json_or_dict(manifest.get("dates"))
 
         provided_keys = set()
+        manifest_warnings = []
 
         def get_value(key, default=None):
             if key in settings or key in manifest:
                 provided_keys.add(key)
             return settings.get(key, manifest.get(key, default))
+
+        def supplied(key):
+            return key in settings or key in manifest
+
+        def raw_value(key):
+            return settings.get(key, manifest.get(key))
+
+        def get_bool(key, default):
+            # A key counts as provided only when its value can be read as a
+            # boolean. Marking an unusable value provided does double damage:
+            # _to_bool falls back to the default here, and the preservation
+            # pass then skips the key because it looks like the manifest
+            # addressed it. A gradeable.json carrying "student_view": null
+            # would publish work the course had restricted.
+            if not supplied(key):
+                return default
+            raw = raw_value(key)
+            coerced = self._to_bool(raw, None)
+            if coerced is None:
+                manifest_warnings.append(
+                    f"ignored invalid {key} value {self._describe_bad_value(raw)}; "
+                    "kept the existing setting"
+                )
+                return default
+            provided_keys.add(key)
+            return coerced
+
+        def get_choice(key, default, allowed):
+            # Same rule for the anonymity settings. Falling back to the
+            # unblinded default while claiming the manifest provided it would
+            # reveal identities that the course had blinded, and an identity
+            # already shown to a grader cannot be taken back.
+            if not supplied(key):
+                return default
+            raw = raw_value(key)
+            coerced = self._to_int(raw, None)
+            if coerced not in allowed:
+                manifest_warnings.append(
+                    f"ignored invalid {key} value {self._describe_bad_value(raw)}; "
+                    "kept the existing setting"
+                )
+                return default
+            provided_keys.add(key)
+            return coerced
 
         provided_dates = set()
 
@@ -705,7 +772,7 @@ class SyncCourseRepo(CourseJob):
         grade_inquiry_start_date = clamped["grade_inquiry_start_date"]
         grade_inquiry_due_date = clamped["grade_inquiry_due_date"]
 
-        vcs = self._to_bool(get_value("vcs", False), False)
+        vcs = get_bool("vcs", False)
         vcs_partial_path = (
             str(get_value("vcs_partial_path", f"{gradeable_id}/{{$user_id}}")).strip()
             if vcs
@@ -715,15 +782,13 @@ class SyncCourseRepo(CourseJob):
         vcs_host_type = self._to_int(
             get_value("vcs_host_type", vcs_host_type_default), vcs_host_type_default
         )
-        using_subdirectory = self._to_bool(get_value("using_subdirectory", False), False)
+        using_subdirectory = get_bool("using_subdirectory", False)
         vcs_subdirectory = (
             str(get_value("vcs_subdirectory", "")).strip() if using_subdirectory else ""
         )
 
-        grade_inquiry_allowed = self._to_bool(get_value("grade_inquiry_allowed", False), False)
-        grade_inquiry_per_component_allowed = self._to_bool(
-            get_value("grade_inquiry_per_component_allowed", False), False
-        )
+        grade_inquiry_allowed = get_bool("grade_inquiry_allowed", False)
+        grade_inquiry_per_component_allowed = get_bool("grade_inquiry_per_component_allowed", False)
         if not grade_inquiry_allowed and grade_inquiry_per_component_allowed:
             grade_inquiry_per_component_allowed = False
 
@@ -745,22 +810,9 @@ class SyncCourseRepo(CourseJob):
         if min_grading_group > 4:
             min_grading_group = 4
 
-        instructor_blind = self._to_int(get_value("instructor_blind", 1), 1)
-        limited_access_blind = self._to_int(get_value("limited_access_blind", 1), 1)
-        peer_blind = self._to_int(get_value("peer_blind", 3), 3)
-        for blind_key, blind_val in [
-            ("instructor_blind", instructor_blind),
-            ("limited_access_blind", limited_access_blind),
-            ("peer_blind", peer_blind),
-        ]:
-            if blind_val not in {1, 2, 3}:
-                if blind_key == "peer_blind":
-                    peer_blind = 3
-                else:
-                    if blind_key == "instructor_blind":
-                        instructor_blind = 1
-                    else:
-                        limited_access_blind = 1
+        instructor_blind = get_choice("instructor_blind", 1, {1, 2, 3})
+        limited_access_blind = get_choice("limited_access_blind", 1, {1, 2, 3})
+        peer_blind = get_choice("peer_blind", 3, {1, 2, 3})
 
         normalized = {
             "provided_dates": sorted(provided_dates),
@@ -771,7 +823,7 @@ class SyncCourseRepo(CourseJob):
             "syllabus_bucket": syllabus_bucket,
             "grader_assignment_method": grader_assignment_method,
             "min_grading_group": min_grading_group,
-            "allow_custom_marks": self._to_bool(get_value("allow_custom_marks", True), True),
+            "allow_custom_marks": get_bool("allow_custom_marks", True),
             "ta_view_start_date": ta_view_start_date,
             "grade_start_date": grade_start_date,
             "grade_due_date": grade_due_date,
@@ -786,23 +838,19 @@ class SyncCourseRepo(CourseJob):
             "vcs_subdirectory": vcs_subdirectory,
             "vcs_partial_path": vcs_partial_path,
             "vcs_host_type": vcs_host_type,
-            "team_assignment": self._to_bool(get_value("team_assignment", False), False),
+            "team_assignment": get_bool("team_assignment", False),
             "team_size_max": max(1, self._to_int(get_value("team_size_max", 1), 1)),
-            "ta_grading": self._to_bool(get_value("ta_grading", True), True),
-            "student_view": self._to_bool(get_value("student_view", True), True),
-            "student_view_after_grades": self._to_bool(
-                get_value("student_view_after_grades", False), False
-            ),
-            "student_download": self._to_bool(get_value("student_download", True), True),
-            "student_submit": self._to_bool(get_value("student_submit", True), True),
-            "has_due_date": self._to_bool(get_value("has_due_date", True), True),
-            "has_release_date": self._to_bool(get_value("has_release_date", True), True),
+            "ta_grading": get_bool("ta_grading", True),
+            "student_view": get_bool("student_view", True),
+            "student_view_after_grades": get_bool("student_view_after_grades", False),
+            "student_download": get_bool("student_download", True),
+            "student_submit": get_bool("student_submit", True),
+            "has_due_date": get_bool("has_due_date", True),
+            "has_release_date": get_bool("has_release_date", True),
             "late_days": min(
                 self._MAX_LATE_DAYS, max(0, self._to_int(get_value("late_days", 0), 0))
             ),
-            "late_submission_allowed": self._to_bool(
-                get_value("late_submission_allowed", True), True
-            ),
+            "late_submission_allowed": get_bool("late_submission_allowed", True),
             "precision": max(0.0, self._to_float(get_value("precision", 0.5), 0.5)),
             "instructor_blind": instructor_blind,
             "limited_access_blind": limited_access_blind,
@@ -820,6 +868,7 @@ class SyncCourseRepo(CourseJob):
         # the set before the get_value() calls in that same literal had run,
         # leaving it empty and making every preserved setting look omitted.
         normalized["provided_keys"] = sorted(provided_keys)
+        normalized["manifest_warnings"] = manifest_warnings
         return normalized
 
     def _sync_gradeables(
@@ -953,6 +1002,21 @@ class SyncCourseRepo(CourseJob):
             WHERE NOT EXISTS (SELECT 1 FROM gradeable_component WHERE g_id = :id)
         """)
 
+        # AdminGradeableController::genBlankComponent() gives every electronic
+        # gradeable's blank component a "No Credit" mark. Without one, the
+        # site's component query aggregates a bare NULL instead of a mark list,
+        # and rendering the gradeable list raises "Trying to access array offset
+        # on value of type null" for the whole course.
+        ensure_component_mark_sql = text("""
+            INSERT INTO gradeable_component_mark(gc_id, gcm_points, gcm_note, gcm_publish, gcm_order)
+            SELECT gc.gc_id, 0, 'No Credit', FALSE, 0
+            FROM gradeable_component gc
+            WHERE gc.g_id = :id
+              AND NOT EXISTS (
+                  SELECT 1 FROM gradeable_component_mark m WHERE m.gc_id = gc.gc_id
+              )
+        """)
+
         try:
             with engine.begin() as conn:
                 existing_gradeables = {
@@ -994,6 +1058,8 @@ class SyncCourseRepo(CourseJob):
 
                     provided_dates = set(gradeable.pop("provided_dates"))
                     provided_keys = set(gradeable.pop("provided_keys"))
+                    for message in gradeable.pop("manifest_warnings"):
+                        warnings.append(f"gradeables/{entry.name}: {message}")
 
                     if gradeable["id"] in touched:
                         warnings.append(
@@ -1113,6 +1179,7 @@ class SyncCourseRepo(CourseJob):
                     conn.execute(upsert_electronic_sql, gradeable)
                     conn.execute(upsert_peer_panel_sql, gradeable)
                     conn.execute(ensure_component_sql, gradeable)
+                    conn.execute(ensure_component_mark_sql, gradeable)
 
                     pending_side_effects.append(gradeable)
 

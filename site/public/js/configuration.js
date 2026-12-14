@@ -137,7 +137,7 @@ $(document).ready(() => {
     function renderRepoStatus(data) {
         const queueStatus = data.queue_status;
         const lastSync = data.last_sync;
-        let stateText = '';
+        let stateText;
         if (queueStatus === 'processing') {
             stateText = 'Sync in progress...';
             pullButton.prop('disabled', true);
@@ -228,7 +228,7 @@ $(document).ready(() => {
             url: buildCourseUrl(['config', 'course_repository', 'status']),
             type: 'GET',
             success: function (response) {
-                let parsed = null;
+                let parsed;
                 try {
                     parsed = JSON.parse(response);
                 }
