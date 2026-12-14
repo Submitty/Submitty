@@ -570,7 +570,8 @@ class Gradeable extends AbstractModel {
         $bad_rows = [];
         $self_grade_rows = [];
         foreach ($input as $row_num => $vals) {
-            if (empty($vals["student"]) || empty($vals["grader"])) {
+            if (!isset($vals["student"]) || $vals["student"] === '' ||
+                !isset($vals["grader"]) || $vals["grader"] === '') {
                 array_push($bad_rows, "Row " . ($row_num + 1));
                 continue;
             }
@@ -2271,7 +2272,7 @@ class Gradeable extends AbstractModel {
         if ($this->allowed_minutes === null) {
             return null;
         }
-        if (empty($this->allowed_minutes_overrides) || $this->allowed_minutes_overrides === null) {
+        if (empty($this->allowed_minutes_overrides) || $this->allowed_minutes_overrides === []) {
             return $this->allowed_minutes;
         }
         if (isset($this->allowed_minutes_overrides[$user->getId()])) {
@@ -2352,7 +2353,7 @@ class Gradeable extends AbstractModel {
         if (is_null($autograding_config)) {
             return false;
         }
-        return !empty($autograding_config->getLeaderboards());
+        return $autograding_config->getLeaderboards() !== [];
     }
 
     public function getId(): string {
