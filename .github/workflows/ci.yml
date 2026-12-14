@@ -1084,6 +1084,9 @@ jobs:
             tmp=$(mktemp) && jq --arg v "http://localhost" '.submission_url = $v' "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json" > "$tmp" && mv "$tmp" "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json"
             tmp=$(mktemp) && jq --arg v "http://localhost/cgi-bin" '.cgi_url = $v' "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json" > "$tmp" && mv "$tmp" "${GITHUB_WORKSPACE}/.setup/data/configs/submitty.json"
 
+      - name: Remove preinstalled PHP version from runner
+        run: sudo apt-get remove -y php
+
       - name: Run ansible script
         shell: bash
         run: |
