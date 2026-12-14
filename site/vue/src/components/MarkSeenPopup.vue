@@ -4,8 +4,11 @@ import Popup from './Popup.vue';
 import type { UnseenNotificationCount, GetUnseenCountsResponse } from '@/types/UnseenNotificationCount';
 import { buildUrl } from '../../../ts/utils/server';
 
+const props = defineProps<{ pending?: boolean }>();
+
 const emit = defineEmits<{
-    'mark-all': [payload: { courses: Record<string, unknown>[] }];
+    'pending-change': [pending: boolean];
+    'mark-all': [payload: { courses: { term: string; course: string }[]; unseenCount: number }];
 }>();
 const visible = ref(false);
 const notificationCounts = ref<UnseenNotificationCount[]>([]);
@@ -52,12 +55,14 @@ function clearAll() {
 }
 
 function markSeen() {
+    if (props.pending) {
+        return;
+    }
     const selectedCourses = notificationCounts.value
         .filter((_, idx) => selected.value[idx])
         .map((item) => ({
             term: item.term,
             course: item.title,
-            count: item.count,
         }));
 
     if (selectedCourses.length === 0) {
@@ -65,6 +70,7 @@ function markSeen() {
         return;
     }
 
+    emit('pending-change', true);
     $.ajax({
         url: buildUrl(['home', 'mark_all_seen']),
         type: 'POST',
@@ -73,12 +79,26 @@ function markSeen() {
             csrf_token: window.csrfToken,
             courses: selectedCourses,
         },
-        success() {
-            emit('mark-all', { courses: selectedCourses });
-            void toggle();
+        success(response: { status: string; data: { unseen_count: number } }) {
+            const remaining = response?.data?.unseen_count;
+            if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
+                window.location.reload();
+                return;
+            }
+            emit('mark-all', { courses: selectedCourses, unseenCount: remaining });
+            visible.value = false;
+            selected.value = [];
         },
-        error(err) {
-            console.error('Failed to mark seen:', err);
+        error(xhr, status) {
+            if (xhr.status >= 500 || status === 'parsererror') {
+                window.location.reload();
+            }
+            else {
+                console.error('Failed to mark seen:', xhr);
+            }
+        },
+        complete() {
+            emit('pending-change', false);
         },
     });
 }
@@ -89,7 +109,7 @@ function markSeen() {
   <Popup
     title="Mark Seen"
     :visible="visible"
-    :savable="true"
+    :savable="!pending"
     dismiss-text="Cancel"
     save-text="Mark Seen"
     @toggle="toggle"
@@ -99,6 +119,7 @@ function markSeen() {
       <button
         class="btn btn-primary"
         data-testid="mark-seen-trigger-button"
+        :disabled="pending"
         @click="toggle"
       >
         Mark as seen
