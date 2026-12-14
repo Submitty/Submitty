@@ -21,5 +21,20 @@ describe('TA Grading details page', () => {
         cy.get('[data-testid="export-team-members"]').should('contain', 'Export Teams Members');
         cy.visit(['sample', 'gradeable', 'grading_team_homework', 'grading', 'details']);
         cy.get('[data-testid="export-team-members"]').should('contain', 'Export Teams Members');
+        cy.get('[data-testid="filter-withdrawn-checkbox"]').should('not.exist');
+    });
+
+    it('displays Hide Withdrawn Students first on individual electronic grading details and persists state', () => {
+        cy.login();
+        cy.visit(['sample', 'gradeable', 'grading_homework', 'grading', 'details']);
+        cy.get('label.column-wrapper').first().should('have.attr', 'data-testid', 'filter-withdrawn-label');
+        cy.get('[data-testid="filter-withdrawn-label"]').should('contain', 'Hide Withdrawn Students');
+
+        cy.get('[data-testid="filter-withdrawn-checkbox"]').check();
+        cy.reload();
+        cy.get('[data-testid="filter-withdrawn-checkbox"]').should('be.checked');
+
+        // Reset state
+        cy.get('[data-testid="filter-withdrawn-checkbox"]').uncheck();
     });
 });

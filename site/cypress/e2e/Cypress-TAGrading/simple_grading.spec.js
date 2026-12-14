@@ -173,3 +173,38 @@ describe('Test cases for auto-expand rows in simple grading', () => {
         cy.get('#expand-row-heights').uncheck();
     });
 });
+
+describe('Test cases for grading checkbox ordering and persistence in simple grading', () => {
+    it('displays Hide Withdrawn Students and Auto-Expand Rows before Show Graders and Show Dates Graded and persists state', () => {
+        cy.login('instructor');
+        cy.visit(['sample', 'gradeable', 'grading_lab', 'grading']);
+
+        cy.get('label.column-wrapper').then(($labels) => {
+            const texts = [...$labels].map((el) => el.textContent.trim());
+            const hideWithdrawnIdx = texts.findIndex((t) => t.includes('Hide Withdrawn Students'));
+            const autoExpandIdx = texts.findIndex((t) => t.includes('Auto-Expand Rows'));
+            const showGradersIdx = texts.findIndex((t) => t.includes('Show Graders'));
+            const showDatesIdx = texts.findIndex((t) => t.includes('Show Dates Graded'));
+
+            expect(hideWithdrawnIdx).to.be.greaterThan(-1);
+            expect(autoExpandIdx).to.be.greaterThan(-1);
+            expect(showGradersIdx).to.be.greaterThan(-1);
+            expect(showDatesIdx).to.be.greaterThan(-1);
+
+            expect(hideWithdrawnIdx).to.be.lessThan(showGradersIdx);
+            expect(hideWithdrawnIdx).to.be.lessThan(showDatesIdx);
+            expect(autoExpandIdx).to.be.lessThan(showGradersIdx);
+            expect(autoExpandIdx).to.be.lessThan(showDatesIdx);
+        });
+
+        cy.get('#filter-withdrawn').check();
+        cy.get('#expand-row-heights').check();
+        cy.reload();
+        cy.get('#filter-withdrawn').should('be.checked');
+        cy.get('#expand-row-heights').should('be.checked');
+
+        // Reset state
+        cy.get('#filter-withdrawn').uncheck();
+        cy.get('#expand-row-heights').uncheck();
+    });
+});
