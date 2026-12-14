@@ -92,7 +92,7 @@ class OfficeHoursQueueModel extends AbstractModel {
 
     public function getIndexFromCode($code) {
         if (array_key_exists($code, $this->code_to_index)) {
-            return $this->code_to_index[$code];
+            return $this->all_queues[$this->code_to_index[$code]]['color'];
         }
         else {
             return "";
@@ -335,7 +335,7 @@ class OfficeHoursQueueModel extends AbstractModel {
     }
 
     public function getColorFromCode($code) {
-        return $this->colors[$this->getIndexFromCode($code)];
+        return $this->getIndexFromCode($code);
     }
 
     public function getQueueMessage() {
