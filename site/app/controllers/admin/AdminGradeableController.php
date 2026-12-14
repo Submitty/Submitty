@@ -2041,7 +2041,7 @@ class AdminGradeableController extends AbstractController {
         return $this->writeFormConfig($gradeable) ?? $this->enqueueBuildFile($gradeable->getId());
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/rebuild")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/rebuild", methods: ["POST"])]
     public function rebuildGradeableRequest($gradeable_id) {
         $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         $result = $this->enqueueBuild($gradeable);
@@ -2099,7 +2099,7 @@ class AdminGradeableController extends AbstractController {
         $this->core->getOutput()->renderJsonSuccess($status);
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/quick_link")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/quick_link", methods: ["POST"])]
     public function openquickLink($gradeable_id, $action) {
         $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         $dates = $gradeable->getDates();
