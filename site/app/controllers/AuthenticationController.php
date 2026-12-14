@@ -52,7 +52,7 @@ class AuthenticationController extends AbstractController {
      *
      * @return MultiResponse
      */
-    #[Route("/authentication/logout")]
+    #[Route("/authentication/logout", methods: ["POST"])]
     public function logout() {
         if ($this->core->removeCurrentSession()) {
             Logger::logAccess($this->core->getUser()->getId(), $_COOKIE['submitty_token'], "logout");

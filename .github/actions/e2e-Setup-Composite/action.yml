@@ -20,6 +20,9 @@ runs:
         rm -rf /usr/share/dotnet
         rm -rf /opt/ghc
         rm -rf "$AGENT_TOOLSDIRECTORY"
+        # The runner image installs Rust and nvm into /etc/skel, so every
+        # adduser that creates a home directory would copy them
+        sudo rm -rf /etc/skel/.rustup /etc/skel/.cargo /etc/skel/.nvm
         sudo apt-get clean
       shell: bash
     - uses: actions/checkout@v7
@@ -44,6 +47,21 @@ runs:
         # "Activate" for all later steps
         echo "${VENV_PATH}/bin" >> "$GITHUB_PATH"
         echo "VIRTUAL_ENV=${VENV_PATH}" >> "$GITHUB_ENV"
+      shell: bash
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Make setup-node's Node.js available to login shells
+      run: |
+        # .setup/testing/setup.sh builds the site with install_site.sh, which runs
+        # npm through `su - submitty_php`. That login shell resets PATH and would
+        # otherwise use the Node.js preinstalled in /usr/local/bin. (setup.sh's
+        # PATH line in ~/.profile is skipped: the runner image adds a ~/.bash_profile.)
+        for tool in node npm npx; do
+          sudo ln -sf "$(command -v "${tool}")" "/usr/local/bin/${tool}"
+        done
       shell: bash
 
     - name: Disable php8.1-fpm before setup
