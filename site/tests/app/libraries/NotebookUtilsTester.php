@@ -254,6 +254,68 @@ class NotebookUtilsTester extends TestCase {
         $this->assertSame('r', $result['cells'][0]['codemirror_mode']);
     }
 
+    public function testCodemirrorModeSupportsMimeTypeString(): void {
+        $path = $this->writeNotebookData([
+            'cells' => [
+                $this->codeCell(),
+            ],
+            'metadata' => [
+                'language_info' => [
+                    'codemirror_mode' => 'text/x-r',
+                    'name' => 'r',
+                ],
+            ],
+            'nbformat' => 4,
+            'nbformat_minor' => 5,
+        ]);
+
+        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+
+        $this->assertSame('text/x-r', $result['cells'][0]['codemirror_mode']);
+    }
+
+    public function testCodemirrorModeFallsBackForUnsafeValue(): void {
+        $path = $this->writeNotebookData([
+            'cells' => [
+                $this->codeCell(),
+            ],
+            'metadata' => [
+                'language_info' => [
+                    'codemirror_mode' => "r\nconfig_0.mode = 'text/x-python'",
+                    'name' => 'r',
+                ],
+            ],
+            'nbformat' => 4,
+            'nbformat_minor' => 5,
+        ]);
+
+        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+
+        $this->assertSame('ipython', $result['cells'][0]['codemirror_mode']);
+    }
+
+    public function testCodemirrorModeFallsBackForNestedValue(): void {
+        $path = $this->writeNotebookData([
+            'cells' => [
+                $this->codeCell(),
+            ],
+            'metadata' => [
+                'language_info' => [
+                    'codemirror_mode' => [
+                        'name' => ['r'],
+                    ],
+                    'name' => 'r',
+                ],
+            ],
+            'nbformat' => 4,
+            'nbformat_minor' => 5,
+        ]);
+
+        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+
+        $this->assertSame('ipython', $result['cells'][0]['codemirror_mode']);
+    }
+
     public function testNotebookAtExactlyTheSizeLimitIsProcessed(): void {
         $json = json_encode([
             'cells' => [

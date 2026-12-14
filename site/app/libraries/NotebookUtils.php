@@ -134,7 +134,14 @@ class NotebookUtils {
      */
     private static function parseCodeCell(array $cell, array $filedata): array {
         $skipped_output_count = 0;
-        $codemirror_mode = $filedata['metadata']['language_info']['codemirror_mode'] ?? 'ipython';
+        $language_info = $filedata['metadata']['language_info'] ?? [];
+        $codemirror_mode = is_array($language_info) ? ($language_info['codemirror_mode'] ?? 'ipython') : 'ipython';
+        if (is_array($codemirror_mode)) {
+            $codemirror_mode = $codemirror_mode['name'] ?? 'ipython';
+        }
+        if (!is_string($codemirror_mode) || preg_match('/^[A-Za-z0-9_+.\/-]+$/', $codemirror_mode) !== 1) {
+            $codemirror_mode = 'ipython';
+        }
         $code_cell = [];
         $code_cell[] = [
             'type' => 'short_answer',
@@ -145,7 +152,7 @@ class NotebookUtils {
             'filename' => $cell['id'] ?? 'notebook-cell-' . rand(),
             'recent_submission' => '',
             'version_submission' => '',
-            'codemirror_mode' => is_array($codemirror_mode) ? ($codemirror_mode['name'] ?? 'ipython') : $codemirror_mode,
+            'codemirror_mode' => $codemirror_mode,
         ];
 
         foreach ($cell['outputs'] ?? [] as $output) {
