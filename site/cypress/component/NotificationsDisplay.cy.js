@@ -276,7 +276,27 @@ describe('NotificationsDisplay', () => {
         cy.get('[data-testid="additional-unseen-message"]').should('exist').and('contain.text', 'additional unseen notifications');
     });
 
-    it('handles markAllSeen on home page via MarkSeenPopup and emits badge-count-change', () => {
+    it('uses the server total for an individual homepage update across courses', () => {
+        cy.window().then((win) => {
+            win.$.ajax = (options) => {
+                expect(options.data.term).to.equal('s26');
+                options.success({ status: 'success', data: { unseen_count: 4 } });
+                options.complete();
+            };
+        });
+        const first = getSampleNotifications()[0];
+        mountWithEmitSpy(NotificationsDisplay, 'badge-count-change', {
+            notifications: [first, { ...first, term: 's26', content: 'Other term' }],
+            unseenCount: 2,
+            course: false,
+        }, 'badgeCountSpy');
+
+        cy.get('[data-testid="notification-seen-button"]').last().click();
+        cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 4);
+        cy.get('[data-testid="notification-text"]').should('have.length', 1).and('contain.text', first.content);
+    });
+
+    it('preserves the other course badge when popup counts have changed', () => {
         document.body.dataset.baseUrl = '/';
         const notifications = [
             ...getSampleNotifications(),
@@ -300,13 +320,21 @@ describe('NotificationsDisplay', () => {
                                     term: 'f26',
                                     title: 'sample',
                                     name: 'Sample Course',
-                                    count: 2,
+                                    count: 3,
+                                },
+                                {
+                                    term: 's26',
+                                    title: 'other_course',
+                                    name: 'Other Course',
+                                    count: 1,
                                 },
                             ],
                         });
                     }
                     else if (options.url.includes('mark_all_seen') && options.success) {
-                        options.success({ status: 'success' });
+                        expect(options.data.courses).to.deep.equal([{ term: 'f26', course: 'sample' }]);
+                        options.success({ status: 'success', data: { unseen_count: 1 } });
+                        options.complete();
                     }
                 };
             }
@@ -322,11 +350,11 @@ describe('NotificationsDisplay', () => {
         cy.get('[data-testid="mark-seen-trigger-button"]').click();
         cy.get('[data-testid="popup-window"]').should('be.visible');
 
-        // Select all and save -> triggers mark-all event -> calls markAllSeen
-        cy.get('[data-testid="select-all-button"]').click();
+        // The popup sees a third sample notification that arrived after the page loaded.
+        cy.get('[data-testid="course-count-checkbox"]').first().check();
         cy.get('[data-testid="popup-save-button"]').click();
 
-        // 2 sample notifications marked seen, 1 other_course remains unseen -> emits 1
-        cy.get('@badgeCountSpy').should('have.been.calledWith', 1);
+        cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 1);
+        cy.get('[data-testid="notification-seen-button"]').should('have.length', 1);
     });
 });
