@@ -1954,7 +1954,7 @@ CREATE TABLE public.queue_settings (
     contact_information boolean DEFAULT true NOT NULL,
     message character varying(400) DEFAULT NULL::character varying,
     message_sent_time timestamp with time zone,
-    color character varying(255) DEFAULT 'var(--colorblind-pastel-green)'::character varying
+    color character varying(255) DEFAULT 'Red'::character varying
 );
 
 

@@ -66,7 +66,7 @@ class OfficeHoursQueueController extends AbstractController {
             );
         }
         $regex_pattern = isset($_POST['regex']) ? trim($_POST['regex']) : '';
-        if ($this->core->getQueries()->openQueue($queue_code, $token, $regex_pattern, $require_contact_info, 'var(--colorblind-pastel-red)')) {
+        if ($this->core->getQueries()->openQueue($queue_code, $token, $regex_pattern, $require_contact_info, 'Red')) {
             $this->core->addSuccessMessage("New queue added");
             Logger::logQueueActivity($this->core->getConfig()->getTerm(), $this->core->getDisplayedCourseName(), $queue_code, "CREATED");
         }
@@ -423,7 +423,7 @@ class OfficeHoursQueueController extends AbstractController {
     }
 
     /**
-     * @return MultiResponse
+     * @return RedirectResponse
      */
     #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/office_hours_queue/{queue_code}/changequeuecolor", methods: ["POST"])]

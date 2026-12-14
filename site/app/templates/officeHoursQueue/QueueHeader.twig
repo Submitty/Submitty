@@ -1,3 +1,5 @@
+{% from "officeHoursQueue/CurrentQueue.twig" import get_color %}
+
 {% if viewer.getQueueMessage() | length > 0 %}
     {% include 'Vue.twig' with {
         type: "component",
@@ -31,7 +33,7 @@
         {% for queue in viewer.getAllQueues() %}
             {% if queue['open'] != 0 %}
 
-                <label tabindex="0" class="btn filter-buttons"  style="overflow-wrap: break-word; border-color: {{ queue['color'] }}; background: {{ queue['color'] }};">{{queue['code']}}
+                <label tabindex="0" class="btn filter-buttons"  style="overflow-wrap: break-word; border-color: {{ get_color(queue['color']) }}; background: {{ get_color(queue['color']) }};">{{queue['code']}}
                     <input
                             type="checkbox"
                             title="Toggle filter for: {{queue['code']|upper}}"
@@ -49,7 +51,7 @@
         {% for queue in viewer.getAllQueues() %}
             {% if queue['open'] == 0 %}
 
-                <label tabindex="0" class="btn filter-buttons"  style="overflow-wrap: break-word; border-color: {{ queue['color'] }}; background: {{ queue['color'] }};">{{queue['code']}}
+                <label tabindex="0" class="btn filter-buttons"  style="overflow-wrap: break-word; border-color: {{ get_color(queue['color']) }}; background: {{ get_color(queue['color']) }};">{{queue['code']}}
                     <input
                             type="checkbox"
                             title="Toggle filter for: {{queue['code']|upper}}"
