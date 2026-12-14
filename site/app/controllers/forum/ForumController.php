@@ -16,6 +16,7 @@ use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\Common\Collections\ArrayCollection;
 use app\libraries\socket\Client;
 use app\entities\forum\Post;
+use app\entities\forum\PostAttachment;
 use app\entities\forum\Thread;
 use app\entities\forum\ThreadAccess;
 use app\entities\forum\Category;
@@ -771,7 +772,9 @@ class ForumController extends AbstractController {
 
         $status_edit_thread = true;
         $did_edit_thread = false;
+        $before_edit_snapshot = null;
         if ($thread->getFirstPost()->getId() === $post->getId()) {
+            $before_edit_snapshot = $this->captureThreadEditSnapshot($thread, $post);
             $status_edit_thread = $this->editThread($thread);
             $did_edit_thread = true;
         }
@@ -815,8 +818,20 @@ class ForumController extends AbstractController {
             'reply_level' => $post->getReplyLevel(),
             'post_box_id' => 1,
         ]);
-        $event = ['component' => 'forum', 'metadata' => $metadata, 'content' => $content, 'subject' => $subject, 'recipient' => $post->getAuthor()->getId(), 'preference' => 'all_modifications_forum'];
-        $this->core->getNotificationFactory()->onPostModified($event);
+        $skip_notification = $did_edit_thread
+            && $before_edit_snapshot !== null
+            && $this->isCategoryOnlyEdit($before_edit_snapshot, $this->captureThreadEditSnapshot($thread, $post));
+        if (!$skip_notification) {
+            $event = [
+                'component' => 'forum',
+                'metadata' => $metadata,
+                'content' => $content,
+                'subject' => $subject,
+                'recipient' => $post->getAuthor()->getId(),
+                'preference' => 'all_modifications_forum',
+            ];
+            $this->core->getNotificationFactory()->onPostModified($event);
+        }
         $this->core->getCourseEntityManager()->flush();
 
         return $this->core->getOutput()->renderJsonSuccess(['type' => $type]);
@@ -1010,6 +1025,56 @@ class ForumController extends AbstractController {
                 return $this->core->getOutput()->renderJsonFail("Splitting Failed!");
             }
         }
+    }
+
+    /**
+     * Capture thread and post fields prior to/after an edit so category-only updates can be detected.
+     *
+     * @return array<string, mixed>
+     */
+    private function captureThreadEditSnapshot(Thread $thread, Post $post): array {
+        $forum_date_format = $this->core->getConfig()->getDateTimeFormat()->getFormat('forum');
+        $category_ids = $thread->getCategories()->map(
+            fn(Category $category): int => $category->getId()
+        )->toArray();
+        sort($category_ids, SORT_NUMERIC);
+
+        $attachments = $post->getAttachments()->map(
+            fn(PostAttachment $attachment): array => [
+                $attachment->getFileName(),
+                $attachment->getVersionAdded(),
+                $attachment->getVersionDeleted(),
+            ]
+        )->toArray();
+        usort($attachments, fn(array $a, array $b): int => $a <=> $b);
+
+        return [
+            'title' => $thread->getTitle(),
+            'status' => $thread->getStatus(),
+            'lock_date' => $thread->getLockDate()?->format($forum_date_format),
+            'pinned_expiration' => $thread->getPinnedExpiration()->format($forum_date_format),
+            'categories' => $category_ids,
+            'content' => $post->getContent(),
+            'anonymous' => $post->isAnonymous(),
+            'render_markdown' => $post->isRenderMarkdown(),
+            'attachments' => $attachments,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     */
+    private function isCategoryOnlyEdit(array $before, array $after): bool {
+        return $before['categories'] !== $after['categories']
+            && $before['title'] === $after['title']
+            && $before['status'] === $after['status']
+            && $before['lock_date'] === $after['lock_date']
+            && $before['pinned_expiration'] === $after['pinned_expiration']
+            && $before['content'] === $after['content']
+            && $before['anonymous'] === $after['anonymous']
+            && $before['render_markdown'] === $after['render_markdown']
+            && $before['attachments'] === $after['attachments'];
     }
 
     /**
