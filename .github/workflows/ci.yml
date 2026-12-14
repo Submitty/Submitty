@@ -18,9 +18,10 @@ env:
   SUBMITTY_DATA_DIR: /var/local/submitty
   SUBMITTY_INSTALL_DIR: /usr/local/submitty
   SUBMITTY_REPOSITORY: /usr/local/submitty/GIT_CHECKOUT/Submitty
+  VENV_PATH: /usr/local/submitty/venv
   POSTGRES_HOST: localhost
   PHP_VER: 8.2
-  NODE_VERSION: 20
+  NODE_VERSION: 26
   PYTHON_VERSION: "3.10"
 
 concurrency:
@@ -757,7 +758,7 @@ jobs:
       - name: Run accessibility test
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/accessibility.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -766,7 +767,7 @@ jobs:
         working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
         run: npm run test:api
         env:
-          BASE_URL: http://localhost
+          BASE_URL: http://localhost:1511
 
       - name: Stop autograding services
         run: |
@@ -776,7 +777,7 @@ jobs:
       - name: Run autograding status test
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/autograding_status_1.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -788,7 +789,7 @@ jobs:
       - name: Run autograding status test
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/autograding_status_2.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -800,7 +801,7 @@ jobs:
       - name: Run cypress e2e login tests with PAM auth
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost,chromeWebSecurity=false
+          config: baseUrl=http://localhost:1511,chromeWebSecurity=false
           spec: cypress/e2e/Cypress-System/login.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -811,7 +812,7 @@ jobs:
       - name: Run cypress e2e login tests with database auth
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/login.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -828,7 +829,7 @@ jobs:
       - name: Run self-account-creation tests.
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/self_account_creation.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -836,7 +837,7 @@ jobs:
       - name: Run change-password tests.
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/change_password.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -856,7 +857,7 @@ jobs:
       - name: Run cypress e2e login tests with LDAP auth
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           spec: cypress/e2e/Cypress-System/login.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -872,7 +873,7 @@ jobs:
       - name: Run cypress e2e login tests with SAML auth
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost,chromeWebSecurity=false
+          config: baseUrl=http://localhost:1511,chromeWebSecurity=false
           spec: cypress/e2e/Cypress-System/login.spec.js
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           browser: chrome
@@ -881,20 +882,17 @@ jobs:
         run: |
           cd $SUBMITTY_REPOSITORY
           if [ -f .setup/dev-upgrade-h2.sh ]; then
-            sudo sed -e "s/:80/:443/g" --in-place /etc/apache2/sites-available/submitty.conf
+            # Like the dev VM, enable TLS + HTTP/2 on the existing 1511 vhost.
             sudo -E env "PATH=$PATH" bash .setup/dev-upgrade-h2.sh up --i-know-what-i-am-doing-please-go-ahead \
               && echo "Setup OK"  \
-              || {
-                echo "::warning::Setup Failed"
-                sudo sed -e "s/:443/:80/g" --in-place /etc/apache2/sites-available/submitty.conf
-              }
+              || echo "::warning::Setup Failed"
           else
             echo "Could not find dev-upgrade-h2.sh, skipping"
           fi
 
       - name: Test HTTP/2 Connection
         run: |
-          http_ver=$(curl -ksI https://localhost -o/dev/null -w "%{http_version}\n")
+          http_ver=$(curl -ksI https://localhost:1511 -o/dev/null -w "%{http_version}\n")
           [ "$http_ver" = "2" ] && echo "Pass" || echo "::warning::Failed"
 
       - uses: actions/upload-artifact@v7
@@ -960,18 +958,32 @@ jobs:
             ${{ (matrix.containers == 'Autograding-Development' || matrix.containers == 'Autograding-Tutorial') && '--no_submissions' ||
                 '--test_only_grading' }}
 
-      - name: Cache Node Modules
-        uses: actions/cache@v6
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-cache-node-modules-dev-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-              ${{ runner.os }}-cache-node-modules-dev
-
-      - name: Install node dependencies
-        working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
+      # Grading several docker network submissions at once appears to overload the runner,
+      # making this job's page loads flaky. The shipper updates the worker's config when it
+      # starts, so the worker must not restart until that has happened.
+      - name: Limit autograding to one worker
+        if: matrix.containers == 'Autograding-Tutorial'
+        env:
+          SHIPPER_CONFIG: ${{ env.SUBMITTY_INSTALL_DIR }}/config/autograding_workers.json
+          WORKER_CONFIG: ${{ env.SUBMITTY_DATA_DIR }}/autograding_TODO/autograding_worker.json
         run: |
-          npm ci
+          # Write with tee so that the file keeps its owner and permissions
+          new_config=$(sudo jq '.primary.num_autograding_workers = 1' "$SHIPPER_CONFIG")
+          echo "$new_config" | sudo tee "$SHIPPER_CONFIG" > /dev/null
+
+          sudo systemctl restart submitty_autograding_shipper
+
+          seconds_waited=0
+          until sudo jq --exit-status '.primary.num_autograding_workers == 1' "$WORKER_CONFIG" > /dev/null; do
+            if [ "$seconds_waited" -ge 60 ]; then
+              echo "The shipper did not update the worker's config within 60 seconds"
+              exit 1
+            fi
+            sleep 1
+            seconds_waited=$((seconds_waited + 1))
+          done
+
+          sudo systemctl restart submitty_autograding_worker
 
       - name: Get status of daemons
         run: |
@@ -981,7 +993,7 @@ jobs:
       - name: Run cypress e2e tests with pam auth
         uses: cypress-io/github-action@v7
         with:
-          config: baseUrl=http://localhost
+          config: baseUrl=http://localhost:1511
           working-directory: ${{env.SUBMITTY_REPOSITORY}}/site
           spec: cypress/e2e/Cypress-${{matrix.containers}}/*
           browser: chrome
@@ -996,10 +1008,6 @@ jobs:
         with:
           name: Cypress-${{matrix.containers}}-Screenshots
           path: ${{env.SUBMITTY_REPOSITORY}}/site/cypress/screenshots
-
-      - name: Validate image
-        if: failure()
-        run: curl --show-error --fail --include http://localhost:1511
 
       - uses: actions/upload-artifact@v7
         if: failure()

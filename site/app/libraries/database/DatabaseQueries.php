@@ -4028,6 +4028,27 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
         );
     }
 
+    /**
+     * Gets whether a user has any pending team invitations for a gradeable
+     *
+     * @param string $g_id
+     * @param string $user_id
+     * @return bool
+     */
+    public function hasPendingTeamInvite(string $g_id, string $user_id): bool {
+        $this->course_db->query("
+            SELECT EXISTS (
+                SELECT 1 FROM teams AS t
+                INNER JOIN gradeable_teams AS gt ON gt.team_id = t.team_id
+                WHERE gt.g_id=? AND t.user_id=? AND t.state=0
+            )
+        ", [
+            $g_id,
+            $user_id,
+        ]);
+        return $this->course_db->row()['exists'] ?? false;
+    }
+
 
     /**
      * Return Team object for team with given Team ID
@@ -5004,6 +5025,35 @@ SQL;
             array_push($return[$id['grader_id']], $id['user_id']);
         }
         return $return;
+    }
+
+    /**
+     * Get how many peer components each peer grader has graded for each student in a gradeable.
+     * For team gradeables, a graded team submission counts for every member who has joined the team
+     * (state 1), not students who were only invited (state 0).
+     *
+     * @return array<string, array<string, int>> grader id => student user id => number of peer components graded
+     */
+    public function getPeerGradedComponentCounts(string $gradeable_id): array {
+        $this->course_db->query(
+            "SELECT gcd.gcd_grader_id AS grader_id,
+                COALESCE(gd.gd_user_id, t.user_id) AS user_id,
+                COUNT(DISTINCT gcd.gc_id) AS graded_count
+            FROM gradeable_component_data gcd
+            JOIN gradeable_data gd ON gd.gd_id = gcd.gd_id
+            JOIN gradeable_component gc ON gc.gc_id = gcd.gc_id
+            LEFT JOIN teams t ON t.team_id = gd.gd_team_id AND t.state = 1
+            WHERE gd.g_id = ? AND gc.gc_is_peer = true
+            GROUP BY gcd.gcd_grader_id, COALESCE(gd.gd_user_id, t.user_id)",
+            [$gradeable_id]
+        );
+        $counts = [];
+        foreach ($this->course_db->rows() as $row) {
+            if ($row['user_id'] !== null) {
+                $counts[$row['grader_id']][$row['user_id']] = (int) $row['graded_count'];
+            }
+        }
+        return $counts;
     }
 
     /**
@@ -7417,6 +7467,7 @@ AND gc_id IN (
                 $gradeable->canStudentDownload(),
                 $gradeable->isStudentSubmit(),
                 $gradeable->hasDueDate(),
+                $gradeable->hasReleaseDate(),
                 $gradeable->getAutogradingConfigPath(),
                 $gradeable->getLateDays(),
                 $gradeable->isLateSubmissionAllowed(),
@@ -7453,6 +7504,7 @@ AND gc_id IN (
                   eg_student_download,
                   eg_student_submit,
                   eg_has_due_date,
+                  eg_has_release_date,
                   eg_config_path,
                   eg_late_days,
                   eg_allow_late_submission,
@@ -7469,7 +7521,7 @@ AND gc_id IN (
                   eg_depends_on,
                   eg_depends_on_points
                   )
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 $params
             );
             $params = [
