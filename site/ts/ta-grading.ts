@@ -812,8 +812,12 @@ export function viewFileFullPanel(name: string, path: string, page_num = 0, pane
     $(fileFullPanelOptions[panel]['imageRotateBar']).hide();
 
     const promise = loadFileForFullView(name, path, page_num, panel);
-    // .show() would set display: block and undo the column layout in electronic.css
-    $(fileFullPanelOptions[panel]['fileView']).css('display', 'flex');
+    // .show() would set display: block and undo the column layout in electronic.css.
+    // Queued so a collapse that is still animating can't hide the view again when it finishes.
+    $(fileFullPanelOptions[panel]['fileView']).queue((next) => {
+        $(fileFullPanelOptions[panel]['fileView']).css('display', 'flex');
+        next();
+    });
     $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
     const precision
         = $(fileFullPanelOptions[panel]['panel']).width()!
@@ -962,10 +966,10 @@ window.collapseFile = function (rawPanel: string = 'submission') {
         $('#content-wrapper').remove();
     }
     $(fileFullPanelOptions[panel]['innerPanel']).show();
-    const offset1 = $(fileFullPanelOptions[panel]['innerPanel']).css('left');
     const offset2 = $(fileFullPanelOptions[panel]['innerPanel']).width();
+    // An absolute target ends in the right place even when queued behind an unfinished open
     $(fileFullPanelOptions[panel]['innerPanel']).animate(
-        { left: `-=${offset1}` },
+        { left: 0 },
         200,
     );
     $(fileFullPanelOptions[panel]['fileView']).animate(
