@@ -78,7 +78,7 @@
               <input type="checkbox" class="toggle-queue-checkbox" aria-label="Toggle open/close for: {{queue['code']|upper}}" id="toggle-queue-{{loop.index}}" onchange="toggleQueue({{loop.index}}, '{{queue['code']|e('js')}}')" {% if queue['open'] %} checked {% endif %} data-testid="toggle-queue-checkbox" />
           </td>
           <td>
-              <select aria-label="Queue Color Picker" class="queue-color-picker" style="color: var(--text-black);font-size: 14px;height: 30px;padding: 6px;" onchange="changequeuecolor({{loop.index}}, '{{queue['code']|e('js')}}', this.value)>
+              <select aria-label="Queue Color Picker" class="queue-color-picker" style="color: var(--text-black);font-size: 14px;height: 30px;padding: 6px;" onchange="changequeuecolor({{loop.index}}, '{{queue['code']|e('js')}}', this.value)">
                   {% for color_name, color_code in viewer.colors %}
                     <option value="{{ color_code }}" style="color: white;background-color: {{ color_code }};" {% if color_code == queue['color'] %}selected="selected"{% endif %}>{{ color_name }}</option>
                   {% endfor %}

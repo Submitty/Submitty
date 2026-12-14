@@ -441,7 +441,7 @@ class OfficeHoursQueueController extends AbstractController {
             );
         }
         // Logger::logQueueActivity($this->core->getConfig()->getTerm(), $this->core->getDisplayedCourseName(), $queue_code, $_POST['queue_state'] === "1" ? 'CLOSED' : 'OPENED');
-        $this->core->getQueries()->changequeuecolor($queue_code, $_POST['color']);
+        $this->core->getQueries()->changequeuecolor($_POST['color'], $queue_code);
         $this->core->addSuccessMessage(($_POST['queue_state'] === "1" ? 'Closed' : 'Opened') . ' queue: "' . $queue_code . '"');
         $this->sendSocketMessage(['type' => 'toggle_queue']);
 
