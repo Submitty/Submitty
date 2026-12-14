@@ -698,8 +698,8 @@ function setupSimpleGrading(action) {
         }
     }
 
-    // text boxes start in typing mode so arrow keys move the cursor, Escape leaves it
-    $(document).on('focus', 'textarea.cell-grade', function () {
+    // clicking or typing in a text box turns on typing mode so arrow keys move the cursor, Escape leaves it
+    $(document).on('mousedown input', 'textarea.cell-grade', function () {
         this.dataset.typing = true;
     });
 
