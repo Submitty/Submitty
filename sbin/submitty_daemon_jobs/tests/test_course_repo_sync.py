@@ -409,6 +409,30 @@ class TestCourseRepoSync(unittest.TestCase):
             g = self._manifest_fixture(root, {"id": "hw1"})
             self.assertEqual(g["manifest_warnings"], [])
 
+    def test_vcs_paths_must_stay_inside_the_repository(self):
+        # Stored on the gradeable and later handed to the root-authorized
+        # repository generator, which does not confine the paths it is given.
+        for bad in ("../../etc", "/etc/passwd", "a/../../b", "../x/{$user_id}"):
+            self.assertFalse(SyncCourseRepo._validate_vcs_path(bad), bad)
+        for good in ("", "hw01/{$user_id}", "hw01/{$team_id}", "a/b-c_d.e"):
+            self.assertTrue(SyncCourseRepo._validate_vcs_path(good), good)
+
+    def test_room_seating_gradeable_id_must_be_an_id_not_a_path(self):
+        # The site uses this value as a path component when locating seating
+        # reports, so a repository must not be able to make it a path.
+        for bad in ("../other_course", "a/b", "/etc", "--flag"):
+            with self.assertRaisesRegex(RuntimeError, "valid gradeable id"):
+                SyncCourseRepo._normalize_course_detail_setting(
+                    "room_seating_gradeable_id", bad, ""
+                )
+        for good in ("", "hw01", "final_exam"):
+            self.assertEqual(
+                SyncCourseRepo._normalize_course_detail_setting(
+                    "room_seating_gradeable_id", good, ""
+                ),
+                good,
+            )
+
     def test_preserved_access_columns_cover_grading_anonymity(self):
         for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
             self.assertIn(key, SyncCourseRepo._PRESERVED_ACCESS_COLUMNS)

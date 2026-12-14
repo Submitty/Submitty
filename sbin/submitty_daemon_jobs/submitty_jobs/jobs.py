@@ -197,6 +197,10 @@ class RunGenerateRepos(CourseGradeableJob):
 class SyncCourseRepo(CourseJob):
     _BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
     _SUBDIR_PATTERN = re.compile(r"^[A-Za-z0-9._/-]*$")
+
+    # Same as a subdirectory, plus the placeholder characters the site expands
+    # when it builds a student's repository path.
+    _VCS_PATH_PATTERN = re.compile(r"^[A-Za-z0-9._/{}$-]*$")
     # A leading "-" would be consumed as an option by the assignment
     # generator's argparse, leaving no gradeable selector, so clean/build
     # instructions would apply to every form in the course. Shell quoting
@@ -266,6 +270,18 @@ class SyncCourseRepo(CourseJob):
         if ".." in subdirectory:
             return False
         return SyncCourseRepo._SUBDIR_PATTERN.match(subdirectory) is not None
+
+    @staticmethod
+    def _validate_vcs_path(path):
+        # These are stored on the gradeable and later handed to the
+        # root-authorized repository generator, which does not confine the
+        # paths it is given. An absolute path or a traversal here would create
+        # a student repository outside the course it belongs to.
+        if ".." in path:
+            return False
+        if path.startswith("/"):
+            return False
+        return SyncCourseRepo._VCS_PATH_PATTERN.match(path) is not None
 
     @staticmethod
     def _validate_repo_url(repo_url, allow_empty=False):
@@ -423,6 +439,17 @@ class SyncCourseRepo(CourseJob):
         elif isinstance(current, (list, dict)) and not isinstance(value, type(current)):
             raise RuntimeError(f"value must be a {type(current).__name__}")
 
+        if key == "room_seating_gradeable_id":
+            # ConfigurationController::updateConfiguration() only accepts a
+            # gradeable that is actually eligible for seating. The daemon
+            # cannot repeat that lookup here, but the site uses this value as a
+            # path component when it looks for seating reports, so it must at
+            # least be an id rather than a path.
+            if not isinstance(value, str):
+                raise RuntimeError("room_seating_gradeable_id must be a string")
+            if value != "" and SyncCourseRepo._GRADEABLE_ID_PATTERN.match(value) is None:
+                raise RuntimeError("room_seating_gradeable_id must be a valid gradeable id")
+            return value
         if key == "course_home_url":
             if value == "":
                 return ""
@@ -782,10 +809,15 @@ class SyncCourseRepo(CourseJob):
         vcs_host_type = self._to_int(
             get_value("vcs_host_type", vcs_host_type_default), vcs_host_type_default
         )
+        if not self._validate_vcs_path(vcs_partial_path):
+            raise RuntimeError("vcs_partial_path must stay inside the gradeable's repository")
+
         using_subdirectory = get_bool("using_subdirectory", False)
         vcs_subdirectory = (
             str(get_value("vcs_subdirectory", "")).strip() if using_subdirectory else ""
         )
+        if not self._validate_vcs_path(vcs_subdirectory):
+            raise RuntimeError("vcs_subdirectory must stay inside the gradeable's repository")
 
         grade_inquiry_allowed = get_bool("grade_inquiry_allowed", False)
         grade_inquiry_per_component_allowed = get_bool("grade_inquiry_per_component_allowed", False)
