@@ -69,6 +69,86 @@ describe('TA Grading details page', () => {
         cy.get('#details-table th[data-col-title="TA Time (m:ss)"]').should('exist');
     });
 
+    it('rolls closed sessions into totals only once', () => {
+        const submitterAnonId = 'Oith0AebfRyC8xK';
+        const detailsUrl = ['sample', 'gradeable', 'grading_homework', 'grading', 'details'];
+        const readSubmitterTime = () => cy.get('#details-table th[data-col-title="TA Time (m:ss)"]').then(($header) => {
+            const columnIndex = $header.index();
+            return cy.get('#details-table tr[data-testid="grade-table"]')
+                .filter((_, row) => {
+                    const gradeButton = row.querySelector('a[data-testid="grade-button"]');
+                    return gradeButton !== null
+                        && gradeButton.getAttribute('href').includes(`who_id=${submitterAnonId}`);
+                })
+                .find('td')
+                .eq(columnIndex)
+                .invoke('text')
+                .then((text) => {
+                    const [minutes, seconds] = text.trim().split(':').map(Number);
+                    return minutes * 60 + seconds;
+                });
+        });
+        const postTimeRequest = (endpoint, csrfToken, body) => cy.request({
+            method: 'POST',
+            url: taGradingTimeUrl(endpoint),
+            form: true,
+            body: { csrf_token: csrfToken, ...body },
+        });
+
+        cy.login('instructor');
+        cy.setCookie('grading_details_columns', JSON.stringify({ ta_time: true }), { path: '/' });
+        cy.visit(detailsUrl);
+
+        readSubmitterTime().then((initialSeconds) => {
+            let sessionId;
+            let timeAfterClose;
+            return cy.window()
+                .then((window) => postTimeRequest('start', window.csrfToken, { anon_id: submitterAnonId }))
+                .then((response) => {
+                    expect(response.body.status).to.equal('success');
+                    sessionId = response.body.data.session_id;
+                    return cy.window().then((window) => postTimeRequest(
+                        'activity',
+                        window.csrfToken,
+                        { session_id: sessionId },
+                    ));
+                })
+                .then((response) => {
+                    expect(response.body.status).to.equal('success');
+                    // The server clock, not Cypress's browser clock, determines persisted duration.
+                    // eslint-disable-next-line cypress/no-unnecessary-waiting
+                    return cy.wait(2200);
+                })
+                .then(() => cy.window().then((window) => postTimeRequest(
+                    'close',
+                    window.csrfToken,
+                    { session_id: sessionId },
+                )))
+                .then((response) => {
+                    expect(response.body.status).to.equal('success');
+                    return cy.visit(detailsUrl);
+                })
+                .then(() => readSubmitterTime())
+                .then((seconds) => {
+                    expect(seconds).to.be.greaterThan(initialSeconds);
+                    timeAfterClose = seconds;
+                    return cy.window().then((window) => postTimeRequest(
+                        'close',
+                        window.csrfToken,
+                        { session_id: sessionId },
+                    ));
+                })
+                .then((response) => {
+                    expect(response.body.status).to.equal('success');
+                    return cy.visit(detailsUrl);
+                })
+                .then(() => readSubmitterTime())
+                .then((seconds) => {
+                    expect(seconds).to.equal(timeAfterClose);
+                });
+        });
+    });
+
     it('throttles events while starting a replacement session', () => {
         cy.login('instructor');
         let activityCount = 0;
