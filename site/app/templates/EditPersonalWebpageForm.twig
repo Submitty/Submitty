@@ -2,13 +2,10 @@
 {% block popup_id %}edit-personal-webpage-form{% endblock %}
 {% block title %}Edit Personal Webpage{% endblock %}
 {% block body %}
+    <p class="std-margin">Enter a valid URL to share a portfolio with your instructors!</p>
+    <p class="std-margin">Your instructor and the system administrators reserve the right to remove
+        a personal webpage if it contains inappropriate or offensive content. A valid URL begins with http:// or https://.</p>
     <div class="flex-col" id="user_settings_modal">
-        <p class="std-margin">Enter a valid URL to share a portfolio with your instructors!</p>
-        <p>
-            Your instructor and the system administrators reserve the right to remove
-            a personal webpage if it contains inappropriate or offensive content. A valid URL begins with http:// or https://.
-        </p>
-        <br>
         <input id="user-webpage-csrf" type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <h2>My Personal Webpage</h2>
         <div class="edit_user_row ui-front">

@@ -2,11 +2,10 @@
 {% block popup_id %}edit-github-username-form{% endblock %}
 {% block title %}Edit GitHub Username{% endblock %}
 {% block body %}
+    <p class="std-margin">Share your GitHub username with your instructors!</p>
+    <p class="std-margin">Go to your GitHub profile page. Your username is visible in the URL to your profile.
+    (https://github.com/YOUR-USERNAME)</p>
     <div class="flex-col" id="user_settings_modal">
-        <p class="std-margin">Share your GitHub username with your instructors!</p>
-        <p>Go to your GitHub profile page. Your username is visible in the URL to your profile.
-        (https://github.com/YOUR-USERNAME)</p>
-        <br>
         <input id="user-github-csrf" type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <h2>My GitHub Username</h2>
         <div class="edit_user_row ui-front">
