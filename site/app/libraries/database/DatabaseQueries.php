@@ -8549,7 +8549,7 @@ AND gc_id IN (
     }
 
 
-    public function openQueue(string $queue_code, $token, $regex_pattern, $require_contact_info, $color) {
+    public function openQueue(string $queue_code, $token, $regex_pattern, $require_contact_info, string $color) {
         $this->course_db->query("SELECT * FROM queue_settings WHERE UPPER(TRIM(code)) = UPPER(TRIM(?))", [$queue_code]);
 
         //cannot have more than one queue with the same code
@@ -8896,7 +8896,7 @@ WHERE current_state IN
         $this->course_db->query("UPDATE queue_settings SET regex_pattern = ? WHERE code = ?", [$regex_pattern, $queue_code]);
     }
 
-    public function changequeuecolor($color, $queue_code) {
+    public function changequeuecolor(string $color, string $queue_code): void {
         $this->course_db->query("UPDATE queue_settings SET color = ? WHERE code = ?", [$color, $queue_code]);
     }
 

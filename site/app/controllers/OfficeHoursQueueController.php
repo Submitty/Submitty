@@ -427,7 +427,7 @@ class OfficeHoursQueueController extends AbstractController {
      */
     #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/office_hours_queue/{queue_code}/changequeuecolor", methods: ["POST"])]
-    public function changequeuecolor($queue_code) {
+    public function changequeuecolor(string $queue_code) {
         if (empty($queue_code)) {
             $this->core->addErrorMessage("Missing queue name");
             return MultiResponse::RedirectOnlyResponse(
