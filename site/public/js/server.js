@@ -1650,22 +1650,32 @@ function toggleSidebar() {
 }
 
 /**
- * Updates or removes notification badges in the desktop/mobile sidebars and menu button.
+ * Creates, updates or removes notification badges in the desktop/mobile sidebars and menu button.
  *
  * @param {number} count - The current number of unseen notifications.
  */
 function updateBadgeDOM(count) {
-    const badges = document.querySelectorAll(
-        '#nav-sidebar-notifications .notification-badge, #mobile-nav-sidebar-notifications .notification-badge, #menu-button .notification-badge',
+    const containers = document.querySelectorAll(
+        '#nav-sidebar-notifications, #mobile-nav-sidebar-notifications, #menu-button',
     );
-    if (count <= 0) {
-        badges.forEach((el) => el.remove());
-    }
-    else {
-        badges.forEach((el) => {
-            el.textContent = `${count}`;
-        });
-    }
+    containers.forEach((container) => {
+        let badge = container.querySelector('.notification-badge');
+        if (count <= 0) {
+            badge?.remove();
+            return;
+        }
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'notification-badge';
+            if (container.id !== 'menu-button') {
+                badge.dataset.testid = container.id.startsWith('mobile-')
+                    ? 'mobile-sidebar-notification-badge'
+                    : 'sidebar-notification-badge';
+            }
+            container.appendChild(badge);
+        }
+        badge.textContent = String(count);
+    });
 }
 
 $(document).ready(() => {
