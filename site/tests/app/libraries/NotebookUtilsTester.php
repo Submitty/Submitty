@@ -209,18 +209,41 @@ class NotebookUtilsTester extends TestCase {
         $this->assertSame('python', $cell['programming_language']);
     }
 
-    public function testCodemirrorModeIsReadFromTopLevelLanguageInfo(): void {
+    public function testCodemirrorModeIsReadFromMetadataLanguageInfo(): void {
         $path = $this->writeNotebookData([
             'cells' => [
                 $this->codeCell(),
             ],
-            'language_info' => [
-                'codemirror_mode' => [
+            'metadata' => [
+                'language_info' => [
+                    'codemirror_mode' => [
+                        'name' => 'r',
+                    ],
                     'name' => 'r',
                 ],
-                'name' => 'r',
             ],
-            'metadata' => [],
+            'nbformat' => 4,
+            'nbformat_minor' => 5,
+        ]);
+
+        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+
+        $this->assertCount(1, $result['cells']);
+        $this->assertSame('r', $result['cells'][0]['codemirror_mode']);
+        $this->assertSame('r', $result['cells'][0]['programming_language']);
+    }
+
+    public function testCodemirrorModeSupportsStringValue(): void {
+        $path = $this->writeNotebookData([
+            'cells' => [
+                $this->codeCell(),
+            ],
+            'metadata' => [
+                'language_info' => [
+                    'codemirror_mode' => 'r',
+                    'name' => 'r',
+                ],
+            ],
             'nbformat' => 4,
             'nbformat_minor' => 5,
         ]);
@@ -348,6 +371,36 @@ class NotebookUtilsTester extends TestCase {
             $result['cells'][1]['output_text']
         );
         $this->assertSame(1, $result['skipped_output_count']);
+    }
+
+    public function testStreamOutputWithWindowsLineEndingsOverLineLimitIsTruncated(): void {
+        $result = NotebookUtils::jupyterToSubmittyNotebook($this->writeNotebook([
+            $this->codeCell([
+                [
+                    'name' => 'stdout',
+                    'output_type' => 'stream',
+                    'text' => str_repeat("line\r\n", self::LINE_LIMIT + 50),
+                ],
+            ]),
+        ]));
+
+        $this->assertCount(2, $result['cells']);
+        $this->assertSame(
+            str_repeat("line\n", self::LINE_LIMIT - 1) . 'line' . $this->truncationMessage(),
+            $result['cells'][1]['output_text']
+        );
+        $this->assertSame(1, $result['skipped_output_count']);
+    }
+
+    public function testInvalidJsonNotebookReturnsNoCells(): void {
+        $path = $this->writeRawFile('{"cells": [');
+
+        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+
+        $this->assertFalse($result['size_exceeded']);
+        $this->assertSame([], $result['cells']);
+        $this->assertSame(0, $result['skipped_content_count']);
+        $this->assertSame(0, $result['skipped_output_count']);
     }
 
     private function getNotebookPath(string $filename): string {
