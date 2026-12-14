@@ -117,6 +117,24 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
         $this->assertSame(['a', 'b'], $this->listDir($path));
     }
 
+    public function testUnwrapReportsFailedMove(): void {
+        $dir = FileUtils::joinPaths($this->upload_dir, '1');
+        $locked = FileUtils::joinPaths($dir, 'hw1', 'test_input');
+        FileUtils::createDir($locked, true);
+        file_put_contents(FileUtils::joinPaths($dir, 'hw1', 'config.json'), '{}');
+        // A directory without write permission cannot be moved to a new parent.
+        chmod($locked, 0555);
+        $unwrap = new \ReflectionMethod(AutogradingConfigController::class, 'unwrapSingleConfigFolder');
+        try {
+            $this->assertFalse($unwrap->invoke($this->controller, $dir));
+        }
+        finally {
+            foreach (glob(FileUtils::joinPaths($dir, '.unwrap_*', 'test_input')) as $path) {
+                chmod($path, 0755);
+            }
+        }
+    }
+
     public function testSingleConfigFileUpload(): void {
         $file = FileUtils::joinPaths($this->course_path, 'tmp_upload');
         file_put_contents($file, '{"testcases": []}');

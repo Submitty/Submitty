@@ -96,7 +96,16 @@ class AutogradingConfigController extends AbstractController {
             if ($res === true) {
                 $zip->extractTo($target_dir);
                 $zip->close();
-                $this->unwrapSingleConfigFolder($target_dir);
+                if (!$this->unwrapSingleConfigFolder($target_dir)) {
+                    FileUtils::recursiveRmdir($target_dir);
+                    $msg = 'Upload failed: Could not move the files out of the folder in the zip';
+                    $this->core->addErrorMessage($msg);
+                    return new MultiResponse(
+                        JsonResponse::getErrorResponse($msg),
+                        null,
+                        new RedirectResponse($redirect_url)
+                    );
+                }
             }
             else {
                 FileUtils::recursiveRmdir($target_dir);
@@ -136,21 +145,23 @@ class AutogradingConfigController extends AbstractController {
     /**
      * Zipping a folder puts its contents under one top-level folder, so if config.json is not at the
      * root of the extracted zip but inside that single folder, move the folder's contents up a level.
+     *
+     * @return bool false if a move failed, leaving the files split between the folder and the root
      */
-    private function unwrapSingleConfigFolder(string $dir): void {
+    private function unwrapSingleConfigFolder(string $dir): bool {
         $entries = array_diff(scandir($dir), ['.', '..']);
         if (in_array('config.json', $entries, true)) {
-            return;
+            return true;
         }
         $ignored = array_merge(FileUtils::IGNORE_FOLDERS, FileUtils::IGNORE_FILES);
         $ignored_entries = array_filter($entries, fn ($entry) => in_array(strtolower($entry), $ignored, true));
         $entries = array_values(array_diff($entries, $ignored_entries));
         if (count($entries) !== 1) {
-            return;
+            return true;
         }
         $inner = FileUtils::joinPaths($dir, $entries[0]);
         if (is_link($inner) || !is_dir($inner) || !is_file(FileUtils::joinPaths($inner, 'config.json'))) {
-            return;
+            return true;
         }
         foreach ($ignored_entries as $entry) {
             $path = FileUtils::joinPaths($dir, $entry);
@@ -163,11 +174,15 @@ class AutogradingConfigController extends AbstractController {
         }
         // Rename first so a child with the same name as the folder can't collide with it.
         $tmp = FileUtils::joinPaths($dir, '.unwrap_' . Utils::generateRandomString());
-        rename($inner, $tmp);
-        foreach (array_diff(scandir($tmp), ['.', '..']) as $entry) {
-            rename(FileUtils::joinPaths($tmp, $entry), FileUtils::joinPaths($dir, $entry));
+        if (!@rename($inner, $tmp)) {
+            return false;
         }
-        rmdir($tmp);
+        foreach (array_diff(scandir($tmp), ['.', '..']) as $entry) {
+            if (!@rename(FileUtils::joinPaths($tmp, $entry), FileUtils::joinPaths($dir, $entry))) {
+                return false;
+            }
+        }
+        return @rmdir($tmp);
     }
 
     /**
