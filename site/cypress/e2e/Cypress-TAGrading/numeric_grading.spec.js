@@ -73,4 +73,23 @@ describe('Test that in a text box', () => {
         cy.get('#cell-1-1-2').type('{esc}{esc}');
         cy.get('#cell-1-1-2').should('not.have.focus');
     });
+
+    it('arrow keys pass through a text box until it is clicked', () => {
+        cy.get('#cell-1-0-2').invoke('val', 'abc');
+        cy.get('#cell-1-0-2').click();
+        cy.get('#cell-1-0-2').type('{esc}');
+
+        // Clicking the box again after escape goes back to typing mode
+        cy.get('#cell-1-0-2').click();
+        cy.get('#cell-1-0-2').type('{end}{leftarrow}');
+        cy.get('#cell-1-0-2').should('have.focus');
+        cy.get('#cell-1-0-2').should('have.prop', 'selectionStart', 2);
+
+        // Moving into the box with arrow keys does not stop there
+        cy.get('#cell-1-0-1').click();
+        cy.get('#cell-1-0-1').type('{rightarrow}');
+        cy.get('#cell-1-0-2').should('have.focus');
+        cy.get('#cell-1-0-2').type('{downarrow}');
+        cy.get('#cell-1-1-2').should('have.focus');
+    });
 });
