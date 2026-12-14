@@ -211,13 +211,23 @@ runs:
         sudo rm -rf /etc/apache2/sites-enabled/*
         sudo cp -f .setup/apache/submitty.conf /etc/apache2/sites-available/submitty.conf
         sudo sed -e "s/Require host __your_domain__/Require all granted/g" --in-place /etc/apache2/sites-available/submitty.conf
+        # Serve Submitty on port 1511 like the dev VM, and listen on nothing else.
+        # On some runner hosts apache failed to start when it listened on the
+        # default ports 80/443.
+        echo "Listen 1511" | sudo tee /etc/apache2/ports.conf
+        sudo sed -e "s/\*:80/*:1511/g" --in-place /etc/apache2/sites-available/submitty.conf
         sudo cp .setup/apache/www-data /etc/apache2/suexec/www-data
         sudo chmod 0640 /etc/apache2/suexec/www-data
         sudo a2ensite submitty
         sudo bash -c 'echo "export PATH=$PATH" >> /etc/apache2/envvars'
         sudo apache2ctl -t
         sudo service php${PHP_VER}-fpm restart
-        sudo service apache2 restart
+        sudo service apache2 restart || {
+          sudo ss -ltnp
+          sudo systemctl status apache2 --no-pager || true
+          sudo journalctl -xeu apache2 --no-pager | tail -50
+          exit 1
+        }
       shell: bash
 
     - name: Run git tests
