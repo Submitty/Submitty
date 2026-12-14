@@ -660,7 +660,8 @@ class ForumController extends AbstractController {
         $post_id = $_POST['post_id'];
         $repo = $this->core->getCourseEntityManager()->getRepository(Post::class);
         $post = $repo->getPostDetail($post_id);
-        if (is_null($post)) {
+        // Deleted posts are only visible to graders, as in showDeleted()
+        if (is_null($post) || ($post->isDeleted() && !$this->core->getUser()->accessGrading())) {
             return $this->core->getOutput()->renderJsonFail("Invalid post id : {$post_id}");
         }
         $post->setReplyLevel($_POST['reply_level']);
@@ -1521,6 +1522,7 @@ class ForumController extends AbstractController {
     }
 
     // TODO: getPosts() and getUpducks() are single use queries that should be used together to achieve the same effect
+    #[AccessControl(role: "FULL_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/forum/stats")]
     public function showStats() {
         $posts = $this->core->getQueries()->getPosts();

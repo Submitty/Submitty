@@ -7,6 +7,8 @@ use app\libraries\DiffViewer;
 use app\libraries\GradeableType;
 use app\libraries\response\RedirectResponse;
 use app\libraries\routers\AccessControl;
+use app\models\gradeable\AutoGradedTestcase;
+use app\models\gradeable\AutoGradedVersion;
 use app\models\gradeable\Component;
 use app\models\gradeable\Gradeable;
 use app\models\gradeable\GradedComponent;
@@ -419,6 +421,12 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
+        // Keep in sync with ajaxGetStudentOutput
+        if (!$this->core->getAccess()->canI("autograding.load_checks", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view this output');
+            return;
+        }
+
         // get the requested version
         $version_instance = $this->tryGetVersion($graded_gradeable->getAutoGradedGradeable(), $version);
         if ($version_instance === false) {
@@ -428,6 +436,11 @@ class ElectronicGraderController extends AbstractController {
         // Get the requested testcase
         $testcase = $this->tryGetTestcase($version_instance, $index);
         if ($testcase === false) {
+            return;
+        }
+
+        if ($testcase->getTestcase()->isHidden() && !$this->canViewHiddenTestcase($gradeable, $graded_gradeable, $version_instance, $testcase)) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view this output');
             return;
         }
 
@@ -1076,13 +1089,19 @@ class ElectronicGraderController extends AbstractController {
 
         $sort = $_COOKIE['sort'] ?? 'id';
         $direction = $_COOKIE['direction'] ?? 'ASC';
-        if ($peer) {
-            $sort = $gradeable->getPeerBlind() === Gradeable::DOUBLE_BLIND_GRADING
-                ? 'random'
-                : 'peer';
+
+        if ($peer && $gradeable->getPeerBlind() === Gradeable::DOUBLE_BLIND_GRADING) {
+            $sort = 'random';
             $direction = 'ASC';
         }
-
+        elseif ($gradeable->getCustomSort()) {
+            $sort = 'custom';
+            $direction = 'ASC';
+        }
+        elseif ($peer) {
+            $sort = 'peer';
+            $direction = 'ASC';
+        }
 
         //Get grading_details Columns
         $grading_details_columns = [];
@@ -1096,7 +1115,6 @@ class ElectronicGraderController extends AbstractController {
         $show_all = $view_all && $can_show_all;
 
         $order = new GradingOrder($this->core, $gradeable, $current_user, $show_all);
-
         $order->sort($sort, $direction);
 
         $section_submitters = $order->getSectionSubmitters();
@@ -1168,7 +1186,7 @@ class ElectronicGraderController extends AbstractController {
         $show_export_teams_button = $show_edit_teams && (count($all_teams) == count($empty_teams));
         $past_grade_start_date = $gradeable->getDates()['grade_start_date'] < $this->core->getDateTimeNow();
 
-        $rawOverrides = $this->core->getQueries()->getRawUsersWithOverriddenGrades($gradeable->getId());
+        $rawOverrides = $peer ? [] : $this->core->getQueries()->getRawUsersWithOverriddenGrades($gradeable->getId());
         $overrides = [];
         $override_data = [];
         foreach ($rawOverrides as $o) {
@@ -1205,7 +1223,38 @@ class ElectronicGraderController extends AbstractController {
             $activeGraders[$activeGradersData[$i][$key]][$activeGradersData[$i]['gc_id']][] = $activeGradersData[$i];
         }
 
-        $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'detailsPage', $gradeable, $graded_gradeables, $teamless_users, $graders, $empty_teams, $show_all_sections_button, $show_import_teams_button, $show_export_teams_button, $show_edit_teams, $past_grade_start_date, $view_all, $sort, $direction, $anon_mode, $overrides, $override_data, $anon_ids, $inquiry_status, $grading_details_columns, $activeGraders);
+        $is_group_by_clusters = ($_COOKIE['group_by_clusters'] ?? '') === 'true' && $this->core->getUser()->accessFullGrading() && $this->core->getConfig()->isSubmissionClusteringEnabled();
+        $config = $this->core->getCourseEntityManager()->getRepository(\app\entities\grading_cluster\GradingClusterConfig::class)->findWithClustersAndMembers($gradeable->getId());
+        $current_algorithm = $config?->getAlgorithm()->value;
+        if ($config === null) {
+            $is_group_by_clusters = false;
+        }
+        $cluster_map = [];
+        if ($is_group_by_clusters && $config !== null) {
+            $submitters = $this->core->getQueries()->getActiveSubmittersForGradeable($gradeable_id);
+            $active_versions = [];
+            foreach ($submitters as $submitter) {
+                $id = $submitter['user_id'] ?? $submitter['team_id'];
+                $active_versions[$id] = (int) $submitter['active_version'];
+            }
+
+            foreach ($config->getClusters() as $cluster) {
+                foreach ($cluster->getValidMembers($active_versions) as $member) {
+                    $id = $member->getSubmitterId();
+                    $cluster_map[$id] = $cluster->getClusterName();
+                }
+            }
+        }
+
+        $algorithms = [];
+        foreach (\app\entities\grading_cluster\GradingClusterAlgorithm::cases() as $case) {
+            $algorithms[$case->value] = [
+                'name' => $case->name,
+                'description' => $case->description()
+            ];
+        }
+
+        $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'detailsPage', $gradeable, $graded_gradeables, $teamless_users, $graders, $empty_teams, $show_all_sections_button, $show_import_teams_button, $show_export_teams_button, $show_edit_teams, $past_grade_start_date, $view_all, $sort, $direction, $anon_mode, $overrides, $override_data, $anon_ids, $inquiry_status, $grading_details_columns, $activeGraders, $is_group_by_clusters, $algorithms, $current_algorithm, $cluster_map);
 
         if ($show_edit_teams) {
             $all_reg_sections = $this->core->getQueries()->getRegistrationSections();
@@ -1591,6 +1640,7 @@ class ElectronicGraderController extends AbstractController {
      * Evenly distributes them between all sections, giving extra teams to Sections numerically if necessary
      * Ex: 13 teams in 3 sections will always give Section 1: 5 teams; Section 2: 4 teams;  Section 3: 4 teams
      */
+    #[AccessControl(permission: "grading.electronic.submit_team_form")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/teams/randomize_rotating")]
     public function randomizeTeamRotatingSections($gradeable_id) {
         $gradeable = $this->tryGetGradeable($gradeable_id);
@@ -1848,6 +1898,10 @@ class ElectronicGraderController extends AbstractController {
         // If $who_id is empty string then this request came from the TA grading interface navigation buttons
         // We must decide who to display prev/next and assign them to $who_id
         $order_all_sections = null;
+        if ($gradeable->getCustomSort()) {
+            $sort = 'custom';
+            $direction = 'ASC';
+        }
         if ($who_id === '') {
             $order_grading_sections = new GradingOrder($this->core, $gradeable, $this->core->getUser());
             $order_grading_sections->sort($sort, $direction);
@@ -1883,18 +1937,20 @@ class ElectronicGraderController extends AbstractController {
             // For full access graders, pressing the single arrow should navigate to the next submission, regardless
             // of if that submission is in their assigned section
             // Limited access graders should only be able to navigate to submissions in their assigned sections
+            $skip_withdrawn = !$this->core->getUser()->accessFullGrading()
+                || ($_COOKIE['include_withdrawn_students'] ?? 'omit') !== 'include';
             $goToStudent = null;
             if ($to === 'prev' && $navigate_assigned_students_only === "false" && $this->core->getUser()->accessFullGrading()) {
-                $goToStudent = $order_all_sections->getPrevSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter);
+                $goToStudent = $order_all_sections->getPrevSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter, $skip_withdrawn);
             }
             elseif ($to === 'prev') {
-                $goToStudent = $order_grading_sections->getPrevSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter);
+                $goToStudent = $order_grading_sections->getPrevSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter, $skip_withdrawn);
             }
             elseif ($to === 'next' && $navigate_assigned_students_only === "false" && $this->core->getUser()->accessFullGrading()) {
-                $goToStudent = $order_all_sections->getNextSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter);
+                $goToStudent = $order_all_sections->getNextSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter, $skip_withdrawn);
             }
             elseif ($to === 'next') {
-                $goToStudent = $order_grading_sections->getNextSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter);
+                $goToStudent = $order_grading_sections->getNextSubmitter($from_id, is_numeric($component_id) ? $component_id : -1, $filter, $skip_withdrawn);
             }
             // Reassign who_id
             if ($goToStudent !== null) {
@@ -2106,7 +2162,40 @@ class ElectronicGraderController extends AbstractController {
         $this->core->getOutput()->addInternalJs('grade-inquiry.js');
         $this->core->getOutput()->addInternalJs('websocket.js');
         $show_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable]);
-        $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'hwGradingPage', $gradeable, $graded_gradeable, $display_version, $progress, $show_hidden, $can_inquiry, $can_verify, $show_verify_all, $show_silent_edit, $late_status, $rollback_submission, $sort, $direction, $who_id, $solution_ta_notes, $submitter_itempool_map, $anon_mode, $blind_grading);
+        $clustering_enabled = $this->core->getConfig()->isSubmissionClusteringEnabled() && $this->core->getUser()->accessFullGrading();
+        $clusters_exist = $clustering_enabled && $this->core->getCourseEntityManager()->getRepository(\app\entities\grading_cluster\GradingClusterConfig::class)->hasClusters($gradeable_id);
+        $ta_grading_cluster_mode = ($_COOKIE['ta_grading_cluster_mode'] ?? '') === 'true' && $clustering_enabled && $clusters_exist;
+
+        $is_clustered = false; // default to false
+        $cluster_student_count = 0;
+        $cluster_name = null;
+        if ($ta_grading_cluster_mode) {
+            $cluster = $this->core->getCourseEntityManager()->getRepository(\app\entities\grading_cluster\GradingCluster::class)->findClusterBySubmitter($gradeable_id, $graded_gradeable->getSubmitter()->getId());
+            if ($cluster !== null) {
+                $submitter_id = $graded_gradeable->getSubmitter()->getId();
+
+                $member_ids = [];
+                foreach ($cluster->getMembers() as $member) {
+                    $member_ids[] = $member->getSubmitterId();
+                }
+
+                $active_versions = $this->core->getQueries()->getActiveVersions($gradeable, $member_ids);
+                $valid_members = $cluster->getValidMembers($active_versions);
+                $cluster_student_count = count($valid_members);
+
+                // Check if the current student is a valid member or not - means that the current version of
+                // the student is same or not the time the clusters were created
+                //But if it is not same that means we should consider it "Unclustered", furthermore we should not appply cluster-grading feature to this
+                foreach ($valid_members as $member) {
+                    if ($member->getSubmitterId() === $submitter_id) {
+                        $is_clustered = true;
+                        $cluster_name = $cluster->getClusterName() ?? "Cluster " . $cluster->getId();
+                        break;
+                    }
+                }
+            }
+        }
+        $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'hwGradingPage', $gradeable, $graded_gradeable, $display_version, $progress, $show_hidden, $can_inquiry, $can_verify, $show_verify_all, $show_silent_edit, $late_status, $rollback_submission, $sort, $direction, $who_id, $solution_ta_notes, $submitter_itempool_map, $anon_mode, $blind_grading, $clustering_enabled, $clusters_exist, $ta_grading_cluster_mode, $is_clustered, $cluster_student_count, $cluster_name);
         $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'popupStudents');
         $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'popupMarkConflicts');
         $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'popupSettings');
@@ -2378,10 +2467,15 @@ class ElectronicGraderController extends AbstractController {
         $custom_message = $_POST['custom_message'] ?? null;
         $custom_points = $_POST['custom_points'] ?? null;
         $component_version = $_POST['graded_version'] ?? null;
+        $cluster_grading = $_POST['cluster_grading'] ?? null;
         // Optional marks parameter
         $marks = $_POST['mark_ids'] ?? [];
 
         // Validate required parameters
+        if (!in_array($cluster_grading, ['true', 'false'], true)) {
+            $this->core->getOutput()->renderJsonFail('Invalid or missing cluster_grading parameter. Please refresh the page.');
+            return;
+        }
         if ($custom_message === null) {
             $this->core->getOutput()->renderJsonFail('Missing custom_message parameter');
             return;
@@ -2473,8 +2567,11 @@ class ElectronicGraderController extends AbstractController {
                 return;
             }
         }
+        $clustering_enabled = $this->core->getConfig()->isSubmissionClusteringEnabled() && $this->core->getUser()->accessFullGrading();
+        $ta_grading_cluster_mode = $clustering_enabled && $cluster_grading === 'true' && $this->core->getCourseEntityManager()->getRepository(\app\entities\grading_cluster\GradingClusterConfig::class)->hasClusters($gradeable_id);
+
         // Check if the user can silently edit assigned marks
-        if (!$this->core->getAccess()->canI('grading.electronic.silent_edit')) {
+        if ($ta_grading_cluster_mode || !$this->core->getAccess()->canI('grading.electronic.silent_edit')) {
             $silent_edit = false;
         }
 
@@ -2489,30 +2586,104 @@ class ElectronicGraderController extends AbstractController {
         ];
         Logger::logTAGrading($logger_params);
 
-        // Get / create the TA grade
-        $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
-
-        // Get / create the graded component
-        $graded_component = $ta_graded_gradeable->getOrCreateGradedComponent($component, $grader, true);
-
         try {
-            // Once we've parsed the inputs and checked permissions, perform the operation
-            $this->saveGradedComponent(
-                $ta_graded_gradeable,
-                $graded_component,
-                $grader,
-                $custom_points,
-                $custom_message,
-                $marks,
-                $component_version,
-                !$silent_edit
-            );
+            if ($ta_grading_cluster_mode) {
+                $submitters_to_grade = [];
+                $active_versions = [];
+                $cluster = $this->core->getCourseEntityManager()->getRepository(\app\entities\grading_cluster\GradingCluster::class)->findClusterBySubmitter($gradeable_id, $submitter_id);
+                if ($cluster !== null) {
+                    $member_ids = [];
+                    foreach ($cluster->getMembers() as $member) {
+                        $member_ids[] = $member->getSubmitterId();
+                    }
+                    $active_versions = $this->core->getQueries()->getActiveVersions($gradeable, $member_ids);
+
+                    $valid_members = $cluster->getValidMembers($active_versions);
+                    $is_valid_cluster_member = false; //this tells us that if this student is valid itself or not (i.e. whether student should belong in Unclustered mode)
+                    //checking among all valid_members if anyone of them is this student
+                    foreach ($valid_members as $member) {
+                        if ($member->getSubmitterId() === $submitter_id) {
+                            $is_valid_cluster_member = true;
+                            break;
+                        }
+                    }
+                    // if this student is valid then other students in its cluster can also be graded simultaneously
+                    //but if not then this student should be graded as 'Unclustered'
+                    if ($is_valid_cluster_member) {
+                        foreach ($valid_members as $member) {
+                            $submitters_to_grade[] = $member->getSubmitterId();
+                        }
+                    }
+                }
+                //if the student is "Unclustered" that means he just needs to be graded individually, so we add to the submitters_to_grade array
+                //this happens when either cluster is Null or this student is not a valid member
+                if (count($submitters_to_grade) === 0) {
+                    $submitters_to_grade[] = $submitter_id;
+                }
+                //running a for-loop to assign marks to all members in submitters_to_grade
+                // Wrap in a transaction so either all cluster members are graded or none are
+                $this->core->getCourseDB()->beginTransaction();
+                foreach ($submitters_to_grade as $s_id) {
+                    $gg = $this->tryGetGradedGradeable($gradeable, $s_id);
+                    if ($gg === false) {
+                        Logger::error("Cluster Grading: Could not find graded gradeable for submitter {$s_id} in gradeable {$gradeable_id}");
+                        continue;
+                    }
+
+                    // We have skipped permission check for current submitter as it was already checked at the top of the function
+                    if ($s_id !== $submitter_id && !$this->core->getAccess()->canI("grading.electronic.save_graded_component", ["gradeable" => $gradeable, "graded_gradeable" => $gg, "component" => $component])) {
+                        continue;
+                    }
+
+                    //the fallback component_version will be used/triggered only for the current student the TA is on, two cases this might happen-
+                    // 1) current Student is not in a cluster at all, when $cluster=== null
+                    //2) the current student was in a cluster, but deleted all of their submissions
+                    $member_version = $active_versions[$s_id] ?? $component_version;
+
+                    $ta_gg = $gg->getOrCreateTaGradedGradeable();
+                    $gc = $ta_gg->getOrCreateGradedComponent($component, $grader, true);
+
+                    $this->saveGradedComponent(
+                        $ta_gg,
+                        $gc,
+                        $grader,
+                        $custom_points,
+                        $custom_message,
+                        $marks,
+                        $member_version,
+                        !$silent_edit
+                    );
+                }
+                $this->core->getCourseDB()->commit();
+            }
+            else {
+                $ta_gg = $graded_gradeable->getOrCreateTaGradedGradeable();
+                $gc = $ta_gg->getOrCreateGradedComponent($component, $grader, true);
+
+                $this->saveGradedComponent(
+                    $ta_gg,
+                    $gc,
+                    $grader,
+                    $custom_points,
+                    $custom_message,
+                    $marks,
+                    $component_version,
+                    !$silent_edit
+                );
+            }
+
             $this->core->getOutput()->renderJsonSuccess();
         }
         catch (\InvalidArgumentException $e) {
+            if ($this->core->getCourseDB()->inTransaction()) {
+                $this->core->getCourseDB()->rollback();
+            }
             $this->core->getOutput()->renderJsonFail($e->getMessage());
         }
         catch (\Exception $e) {
+            if ($this->core->getCourseDB()->inTransaction()) {
+                $this->core->getCourseDB()->rollback();
+            }
             $this->core->getOutput()->renderJsonError($e->getMessage());
         }
     }
@@ -3290,16 +3461,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         try {
-            //display hidden testcases only if the user can view the entirety of this gradeable.
-            $can_view_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable]);
-
-            // For students, require that grades are released and the requested version is graded
-            // Also check that the specific hidden test case has "release_hidden_details" set to true
-            if ($can_view_hidden && $this->core->getUser()->getGroup() === User::GROUP_STUDENT) {
-                $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
-                $grades_released = (!$gradeable->isTaGrading() || $version_instance->getVersion() === $ta_graded_gradeable->getGradedVersion(false)) && $gradeable->isTaGradeReleased();
-                $can_view_hidden = $grades_released && $testcase->getTestcase()->isReleaseHiddenDetails();
-            }
+            $can_view_hidden = $this->canViewHiddenTestcase($gradeable, $graded_gradeable, $version_instance, $testcase);
             $popup_css = "diff-viewer.css";
             $this->core->getOutput()->renderJsonSuccess(
                 $this->core->getOutput()->renderTemplate(
@@ -3317,6 +3479,21 @@ class ElectronicGraderController extends AbstractController {
         catch (\Exception $e) {
             $this->core->getOutput()->renderJsonError($e->getMessage());
         }
+    }
+
+    /**
+     * Whether the current user may see a hidden test case's output for this submission.
+     * This needs autograding.show_hidden_cases. Students also need grades to be released (for the
+     * graded version, if the gradeable has TA grading) and the test case to have "release_hidden_details" set.
+     */
+    private function canViewHiddenTestcase(Gradeable $gradeable, GradedGradeable $graded_gradeable, AutoGradedVersion $version_instance, AutoGradedTestcase $testcase): bool {
+        $can_view_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable]);
+        if ($can_view_hidden && $this->core->getUser()->getGroup() === User::GROUP_STUDENT) {
+            $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
+            $grades_released = (!$gradeable->isTaGrading() || $version_instance->getVersion() === $ta_graded_gradeable->getGradedVersion(false)) && $gradeable->isTaGradeReleased();
+            $can_view_hidden = $grades_released && $testcase->getTestcase()->isReleaseHiddenDetails();
+        }
+        return $can_view_hidden;
     }
 
     /**

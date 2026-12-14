@@ -391,7 +391,7 @@ class HomeworkView extends AbstractView {
                 $notebook_data = $notebook_model->getMostRecentNotebookSubmissions(
                     $graded_gradeable->getAutoGradedGradeable()->getHighestVersion(),
                     $notebook,
-                    $this->core->getUser()->getId(),
+                    $graded_gradeable->getSubmitter()->getId(),
                     $version_instance !== null ? $version_instance->getVersion() : 0,
                     $graded_gradeable->getGradeableId()
                 );
@@ -459,7 +459,7 @@ class HomeworkView extends AbstractView {
             if ($graded_gradeable !== null) {
                 // Get path to VCS_CHECKOUT
                 $gradeable_path = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "submissions", $gradeable->getId());
-                $who_id = $this->core->getUser()->getId();
+                $who_id = $graded_gradeable->getSubmitter()->getId();
                 $user_path = FileUtils::joinPaths($gradeable_path, $who_id);
                 $highest_version = $graded_gradeable->getAutoGradedGradeable()->getHighestVersion();
                 $display_version = $version_instance != null ? $version_instance->getVersion() : 0;
@@ -564,6 +564,15 @@ class HomeworkView extends AbstractView {
         $max_submissions = $autograding_config->getMaxSubmissions();
         $penalty_free_submissions = $max_submissions - $highest_version;
         $max_submission_size = $autograding_config->getMaxSubmissionSize();
+        $user_assignment_settings_path = FileUtils::joinPaths(
+            $this->core->getConfig()->getCoursePath(),
+            'submissions',
+            $gradeable->getId(),
+            $graded_gradeable?->getSubmitter()->getId(),
+            'user_assignment_settings.json'
+        );
+        $user_assignment_settings_missing = $highest_version > 0 && !file_exists($user_assignment_settings_path);
+        $user_assignment_settings_unreadable = $highest_version > 0 && file_exists($user_assignment_settings_path) && !is_readable($user_assignment_settings_path);
 
         return $output . $this->core->getOutput()->renderTwigTemplate('submission/homework/SubmitBox.twig', [
             'course' => $this->core->getConfig()->getCourse(),
@@ -604,6 +613,8 @@ class HomeworkView extends AbstractView {
             'penalty_free_submissions' => $penalty_free_submissions,
             'display_version' => $display_version,
             'highest_version' => $highest_version,
+            'user_assignment_settings_missing' => $user_assignment_settings_missing,
+            'user_assignment_settings_unreadable' => $user_assignment_settings_unreadable,
             'student_page' => $student_page,
             'students_full' => $students_full,
             'student_id' => $student_id,
@@ -1194,7 +1205,7 @@ class HomeworkView extends AbstractView {
             'failed_file' => $failed_file,
             'file_count' => $file_count,
             'gradeable_id' => $gradeable->getId(),
-            'student_download' => !$gradeable->isVcs() && $gradeable->canStudentDownload(),
+            'student_download' => $gradeable->canStudentDownload(),
             'hide_test_details' => $gradeable->getAutogradingConfig()->getHideTestDetails(),
             'has_manual_grading' => $gradeable->isTaGrading(),
             'incomplete_autograding' => $version_instance !== null ? !$version_instance->isAutogradingComplete() : false,

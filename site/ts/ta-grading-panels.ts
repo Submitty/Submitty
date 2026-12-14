@@ -1,10 +1,10 @@
-import { togglePanelSelectorModal } from './panel-selector-modal';
 import { initializeResizablePanels } from './resizable-panels';
 
 declare global {
     interface Window {
         updateThePanelsElements(panelsAvailabilityObj: Record<PanelElement, boolean>): void;
         changePanelsLayout (panelsCount: string | number, isLeftTaller: boolean, twoOnRight: boolean): void;
+        setPanelsVisibilities (ele: string, forceVisible: boolean | null, position: string | null): void;
     }
 }
 
@@ -18,7 +18,8 @@ type PanelElement
         | 'grade_inquiry_info'
         | 'discussion_browser'
         | 'peer_info'
-        | 'notebook-view';
+        | 'notebook-view'
+        | 'peer_participation';
 
 let panelElements: Array<{ str: PanelElement; icon: string }> = [
     { str: 'autograding_results', icon: '.grading_toolbar .fa-list' },
@@ -33,6 +34,7 @@ let panelElements: Array<{ str: PanelElement; icon: string }> = [
     { str: 'discussion_browser', icon: '.grading_toolbar .fa-comment-alt' },
     { str: 'grade_inquiry_info', icon: '.grading_toolbar .grade_inquiry_icon' },
     { str: 'notebook-view', icon: '.grading_toolbar .fas fa-book-open' },
+    { str: 'peer_participation', icon: '.grading_toolbar .fa-clipboard-list' },
 ];
 
 // Width of mobile and Tablet screens width
@@ -137,22 +139,24 @@ export function toggleFullScreenMode() {
     saveTaLayoutDetails();
 }
 
+function activateTopBarButtons() {
+    panelElements.forEach((panel) => {
+        const panelIsVisible = $(`#${panel.str}`).is(':visible');
+        $(`#${panel.str}_btn`).toggleClass('active', panelIsVisible);
+        $(`#${panel.str}-btn`).toggleClass('active', panelIsVisible);
+    });
+}
+
 // Keep only those panels which are part of the two panel layout
 function setMultiPanelModeVisiblities() {
+    // Panels in positions the current layout doesn't use (e.g. the bottom ones
+    // after switching from 4 panels to 2) are remembered but stay hidden
+    const shownPanels = Object.keys(taLayoutDet.currentTwoPanels)
+        .filter((position) => taLayoutDet.currentActivePanels[position])
+        .map((position) => taLayoutDet.currentTwoPanels[position]);
     panelElements.forEach((panel) => {
-        const id_str = document.getElementById(`#${panel.str}_btn`)
-            ? `#${panel.str}_btn`
-            : `#${panel.str}-btn`;
-
-        if (
-            taLayoutDet.currentTwoPanels.leftTop === panel.str
-            || taLayoutDet.currentTwoPanels.leftBottom === panel.str
-            || taLayoutDet.currentTwoPanels.rightTop === panel.str
-            || taLayoutDet.currentTwoPanels.rightBottom === panel.str
-        ) {
+        if (shownPanels.includes(panel.str)) {
             $(`#${panel.str}`).toggle(true);
-            $(panel.icon).toggleClass('icon-selected', true);
-            $(id_str).toggleClass('active', true);
 
             // display notebook elements if we have it
             $(`#${panel.str}`)
@@ -164,10 +168,9 @@ function setMultiPanelModeVisiblities() {
         }
         else {
             $(`#${panel.str}`).toggle(false);
-            $(panel.icon).toggleClass('icon-selected', false);
-            $(id_str).toggleClass('active', false);
         }
     });
+    activateTopBarButtons();
 }
 
 // Handles the DOM manipulation to update the two panel layout
@@ -245,6 +248,13 @@ function checkForTwoPanelLayoutChange(
 ) {
     // update the global variable
     if (isPanelAdded) {
+        // A panel can only be in one position, so forget any other position it was
+        // remembered in (e.g. a bottom one that a smaller layout doesn't use)
+        for (const position in taLayoutDet.currentTwoPanels) {
+            if (taLayoutDet.currentTwoPanels[position] === panelId) {
+                taLayoutDet.currentTwoPanels[position] = null;
+            }
+        }
         taLayoutDet.currentTwoPanels[panelPosition!] = panelId;
     }
     else {
@@ -267,48 +277,11 @@ function checkForTwoPanelLayoutChange(
 }
 
 export function updatePanelOptions() {
-    if (taLayoutDet.numOfPanelsEnabled === 1) {
-        return;
-    }
-
-    const panels = taLayoutDet.numOfPanelsEnabled;
-    const dividedRight = taLayoutDet.dividedColName === 'RIGHT';
-    const is2Panel = panels === 2;
-    const is3PanelRight = panels === 3 && dividedRight;
-
-    const showLeftBottom = !is2Panel && !is3PanelRight;
-    const showRightBottom = !is2Panel && (panels === 4 || dividedRight);
-
-    const leftTopText = (is2Panel || is3PanelRight)
-        ? 'Open as left panel'
-        : 'Open as top left panel';
-    const rightTopText = !showRightBottom
-        ? 'Open as right panel'
-        : 'Open as top right panel';
-
-    const makeOption = (cls: string, value: string, text: string): JQuery<HTMLOptionElement> => {
-        return $('<option>')
-            .addClass(cls)
-            .attr('value', value)
-            .text(text) as JQuery<HTMLOptionElement>;
-    };
-
-    const newOptions: JQuery<HTMLOptionElement>[] = [
-        makeOption('panel-position-left', 'leftTop', leftTopText),
-    ];
-    if (showLeftBottom) {
-        newOptions.push(makeOption('panel-position-left', 'leftBottom', 'Open as bottom left panel'));
-    }
-    newOptions.push(makeOption('panel-position-right', 'rightTop', rightTopText));
-    if (showRightBottom) {
-        newOptions.push(makeOption('panel-position-right', 'rightBottom', 'Open as bottom right panel'));
-    }
-
-    $('.grade-panel .panel-position-cont')
-        .empty()
-        .append(...newOptions)
-        .attr('size', newOptions.length);
+    $('#grading-panel-header').attr('data-num-of-panels-enabled', taLayoutDet.numOfPanelsEnabled);
+    $('#grading-panel-header').attr('data-divided-col-name', taLayoutDet.dividedColName);
 }
+
+window.setPanelsVisibilities = setPanelsVisibilities;
 
 export function setPanelsVisibilities(
     ele: string,
@@ -316,17 +289,12 @@ export function setPanelsVisibilities(
     position: string | null = null,
 ) {
     panelElements.forEach((panel) => {
-        const id_str = document.getElementById(`${panel.str}_btn`)
-            ? `#${panel.str}_btn`
-            : `#${panel.str}-btn`;
         if (panel.str === ele) {
             const eleVisibility
                 = forceVisible !== null
                     ? forceVisible
                     : !$(`#${panel.str}`).is(':visible');
             $(`#${panel.str}`).toggle(eleVisibility);
-            $(panel.icon).toggleClass('icon-selected', eleVisibility);
-            $(id_str).toggleClass('active', eleVisibility);
 
             // display notebook elements if we have it
             $(`#${panel.str}`)
@@ -362,8 +330,6 @@ export function setPanelsVisibilities(
         ) {
             // only hide those panels which are not given panel and not in taLayoutDet.currentTwoPanels if the twoPanelMode is enabled
             $(`#${panel.str}`).hide();
-            $(panel.icon).removeClass('icon-selected');
-            $(id_str).removeClass('active');
         }
     });
     // update the two-panels-layout if it's enabled
@@ -373,6 +339,14 @@ export function setPanelsVisibilities(
     else {
         saveTaLayoutDetails();
     }
+
+    // Hide the panel's <select> listbox after a position is chosen
+    // so it doesn't block subsequent clicks on the button area
+    if (position !== null) {
+        $(`select#${ele}_select`).hide();
+    }
+
+    activateTopBarButtons();
 }
 
 // Exchanges positions of left and right panels
@@ -403,7 +377,6 @@ export function exchangeTwoPanels() {
         )
             ? 'RIGHT'
             : 'LEFT';
-        updatePanelOptions();
         updatePanelLayoutModes();
         initializeHorizontalTwoPanelDrag();
     }
@@ -463,6 +436,7 @@ export function resetSinglePanelLayout() {
     if (taLayoutDet.currentOpenPanel) {
         setPanelsVisibilities(taLayoutDet.currentOpenPanel, true);
     }
+    updatePanelOptions();
 }
 
 export function togglePanelLayoutModes(forceVal = false) {
@@ -494,6 +468,7 @@ export function togglePanelLayoutModes(forceVal = false) {
         updatePanelLayoutModes();
     }
     else if (+taLayoutDet.numOfPanelsEnabled === 3 && !isMobileView) {
+        updatePanelOptions();
         twoPanelCont.addClass('active');
         $('.two-panel-item.two-panel-left, .two-panel-drag-bar').addClass(
             'active',
@@ -560,7 +535,6 @@ export function togglePanelLayoutModes(forceVal = false) {
             rightBottom: null,
         };
     }
-    updatePanelOptions();
 }
 
 export function toggleFullLeftColumnMode(forceVal = false) {
@@ -615,8 +589,10 @@ window.changePanelsLayout = function (panelsCount: string | number, isLeftTaller
         saveResizedColsDimensions,
     );
     initializeHorizontalTwoPanelDrag();
-    togglePanelSelectorModal(false);
     if (!taLayoutDet.isFullLeftColumnMode) {
         $('#grading-panel-student-name').show();
     }
+    updatePanelOptions();
+    // Reload the page so Vue components receive updated layout state from Twig.
+    location.reload();
 };

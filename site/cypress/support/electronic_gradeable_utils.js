@@ -3,7 +3,7 @@
  * @param {string} gradeableName the name of the gradeable we are visiting
  */
 function visitGradeable(gradeableName) {
-    const course = Cypress.env('course');
+    const course = Cypress.expose('course');
     cy.visit([course, 'gradeable', gradeableName]);
     // wait 10 seconds for client JS to load - reduces flakyness
     cy.get('[data-testid="gradeable-time-remaining-text"]', { timeout: 10000 }).should('contain.text', 'days');
@@ -80,8 +80,9 @@ function checkNonHiddenResults(gradeableName, versionNumber, expectedScores, ful
     expect(expectedScores.length).to.eq(fullScores.length);
     // after 20 submissions we start having penalties
     expect(versionNumber).to.be.lessThan(20);
-    // wait for autograding results for two minutes
-    cy.get('[data-testid="autograding-total-no-hidden"]', { timeout: 120000 });
+    // wait for autograding results for four minutes; with a single grader in CI,
+    // one docker network submission has taken over two minutes to grade in the past
+    cy.get('[data-testid="autograding-total-no-hidden"]', { timeout: 240000 });
 
     // we should only check total if we do not have a non-deterministic score
     if (!fullScores.includes('?')) {
@@ -106,7 +107,7 @@ function checkNonHiddenResults(gradeableName, versionNumber, expectedScores, ful
  * @returns {string} the full path to the file
  */
 const constructFileName = (gradeable, filePath) => {
-    const course = Cypress.env('course');
+    const course = Cypress.expose('course');
     if (course === 'development') {
         return `copy_of_more_autograding_examples/${gradeable}/submissions/${filePath}`;
     }
