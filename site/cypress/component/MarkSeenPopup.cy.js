@@ -28,7 +28,7 @@ describe('MarkSeenPopup', () => {
                         });
                     }
                     else if (options.url.includes('mark_all_seen') && options.success) {
-                        options.success({ status: 'success' });
+                        options.success({ status: 'success', data: { unseen_count: 0 } });
                     }
                 };
             }
@@ -66,9 +66,10 @@ describe('MarkSeenPopup', () => {
         cy.get('[data-testid="popup-save-button"]').click();
 
         cy.get('@markAllStub').should('have.been.calledWith', {
+            unseenCount: 0,
             courses: [
-                { term: 'f26', course: 'sample', count: 2 },
-                { term: 'f26', course: 'math', count: 3 },
+                { term: 'f26', course: 'sample' },
+                { term: 'f26', course: 'math' },
             ],
         });
     });
