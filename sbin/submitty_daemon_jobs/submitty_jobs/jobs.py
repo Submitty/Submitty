@@ -198,6 +198,15 @@ class SyncCourseRepo(CourseJob):
     _BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
     _SUBDIR_PATTERN = re.compile(r"^[A-Za-z0-9._/-]*$")
     _GRADEABLE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+    # Only network transports are accepted. "file://" and bare local paths would
+    # let a course pull any git repository readable by the daemon, including
+    # another course's data, and "ext::" hands git a command to run.
+    _ALLOWED_REPO_SCHEMES = ("https://", "http://", "ssh://", "git://")
+    # scp-style shorthand, e.g. git@github.com:owner/repo.git
+    _SCP_LIKE_REPO_PATTERN = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$")
+    # Git is given a deadline so that an unreachable or very slow remote cannot
+    # hold a daemon worker open indefinitely.
+    _GIT_TIMEOUT_SECONDS = 300
     _SYLLABUS_BUCKETS = {
         "homework",
         "assignment",
@@ -254,7 +263,12 @@ class SyncCourseRepo(CourseJob):
             return allow_empty
         if any(ch.isspace() for ch in repo_url):
             return False
-        return not repo_url.startswith("-")
+        if repo_url.startswith("-"):
+            return False
+        lowered = repo_url.lower()
+        if any(lowered.startswith(scheme) for scheme in SyncCourseRepo._ALLOWED_REPO_SCHEMES):
+            return True
+        return SyncCourseRepo._SCP_LIKE_REPO_PATTERN.match(repo_url) is not None
 
     @staticmethod
     def _sanitize_sync_text(text, repo_url):
@@ -616,6 +630,7 @@ class SyncCourseRepo(CourseJob):
         updated = []
         synced = []
         touched = set()
+        pending_side_effects = []
 
         insert_gradeable_sql = text("""
             INSERT INTO gradeable(
@@ -773,8 +788,7 @@ class SyncCourseRepo(CourseJob):
                     conn.execute(ensure_component_sql, gradeable)
                     conn.execute(insert_anon_sql, gradeable)
 
-                    self._write_form_config(course_path, gradeable)
-                    self._queue_gradeable_rebuild(semester, course, gradeable["id"])
+                    pending_side_effects.append(gradeable)
 
                     if exists:
                         updated.append(gradeable["id"])
@@ -783,6 +797,13 @@ class SyncCourseRepo(CourseJob):
                     synced.append(gradeable["id"])
         finally:
             engine.dispose()
+
+        # Only reached once the transaction above has committed. Writing these
+        # earlier would leave form configs on disk, and BuildConfig jobs queued,
+        # for gradeables a rollback removed from the database.
+        for gradeable in pending_side_effects:
+            self._write_form_config(course_path, gradeable)
+            self._queue_gradeable_rebuild(semester, course, gradeable["id"])
 
         return {
             "created": sorted(created),
@@ -804,12 +825,30 @@ class SyncCourseRepo(CourseJob):
 
         log_lines = []
 
+        git_env = dict(os.environ)
+        # Never block on a credential or host-key prompt: without a terminal git
+        # would otherwise wait forever behind the timeout below.
+        git_env["GIT_TERMINAL_PROMPT"] = "0"
+        git_env["GIT_ALLOW_PROTOCOL"] = "https:http:ssh:git"
+        git_env.setdefault("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")
+
         def run_and_log(command, display_command=None, allow_failure=False):
             shown_command = display_command if display_command is not None else command
             log_lines.append(f"$ {' '.join(shown_command)}")
-            result = subprocess.run(
-                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-            )
+            try:
+                result = subprocess.run(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    env=git_env,
+                    timeout=self._GIT_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError(
+                    f"Command timed out after {self._GIT_TIMEOUT_SECONDS}s: "
+                    f"{' '.join(shown_command)}"
+                ) from exc
             if result.stdout:
                 log_lines.append(self._sanitize_sync_text(result.stdout.rstrip(), repo_url))
             if result.returncode != 0 and not allow_failure:

@@ -23,6 +23,12 @@ class ConfigurationController extends AbstractController {
     const NO_SELF_REGISTER = 0; // Self registration disabled
     const REQUEST_SELF_REGISTER = 1; // Self registration allowed, users request and instructors can approve
     const ALL_SELF_REGISTER = 2; // Self registration allowed, and all users who register are automatically added
+    // Only network transports are accepted for a course repository. "file://" and
+    // bare local paths would let a course pull any repository readable by the
+    // daemon, and "ext::" hands git a command to run.
+    const ALLOWED_REPO_SCHEMES = ['https://', 'http://', 'ssh://', 'git://'];
+    // scp-style shorthand, e.g. git@github.com:owner/repo.git
+    const SCP_LIKE_REPO_PATTERN = '#^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$#';
 
     /**
      * @return MultiResponse
@@ -251,6 +257,9 @@ class ConfigurationController extends AbstractController {
         if (str_starts_with($repo_url, '-')) {
             return JsonResponse::getFailResponse('Repository URL cannot start with "-"');
         }
+        if (!self::isAllowedRepositoryUrl($repo_url)) {
+            return JsonResponse::getFailResponse('Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form');
+        }
 
         $queue_dir = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), 'daemon_job_queue');
         $job_filename = "sync_course_repo__{$this->core->getConfig()->getTerm()}__{$this->core->getConfig()->getCourse()}.json";
@@ -357,6 +366,16 @@ class ConfigurationController extends AbstractController {
         return null;
     }
 
+    private static function isAllowedRepositoryUrl(string $url): bool {
+        $lowered = strtolower($url);
+        foreach (self::ALLOWED_REPO_SCHEMES as $scheme) {
+            if (str_starts_with($lowered, $scheme)) {
+                return true;
+            }
+        }
+        return preg_match(self::SCP_LIKE_REPO_PATTERN, $url) === 1;
+    }
+
     private function normalizeCourseRepositorySetting(string $name, string $entry): array {
         if ($name === 'course_repo_url') {
             if (preg_match('/\s/', $entry)) {
@@ -364,6 +383,9 @@ class ConfigurationController extends AbstractController {
             }
             if ($entry !== '' && str_starts_with($entry, '-')) {
                 return ['message' => 'Repository URL cannot start with "-"'];
+            }
+            if ($entry !== '' && !self::isAllowedRepositoryUrl($entry)) {
+                return ['message' => 'Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form'];
             }
             return ['value' => $entry];
         }
