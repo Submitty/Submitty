@@ -1297,10 +1297,10 @@ class ForumController extends AbstractController {
 
     private function getAllowedCategoryColor() {
         $colors = [];
-        $colors["RED"]    = "var(--colorblind-friendly-red)";
-        $colors["GREEN"]  = "var(--colorblind-friendly-green)";
-        $colors["PURPLE"] = "var(--colorblind-friendly-purple)";
-        $colors["BLUE"]   = "var(--colorblind-friendly-blue)";
+        $colors["RED"]    = "var(--colorblind-friendly-saturated-red)";
+        $colors["GREEN"]  = "var(--colorblind-friendly-saturated-green)";
+        $colors["PURPLE"] = "var(--colorblind-friendly-saturated-purple)";
+        $colors["BLUE"]   = "var(--colorblind-friendly-saturated-blue)";
         return $colors;
     }
 
