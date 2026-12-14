@@ -4,6 +4,7 @@ namespace app\controllers\admin;
 
 use app\controllers\AbstractController;
 use app\libraries\FileUtils;
+use app\libraries\Utils;
 use app\libraries\response\RedirectResponse;
 use app\libraries\routers\AccessControl;
 use app\libraries\response\MultiResponse;
@@ -95,6 +96,7 @@ class AutogradingConfigController extends AbstractController {
             if ($res === true) {
                 $zip->extractTo($target_dir);
                 $zip->close();
+                $this->unwrapSingleConfigFolder($target_dir);
             }
             else {
                 FileUtils::recursiveRmdir($target_dir);
@@ -129,6 +131,43 @@ class AutogradingConfigController extends AbstractController {
             null,
             new RedirectResponse($redirect_url)
         );
+    }
+
+    /**
+     * Zipping a folder puts its contents under one top-level folder, so if config.json is not at the
+     * root of the extracted zip but inside that single folder, move the folder's contents up a level.
+     */
+    private function unwrapSingleConfigFolder(string $dir): void {
+        $entries = array_diff(scandir($dir), ['.', '..']);
+        if (in_array('config.json', $entries, true)) {
+            return;
+        }
+        $ignored = array_merge(FileUtils::IGNORE_FOLDERS, FileUtils::IGNORE_FILES);
+        $ignored_entries = array_filter($entries, fn ($entry) => in_array(strtolower($entry), $ignored, true));
+        $entries = array_values(array_diff($entries, $ignored_entries));
+        if (count($entries) !== 1) {
+            return;
+        }
+        $inner = FileUtils::joinPaths($dir, $entries[0]);
+        if (is_link($inner) || !is_dir($inner) || !is_file(FileUtils::joinPaths($inner, 'config.json'))) {
+            return;
+        }
+        foreach ($ignored_entries as $entry) {
+            $path = FileUtils::joinPaths($dir, $entry);
+            if (is_dir($path) && !is_link($path)) {
+                FileUtils::recursiveRmdir($path);
+            }
+            else {
+                unlink($path);
+            }
+        }
+        // Rename first so a child with the same name as the folder can't collide with it.
+        $tmp = FileUtils::joinPaths($dir, '.unwrap_' . Utils::generateRandomString());
+        rename($inner, $tmp);
+        foreach (array_diff(scandir($tmp), ['.', '..']) as $entry) {
+            rename(FileUtils::joinPaths($tmp, $entry), FileUtils::joinPaths($dir, $entry));
+        }
+        rmdir($tmp);
     }
 
     /**
