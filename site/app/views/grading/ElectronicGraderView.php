@@ -1111,7 +1111,7 @@ HTML;
         // if this is a withdrawn student, we should display it first
         if (!$gradeable->isTeamAssignment() && $graded_gradeable->getSubmitter()->getUser()->getRegistrationType() === "withdrawn") {
             $error_message = [
-                "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                "color" => "var(--standard-red-orange)",
                 "message" => "Withdrawn Student"
             ];
         }
@@ -1123,20 +1123,20 @@ HTML;
                 $overridden_message .= " (Reason: " . $overridden_comment . ")";
             }
             $error_message = [
-                "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                "color" => "var(--standard-tangerine-yellow)",
                 "message" => $overridden_message
             ];
         }
         elseif ($graded_gradeable->getAutoGradedGradeable()->getActiveVersion() === LateDayInfo::STATUS_NO_ACTIVE_VERSION) {
             if ($graded_gradeable->getAutoGradedGradeable()->hasSubmission()) {
                 $error_message = [
-                    "color" => "var(--standard-creamsicle-orange)", // mango orange
+                    "color" => "var(--standard-red-orange)",
                     "message" => "Cancelled Submission"
                 ];
             }
             else {
                 $error_message = [
-                    "color" => "var(--standard-light-pink)", // lipstick pink (purple)
+                    "color" => "var(--standard-red-orange)",
                     "message" => "No Submission"
                 ];
             }
@@ -1156,14 +1156,14 @@ HTML;
             }
             else {
                 $error_message = [
-                    "color" => "var(--standard-red-orange)", // fire engine red
+                    "color" => "var(--standard-red-orange)",
                     "message" => "Bad Submission (No valid submission available)"
                 ];
             }
         }
         elseif ($late_status === LateDayInfo::STATUS_LATE) {
             $error_message = [
-                "color" => "var(--standard-medium-orange)", // fire engine red
+                "color" => "var(--standard-tangerine-yellow)",
                 "message" => "Late Submission (Using one or more late days)"
             ];
         }
@@ -1178,7 +1178,7 @@ HTML;
             // This would be more dynamic if $display_version_instance included an expected number, requires more database changes
             if ($pattern_match_flag === true) {
                 $error_message = [
-                    "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                    "color" => "var(--standard-tangerine-yellow)",
                     "message" => "Multiple files within submissions"
                 ];
             }
@@ -1581,6 +1581,11 @@ HTML;
                     $is_limited_access_grader = $this->core->getUser()->getGroup() === User::GROUP_LIMITED_ACCESS_GRADER;
                     $is_pdf = $graded_gradeable->getGradeable()->isPdfUpload();
                     $is_blind = $graded_gradeable->getGradeable()->getLimitedAccessBlind() === 2;
+
+                    // Peer graders and blind limited access graders don't get metadata files that can record who submitted
+                    if (($is_restricted_peer_grader || ($is_limited_access_grader && $is_blind)) && in_array($file['name'], FileUtils::BLIND_GRADER_HIDDEN_FILES, true)) {
+                        continue;
+                    }
 
                     if (!$skipping && !($is_limited_access_grader && ($is_pdf || $is_blind) && $file['name'] === 'upload.pdf')) {
                         if ($start_dir_name === "submissions") {
