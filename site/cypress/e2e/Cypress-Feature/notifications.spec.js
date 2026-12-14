@@ -187,8 +187,8 @@ describe('Test cases revolving around course notifications and sidebar badge cou
         // Ensure student starts with clean state (all existing notifications marked seen)
         cy.login('student');
         cy.visit(buildUrl(['sample', 'notifications']));
-        cy.get('body').then(($body) => {
-            if ($body.find('[data-testid="mark-seen-button"]').length > 0) {
+        cy.get('[data-testid="course-notifications-page"]').should('be.visible').then(($page) => {
+            if ($page.find('[data-testid="mark-seen-button"]').length > 0) {
                 cy.intercept('POST', '**/sample/notifications/seen').as('markSeen');
                 cy.get('[data-testid="mark-seen-button"]').click();
                 cy.wait('@markSeen').its('response.statusCode').should('eq', 200);
