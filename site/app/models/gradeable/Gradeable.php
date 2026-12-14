@@ -2276,7 +2276,7 @@ class Gradeable extends AbstractModel {
         if ($this->allowed_minutes === null) {
             return null;
         }
-        if (empty($this->allowed_minutes_overrides) || $this->allowed_minutes_overrides === []) {
+        if (empty($this->allowed_minutes_overrides)) {
             return $this->allowed_minutes;
         }
         if (isset($this->allowed_minutes_overrides[$user->getId()])) {
