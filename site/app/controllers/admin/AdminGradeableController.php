@@ -1821,8 +1821,10 @@ class AdminGradeableController extends AbstractController {
                 $errors[$prop] = "{$prop} must be a number";
                 continue;
             }
-            
-            $post_val = (int) $post_val;
+
+            if(in_array($prop, $numeric_properties, true) && $prop == 'team_size_max' && is_numeric($post_val)){
+                $post_val = (int) $post_val;
+            }
 
             if (in_array($prop, $array_properties, true)) {
                 $post_val = explode(',', $post_val);
