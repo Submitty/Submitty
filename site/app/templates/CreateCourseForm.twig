@@ -46,7 +46,7 @@
                 </label>
             </div>
             <div class="option-input col-md-6">
-                <textarea name='course_title' id='course_title' data-testid="course-title-input" class="required auto_save" style="overflow:hidden" placeholder="(Required)" required></textarea><br>
+                <textarea name='course_title' id='course_title' data-testid="course-title-input" class="required auto_save" style="overflow:hidden" placeholder="(Required)" maxlength="255" required></textarea><br>
                 <span class="information-type" style="overflow-wrap: anywhere">My Prior Course Codes:<br>
                                   {% for course in courses %}{{ course }}{% if not loop.last %}, {% endif %}{% endfor %}.</span>
             </div>

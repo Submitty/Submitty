@@ -178,6 +178,21 @@ class HomePageControllerTester extends BaseUnitTest {
         $this->assertEqualsCanonicalizing([$core->getUser(), [], [], [], [], [], 0], $response->web_response->parameters);
     }
 
+    public function testCreateCourseRejectsLongCourseCode() {
+        $core = $this->createMockCore([], ['access_faculty' => true]);
+        $controller = new HomePageController($core);
+        $_POST = [
+            'course_semester' => 'f24',
+            'course_title' => str_repeat('a', 256),
+            'head_instructor' => 'instructor',
+            'group_name' => 'group',
+        ];
+        $response = $controller->createCourse();
+        $_POST = [];
+        $this->assertEquals('fail', $response->json_response->json['status']);
+        $this->assertEquals('The course code must not exceed 255 characters.', $response->json_response->json['message']);
+    }
+
     public function testCreateCoursePage() {
         // student level
         $core = $this->createMockCore([], []);
