@@ -35,9 +35,6 @@ onMounted(() => {
     else if (pref === 'all') {
         showUnseenOnly.value = false;
     }
-    if (props.course) {
-        emit('badge-count-change', localUnseenCount.value);
-    }
 });
 
 function toggleUnseenOnly() {
@@ -74,14 +71,18 @@ function markSeen() {
             data: {
                 csrf_token: window.csrfToken,
             },
-            success: function () {
+            dataType: 'json',
+            success: function (response: { status: string; data: { unseen_count: number } }) {
+                if (response.status !== 'success' || !Number.isInteger(response.data?.unseen_count)) {
+                    return;
+                }
                 for (const n of localNotifications.value) {
                     if (!n.seen) {
                         n.seen = true;
                     }
                 }
-                localUnseenCount.value = 0;
-                emit('badge-count-change', 0);
+                localUnseenCount.value = response.data.unseen_count;
+                emit('badge-count-change', localUnseenCount.value);
             },
             error: function (err) {
                 console.error(err);
@@ -93,7 +94,7 @@ function markSeen() {
 // mark notification as seen without reloading
 function markIndividualSeen({ id, course }: { id: number; course: string }) {
     for (const n of localNotifications.value) {
-        if (n.id === id && n.course === course) {
+        if (!n.seen && n.id === id && n.course === course) {
             n.seen = true;
             localUnseenCount.value = Math.max(0, localUnseenCount.value - 1);
             emit('badge-count-change', localUnseenCount.value);
