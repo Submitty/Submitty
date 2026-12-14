@@ -10,7 +10,7 @@ describe('Notification', () => {
             if (win.$) {
                 win.$.ajax = (options) => {
                     if (options.success) {
-                        options.success({ status: 'success' });
+                        options.success({ status: 'success', data: { unseen_count: 2 } });
                     }
                 };
             }
@@ -42,7 +42,7 @@ describe('Notification', () => {
         cy.get('[data-testid="notification-text"]').should('contain.text', 'Forum announcement');
         cy.get('[data-testid="notification-seen-button"]').click();
 
-        cy.get('@markStub').should('have.been.calledWith', { id: 1, course: 'sample' });
+        cy.get('@markStub').should('have.been.calledWith', { id: 1, course: 'sample', unseenCount: 2 });
     });
 
     it('renders grading and team icons and handles enter key on mark-seen', () => {
@@ -68,7 +68,7 @@ describe('Notification', () => {
 
         cy.get('[data-testid="notification-icon-grading"]').should('exist');
         cy.get('[data-testid="notification-seen-button"]').trigger('keydown', { key: 'Enter' });
-        cy.get('@markStub').should('have.been.calledWith', { id: 2, course: 'sample' });
+        cy.get('@markStub').should('have.been.calledWith', { id: 2, course: 'sample', unseenCount: 2 });
     });
 
     it('handles home page mode with course link and home mark_seen ajax', () => {
