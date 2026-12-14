@@ -21,6 +21,7 @@ const emit = defineEmits<{
 }>();
 
 const showUnseenOnly = ref(true);
+const pending = ref(false);
 const initialUnseenCount = props.unseenCount >= 0
     ? props.unseenCount
     : props.notifications.filter((n) => !n.seen).length;
@@ -64,7 +65,8 @@ const visibleNotifications = computed(() =>
 
 function markSeen() {
     // Course Page
-    if (props.course) {
+    if (props.course && !pending.value) {
+        pending.value = true;
         $.ajax({
             url: buildCourseUrl(['notifications', 'seen']),
             type: 'POST',
@@ -73,7 +75,10 @@ function markSeen() {
             },
             dataType: 'json',
             success: function (response: { status: string; data: { unseen_count: number } }) {
-                if (response.status !== 'success' || !Number.isInteger(response.data?.unseen_count)) {
+                const remaining = response?.data?.unseen_count;
+                if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
+                    // Read back the saved state without repeating the write.
+                    window.location.reload();
                     return;
                 }
                 for (const n of localNotifications.value) {
@@ -81,22 +86,30 @@ function markSeen() {
                         n.seen = true;
                     }
                 }
-                localUnseenCount.value = response.data.unseen_count;
+                localUnseenCount.value = remaining;
                 emit('badge-count-change', localUnseenCount.value);
             },
-            error: function (err) {
-                console.error(err);
+            error: function (xhr, status) {
+                if (xhr.status >= 500 || status === 'parsererror') {
+                    window.location.reload();
+                }
+                else {
+                    console.error(xhr);
+                }
+            },
+            complete: function () {
+                pending.value = false;
             },
         });
     }
 }
 
 // mark notification as seen without reloading
-function markIndividualSeen({ id, course }: { id: number; course: string }) {
+function markIndividualSeen({ id, course, unseenCount }: { id: number; course: string; unseenCount?: number }) {
     for (const n of localNotifications.value) {
         if (!n.seen && n.id === id && n.course === course) {
             n.seen = true;
-            localUnseenCount.value = Math.max(0, localUnseenCount.value - 1);
+            localUnseenCount.value = unseenCount ?? Math.max(0, localUnseenCount.value - 1);
             emit('badge-count-change', localUnseenCount.value);
             break;
         }
@@ -145,6 +158,7 @@ function markAllSeen(courses: Record<string, unknown>[]) {
           v-if="notifications.length !== 0 && props.course"
           class="btn btn-primary"
           data-testid="mark-seen-button"
+          :disabled="pending"
           @click="markSeen"
         >
           Mark as seen
@@ -190,7 +204,9 @@ function markAllSeen(courses: Record<string, unknown>[]) {
       <SingleNotification
         :notification="n"
         :course="props.course"
-        @mark-individual="({ id, course }) => markIndividualSeen({ id, course })"
+        :pending="pending"
+        @pending-change="pending = $event"
+        @mark-individual="markIndividualSeen"
       />
     </div>
     <div
