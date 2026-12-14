@@ -1699,7 +1699,7 @@ class AdminGradeableController extends AbstractController {
         if (array_key_exists('peer_graders_list', $_POST) && is_string($_POST['peer_graders_list'])) {
             try {
                 $_POST['peer_graders_list'] = json_decode($_POST['peer_graders_list'], true, 512, JSON_THROW_ON_ERROR);
-                if (!is_array($_POST['peer_graders_list']) || empty($_POST['peer_graders_list'])) {
+                if (!is_array($_POST['peer_graders_list']) || count($_POST['peer_graders_list']) === 0) {
                     $this->core->getOutput()->renderJsonFail('Peer grading assignment list cannot be empty.');
                     return;
                 }

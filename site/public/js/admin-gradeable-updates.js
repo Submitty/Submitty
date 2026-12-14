@@ -946,8 +946,7 @@ function ajaxUpdateGradeableProperty(gradeable_id, p_values, successCallback, er
                 if (!container.is(':visible')) {
                     return;
                 }
-                jsonFile = jsonFile.filter(row => row.student && row.grader);
-                p_values['peer_graders_list'] = JSON.stringify(jsonFile);
+                p_values['peer_graders_list'] = JSON.stringify(jsonFile.filter((row) => row.student && row.grader));
                 setGradeableUpdateInProgress();
                 $.getJSON({
                     type: 'POST',
