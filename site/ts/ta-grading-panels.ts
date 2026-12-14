@@ -18,7 +18,8 @@ type PanelElement
         | 'grade_inquiry_info'
         | 'discussion_browser'
         | 'peer_info'
-        | 'notebook-view';
+        | 'notebook-view'
+        | 'peer_participation';
 
 let panelElements: Array<{ str: PanelElement; icon: string }> = [
     { str: 'autograding_results', icon: '.grading_toolbar .fa-list' },
@@ -33,6 +34,7 @@ let panelElements: Array<{ str: PanelElement; icon: string }> = [
     { str: 'discussion_browser', icon: '.grading_toolbar .fa-comment-alt' },
     { str: 'grade_inquiry_info', icon: '.grading_toolbar .grade_inquiry_icon' },
     { str: 'notebook-view', icon: '.grading_toolbar .fas fa-book-open' },
+    { str: 'peer_participation', icon: '.grading_toolbar .fa-clipboard-list' },
 ];
 
 // Width of mobile and Tablet screens width
@@ -137,22 +139,24 @@ export function toggleFullScreenMode() {
     saveTaLayoutDetails();
 }
 
+function activateTopBarButtons() {
+    panelElements.forEach((panel) => {
+        const panelIsVisible = $(`#${panel.str}`).is(':visible');
+        $(`#${panel.str}_btn`).toggleClass('active', panelIsVisible);
+        $(`#${panel.str}-btn`).toggleClass('active', panelIsVisible);
+    });
+}
+
 // Keep only those panels which are part of the two panel layout
 function setMultiPanelModeVisiblities() {
+    // Panels in positions the current layout doesn't use (e.g. the bottom ones
+    // after switching from 4 panels to 2) are remembered but stay hidden
+    const shownPanels = Object.keys(taLayoutDet.currentTwoPanels)
+        .filter((position) => taLayoutDet.currentActivePanels[position])
+        .map((position) => taLayoutDet.currentTwoPanels[position]);
     panelElements.forEach((panel) => {
-        const id_str = document.getElementById(`#${panel.str}_btn`)
-            ? `#${panel.str}_btn`
-            : `#${panel.str}-btn`;
-
-        if (
-            taLayoutDet.currentTwoPanels.leftTop === panel.str
-            || taLayoutDet.currentTwoPanels.leftBottom === panel.str
-            || taLayoutDet.currentTwoPanels.rightTop === panel.str
-            || taLayoutDet.currentTwoPanels.rightBottom === panel.str
-        ) {
+        if (shownPanels.includes(panel.str)) {
             $(`#${panel.str}`).toggle(true);
-            $(panel.icon).toggleClass('icon-selected', true);
-            $(id_str).toggleClass('active', true);
 
             // display notebook elements if we have it
             $(`#${panel.str}`)
@@ -164,10 +168,9 @@ function setMultiPanelModeVisiblities() {
         }
         else {
             $(`#${panel.str}`).toggle(false);
-            $(panel.icon).toggleClass('icon-selected', false);
-            $(id_str).toggleClass('active', false);
         }
     });
+    activateTopBarButtons();
 }
 
 // Handles the DOM manipulation to update the two panel layout
@@ -245,6 +248,13 @@ function checkForTwoPanelLayoutChange(
 ) {
     // update the global variable
     if (isPanelAdded) {
+        // A panel can only be in one position, so forget any other position it was
+        // remembered in (e.g. a bottom one that a smaller layout doesn't use)
+        for (const position in taLayoutDet.currentTwoPanels) {
+            if (taLayoutDet.currentTwoPanels[position] === panelId) {
+                taLayoutDet.currentTwoPanels[position] = null;
+            }
+        }
         taLayoutDet.currentTwoPanels[panelPosition!] = panelId;
     }
     else {
@@ -279,17 +289,12 @@ export function setPanelsVisibilities(
     position: string | null = null,
 ) {
     panelElements.forEach((panel) => {
-        const id_str = document.getElementById(`${panel.str}_btn`)
-            ? `#${panel.str}_btn`
-            : `#${panel.str}-btn`;
         if (panel.str === ele) {
             const eleVisibility
                 = forceVisible !== null
                     ? forceVisible
                     : !$(`#${panel.str}`).is(':visible');
             $(`#${panel.str}`).toggle(eleVisibility);
-            $(panel.icon).toggleClass('icon-selected', eleVisibility);
-            $(id_str).toggleClass('active', eleVisibility);
 
             // display notebook elements if we have it
             $(`#${panel.str}`)
@@ -325,8 +330,6 @@ export function setPanelsVisibilities(
         ) {
             // only hide those panels which are not given panel and not in taLayoutDet.currentTwoPanels if the twoPanelMode is enabled
             $(`#${panel.str}`).hide();
-            $(panel.icon).removeClass('icon-selected');
-            $(id_str).removeClass('active');
         }
     });
     // update the two-panels-layout if it's enabled
@@ -342,6 +345,8 @@ export function setPanelsVisibilities(
     if (position !== null) {
         $(`select#${ele}_select`).hide();
     }
+
+    activateTopBarButtons();
 }
 
 // Exchanges positions of left and right panels

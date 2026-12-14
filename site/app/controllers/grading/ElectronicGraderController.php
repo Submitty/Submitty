@@ -7,6 +7,8 @@ use app\libraries\DiffViewer;
 use app\libraries\GradeableType;
 use app\libraries\response\RedirectResponse;
 use app\libraries\routers\AccessControl;
+use app\models\gradeable\AutoGradedTestcase;
+use app\models\gradeable\AutoGradedVersion;
 use app\models\gradeable\Component;
 use app\models\gradeable\Gradeable;
 use app\models\gradeable\GradedComponent;
@@ -419,6 +421,12 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
+        // Keep in sync with ajaxGetStudentOutput
+        if (!$this->core->getAccess()->canI("autograding.load_checks", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view this output');
+            return;
+        }
+
         // get the requested version
         $version_instance = $this->tryGetVersion($graded_gradeable->getAutoGradedGradeable(), $version);
         if ($version_instance === false) {
@@ -428,6 +436,11 @@ class ElectronicGraderController extends AbstractController {
         // Get the requested testcase
         $testcase = $this->tryGetTestcase($version_instance, $index);
         if ($testcase === false) {
+            return;
+        }
+
+        if ($testcase->getTestcase()->isHidden() && !$this->canViewHiddenTestcase($gradeable, $graded_gradeable, $version_instance, $testcase)) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view this output');
             return;
         }
 
@@ -1173,7 +1186,7 @@ class ElectronicGraderController extends AbstractController {
         $show_export_teams_button = $show_edit_teams && (count($all_teams) == count($empty_teams));
         $past_grade_start_date = $gradeable->getDates()['grade_start_date'] < $this->core->getDateTimeNow();
 
-        $rawOverrides = $this->core->getQueries()->getRawUsersWithOverriddenGrades($gradeable->getId());
+        $rawOverrides = $peer ? [] : $this->core->getQueries()->getRawUsersWithOverriddenGrades($gradeable->getId());
         $overrides = [];
         $override_data = [];
         foreach ($rawOverrides as $o) {
@@ -1628,7 +1641,7 @@ class ElectronicGraderController extends AbstractController {
      * Ex: 13 teams in 3 sections will always give Section 1: 5 teams; Section 2: 4 teams;  Section 3: 4 teams
      */
     #[AccessControl(permission: "grading.electronic.submit_team_form")]
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/teams/randomize_rotating")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/teams/randomize_rotating", methods: ["POST"])]
     public function randomizeTeamRotatingSections($gradeable_id) {
         $gradeable = $this->tryGetGradeable($gradeable_id);
         if ($gradeable === false) {
@@ -2330,11 +2343,11 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
-        // Check if user has permission to view all peer grades
-        /*if ($all_peers) {
-            $this->core->getOutput()->renderJsonFail('Insufficient permissions to get view peer panel');
+        // Students can only view their own peer grades
+        if ($all_peers && !$grader->accessGrading()) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view all peer grades');
             return;
-        }*/
+        }
 
         // Get / create the TA grade
         $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
@@ -2372,7 +2385,7 @@ class ElectronicGraderController extends AbstractController {
         //remove non peer component scores from combined score to get the combined peer score
         $combined_peer_score = $combined_score - $ta_graded_gradeable->getTotalTaScore($this->core->getUser());
 
-        // If there is autograding, also send that information TODO: this should be restricted to non-peer
+        // If there is autograding, also send that information (peer graders get it removed below)
         if (count($gradeable->getAutogradingConfig()->getPersonalizedTestcases($submitter)) > 1) {
             // NOTE/REDESIGN FIXME: We might have autograding that is
             // penalty only.  The available positive autograding
@@ -2405,6 +2418,24 @@ class ElectronicGraderController extends AbstractController {
             $response_data['ta_grading_earned'] = $ta_graded_gradeable->getTotalScore(null);
             $response_data['user_group'] = $this->core->getUser()->getGroup();
             $response_data['peer_gradeable'] = false;
+        }
+
+        // Peer graders and students only get grades on peer components
+        if ($response_data['peer_only_grader'] || !$grader->accessGrading()) {
+            foreach ($gradeable->getComponents() as $component) {
+                if (!$component->isPeerComponent()) {
+                    unset($response_data['graded_components'][$component->getId()], $response_data['peer_scores'][$component->getId()]);
+                }
+            }
+            unset(
+                $response_data['ta_grading_earned'],
+                $response_data['auto_grading_total'],
+                $response_data['auto_grading_earned']
+            );
+        }
+        // Students also don't get other graders' comments or the combined peer score
+        if (!$grader->accessGrading()) {
+            unset($response_data['overall_comments'], $response_data['combined_peer_score']);
         }
 
         $response_data['anon_id'] = $graded_gradeable->getSubmitter()->getAnonId($gradeable->getId());
@@ -3448,16 +3479,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         try {
-            //display hidden testcases only if the user can view the entirety of this gradeable.
-            $can_view_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable]);
-
-            // For students, require that grades are released and the requested version is graded
-            // Also check that the specific hidden test case has "release_hidden_details" set to true
-            if ($can_view_hidden && $this->core->getUser()->getGroup() === User::GROUP_STUDENT) {
-                $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
-                $grades_released = (!$gradeable->isTaGrading() || $version_instance->getVersion() === $ta_graded_gradeable->getGradedVersion(false)) && $gradeable->isTaGradeReleased();
-                $can_view_hidden = $grades_released && $testcase->getTestcase()->isReleaseHiddenDetails();
-            }
+            $can_view_hidden = $this->canViewHiddenTestcase($gradeable, $graded_gradeable, $version_instance, $testcase);
             $popup_css = "diff-viewer.css";
             $this->core->getOutput()->renderJsonSuccess(
                 $this->core->getOutput()->renderTemplate(
@@ -3475,6 +3497,21 @@ class ElectronicGraderController extends AbstractController {
         catch (\Exception $e) {
             $this->core->getOutput()->renderJsonError($e->getMessage());
         }
+    }
+
+    /**
+     * Whether the current user may see a hidden test case's output for this submission.
+     * This needs autograding.show_hidden_cases. Students also need grades to be released (for the
+     * graded version, if the gradeable has TA grading) and the test case to have "release_hidden_details" set.
+     */
+    private function canViewHiddenTestcase(Gradeable $gradeable, GradedGradeable $graded_gradeable, AutoGradedVersion $version_instance, AutoGradedTestcase $testcase): bool {
+        $can_view_hidden = $this->core->getAccess()->canI("autograding.show_hidden_cases", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable]);
+        if ($can_view_hidden && $this->core->getUser()->getGroup() === User::GROUP_STUDENT) {
+            $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
+            $grades_released = (!$gradeable->isTaGrading() || $version_instance->getVersion() === $ta_graded_gradeable->getGradedVersion(false)) && $gradeable->isTaGradeReleased();
+            $can_view_hidden = $grades_released && $testcase->getTestcase()->isReleaseHiddenDetails();
+        }
+        return $can_view_hidden;
     }
 
     /**
@@ -4059,11 +4096,32 @@ class ElectronicGraderController extends AbstractController {
             $this->core->getOutput()->renderJsonError("This gradeable is not an electronic file gradeable");
             return null;
         }
-        $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id)->getGradeableId() == $gradeable_id;
+        // Students can only rate the peers who graded their own submission
+        if ($user_id !== $this->core->getUser()->getId()) {
+            $this->core->getOutput()->renderJsonFail("You can only give feedback on your own submission");
+            return null;
+        }
+        $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id);
         if ($graded_gradeable === false) {
             return null;
         }
-        if ($gradeable->setPeerFeedback($this->core->getQueries()->getUserFromAnon($grader_id, $gradeable_id)[$grader_id], $user_id, $feedback)) {
+        $grader_user_id = $this->core->getQueries()->getUserFromAnon($grader_id, $gradeable_id)[$grader_id] ?? null;
+        $grader = $grader_user_id === null ? null : $this->core->getQueries()->getUserById($grader_user_id);
+        $ta_graded_gradeable = $graded_gradeable->getTaGradedGradeable();
+        $graded_by_grader = false;
+        if ($grader !== null && $ta_graded_gradeable !== null) {
+            foreach ($gradeable->getPeerComponents() as $component) {
+                if ($ta_graded_gradeable->getGradedComponent($component, $grader) !== null) {
+                    $graded_by_grader = true;
+                    break;
+                }
+            }
+        }
+        if (!$graded_by_grader) {
+            $this->core->getOutput()->renderJsonFail("Invalid peer grader");
+            return null;
+        }
+        if ($gradeable->setPeerFeedback($grader_user_id, $user_id, $feedback)) {
             $this->core->getOutput()->renderJsonSuccess("Feedback successfully uploaded");
         }
         else {
