@@ -433,7 +433,7 @@ class OfficeHoursQueueController extends AbstractController {
             return new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']));
         }
         $this->core->getQueries()->changequeuecolor($_POST['color'], $queue_code);
-        $this->core->addSuccessMessage(($_POST['queue_state'] === "1" ? 'Closed' : 'Opened') . ' queue: "' . $queue_code . '"');
+        $this->core->addSuccessMessage("Queue color changed");
         $this->sendSocketMessage(['type' => 'toggle_queue']);
 
         return new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']));
