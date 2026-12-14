@@ -682,6 +682,11 @@ pre.CodeMirror-line {
     margin-bottom: 8px;
 }
 
-.peer-status-icon {
+/* Status icons match their label's color. The global .fas rules would make them faint
+   and recolor them on hover, as if they were clickable. */
+.fas.peer-status-icon,
+.fas.peer-status-icon:hover {
+    color: inherit;
+    cursor: inherit;
     margin-right: 4px;
 }
