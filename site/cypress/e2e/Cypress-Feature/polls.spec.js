@@ -155,6 +155,9 @@ describe('Test cases revolving around polls functionality', () => {
         cy.get('#chartContainer').contains('Shark');
         cy.get('#chartContainer').contains('Frog');
         cy.get('#chartContainer').contains('Snail');
+        // poll data must not be uploadable to Plotly Cloud from the chart toolbar
+        cy.get('#chartContainer .modebar-btn').should('exist');
+        cy.get('#chartContainer .modebar-btn[data-title="Share chart..."]').should('not.exist');
         cy.go('back');
 
         // go to poll 2 result page
