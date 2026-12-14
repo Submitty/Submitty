@@ -118,8 +118,13 @@ class NotificationController extends AbstractController {
      */
     #[Route("/courses/{_semester}/{_course}/notifications/seen", methods: ["POST"])]
     public function markAllNotificationsAsSeen() {
-        $this->core->getQueries()->markNotificationAsSeen($this->core->getUser()->getId(), -1);
-        return JsonResponse::getSuccessResponse(['success' => true]);
+        $user_id = $this->core->getUser()->getId();
+        $queries = $this->core->getQueries();
+        $queries->markNotificationAsSeen($user_id, -1);
+        return JsonResponse::getSuccessResponse([
+            'success' => true,
+            'unseen_count' => (int) $queries->getUnreadNotificationsCount($user_id, null)
+        ]);
     }
 
     /**
