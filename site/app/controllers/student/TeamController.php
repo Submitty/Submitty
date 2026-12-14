@@ -21,7 +21,7 @@ class TeamController extends AbstractController {
         return preg_match($pattern, $str) === 1;
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/new")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/new", methods: ["POST"])]
     public function createNewTeam($gradeable_id) {
         $user_id = $this->core->getUser()->getId();
 
@@ -84,7 +84,7 @@ class TeamController extends AbstractController {
         return $this->core->getOutput()->renderJsonSuccess();
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/leave")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/leave", methods: ["POST"])]
     public function leaveTeam($gradeable_id) {
         $user_id = $this->core->getUser()->getId();
 
@@ -354,7 +354,7 @@ class TeamController extends AbstractController {
         $this->core->redirect($return_url);
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/seek/new")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/seek/new", methods: ["POST"])]
     public function seekTeam($gradeable_id) {
         $user_id = $this->core->getUser()->getId();
         $message = $this->core->getUser()->getSeekMessage($gradeable_id);
@@ -412,7 +412,7 @@ class TeamController extends AbstractController {
         $this->core->redirect($return_url);
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/seek/message/remove")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/seek/message/remove", methods: ["POST"])]
     public function removeSeekMessage($gradeable_id) {
         $user_id = $this->core->getUser()->getId();
 
@@ -434,7 +434,7 @@ class TeamController extends AbstractController {
         $this->core->redirect($return_url);
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/seek/stop")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/seek/stop", methods: ["POST"])]
     public function stopSeekTeam($gradeable_id) {
         $user_id = $this->core->getUser()->getId();
 
