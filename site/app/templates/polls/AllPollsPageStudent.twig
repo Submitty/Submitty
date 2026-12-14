@@ -1,5 +1,16 @@
 <div class="content">
-    <h1> Polls </h1>
+    <div class="toolbar">
+        <div class="toolbar-left">
+            <h1> Polls </h1>
+        </div>
+        <div class="toolbar-right">
+            {% include "Vue.twig" with {
+                'type': 'component',
+                'name': 'FullScreenButton',
+                'events': { 'toggle': '(on) => { document.querySelector("#submitty-body")?.classList.toggle("full-screen-mode", on); }' }
+            } %}
+        </div>
+    </div>
     <hr/>
 
     <div class="dropdown-wrapper">
