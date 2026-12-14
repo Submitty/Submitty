@@ -32,7 +32,7 @@ class OfficeHoursQueueModel extends AbstractModel {
     'Purple' => 'var(--colorblind-pastel-purple)',
     'Blue' => 'var(--colorblind-pastel-blue)'
     ];
-    
+
     private $last_queue_details;
 
     // Stores all of the queues so we don't have to query data more than once

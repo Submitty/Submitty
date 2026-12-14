@@ -198,6 +198,7 @@
     --category-color-19: #e57fcf;
     --category-color-20: #c0c246;
 
+    /* pastel colorblind friendly colors */
     --colorblind-pastel-red: #ff746c;
     --colorblind-pastel-green: #77dd77;
     --colorblind-pastel-purple: #c9a0dc;
