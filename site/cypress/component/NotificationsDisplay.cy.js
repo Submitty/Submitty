@@ -42,22 +42,21 @@ describe('NotificationsDisplay', () => {
             if (win.$) {
                 win.$.ajax = (options) => {
                     if (options.success) {
-                        options.success({ status: 'success' });
+                        options.success({ status: 'success', data: { unseen_count: 0 } });
                     }
                 };
             }
         });
     });
 
-    it('emits badge-count-change on mount, on individual seen, and on mark-all-seen', () => {
+    it('emits badge-count-change only after individual and bulk updates', () => {
         mountWithEmitSpy(NotificationsDisplay, 'badge-count-change', {
             notifications: getSampleNotifications(),
             unseenCount: 2,
             course: true,
         }, 'badgeCountSpy');
 
-        // Emitted on mount with initial unseen count
-        cy.get('@badgeCountSpy').should('have.been.calledWith', 2);
+        cy.get('@badgeCountSpy').should('not.have.been.called');
         cy.get('[data-testid="notification-seen-button"]').should('have.length', 2);
 
         // Click mark seen on first individual notification
@@ -70,6 +69,39 @@ describe('NotificationsDisplay', () => {
         cy.get('@badgeCountSpy').should('have.been.calledWith', 0);
         cy.get('[data-testid="notification-seen-button"]').should('have.length', 0);
         cy.get('[data-testid="no-unseen-notifications-message"]').should('exist');
+    });
+
+    it('counts duplicate completions for one notification only once', () => {
+        cy.window().then((win) => {
+            win.$.ajax = (options) => {
+                options.success({ status: 'success' });
+                options.success({ status: 'success' });
+            };
+        });
+        mountWithEmitSpy(NotificationsDisplay, 'badge-count-change', {
+            notifications: getSampleNotifications(),
+            unseenCount: 2,
+            course: true,
+        }, 'badgeCountSpy');
+
+        cy.get('[data-testid="notification-seen-button"]').first().click();
+        cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 1);
+        cy.get('[data-testid="notification-seen-button"]').should('have.length', 1);
+    });
+
+    it('uses the remaining server count after marking all listed items seen', () => {
+        cy.window().then((win) => {
+            win.$.ajax = (options) => options.success({ status: 'success', data: { unseen_count: 1 } });
+        });
+        mountWithEmitSpy(NotificationsDisplay, 'badge-count-change', {
+            notifications: getSampleNotifications(),
+            unseenCount: 2,
+            course: true,
+        }, 'badgeCountSpy');
+
+        cy.get('[data-testid="mark-seen-button"]').click();
+        cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 1);
+        cy.get('[data-testid="no-unseen-notifications-message"]').should('not.exist');
     });
 
     it('retains unseen status and does not clear count when mark-seen request fails', () => {
@@ -102,9 +134,8 @@ describe('NotificationsDisplay', () => {
             course: true,
         }, 'badgeCountSpy');
 
-        // Derives 2 from notifications.filter(!seen).length
-        cy.get('@badgeCountSpy').should('have.been.calledWith', 2);
-        cy.get('[data-testid="notification-seen-button"]').should('have.length', 2);
+        cy.get('[data-testid="notification-seen-button"]').first().click();
+        cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 1);
     });
 
     it('toggles between Show All and Show Unseen Only and saves preference to localStorage', () => {
