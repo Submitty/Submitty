@@ -176,34 +176,14 @@ class ConfigurationController extends AbstractController {
                 return JsonResponse::getFailResponse($entry . ' is not a valid URL');
             }
         }
-        elseif ($name === 'course_repo_url') {
-            if (preg_match('/\s/', $entry)) {
-                return JsonResponse::getFailResponse('Repository URL cannot contain whitespace');
+        elseif (in_array($name, ['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'], true)) {
+            // Autosaving a repository field must apply exactly the rules Pull
+            // enforces, or the site stores a value the daemon then refuses.
+            $normalized = $this->normalizeCourseRepositorySetting($name, $entry);
+            if (array_key_exists('message', $normalized)) {
+                return JsonResponse::getFailResponse($normalized['message']);
             }
-            if ($entry !== '' && str_starts_with($entry, '-')) {
-                return JsonResponse::getFailResponse('Repository URL cannot start with "-"');
-            }
-        }
-        elseif ($name === 'course_repo_branch') {
-            $entry = trim($entry);
-            if ($entry === '') {
-                $entry = 'main';
-            }
-            if (!preg_match('/^[A-Za-z0-9._\/-]+$/', $entry) || str_contains($entry, '..') || str_starts_with($entry, '/') || str_starts_with($entry, '-')) {
-                return JsonResponse::getFailResponse('Invalid repository branch name');
-            }
-        }
-        elseif ($name === 'course_repo_subdirectory') {
-            $entry = trim($entry, " \t\n\r\0\x0B/");
-            if ($entry === '.') {
-                $entry = '';
-            }
-            if (str_contains($entry, '..')) {
-                return JsonResponse::getFailResponse('Repository subdirectory cannot contain ".."');
-            }
-            if ($entry !== '' && !preg_match('/^[A-Za-z0-9._\/-]+$/', $entry)) {
-                return JsonResponse::getFailResponse('Invalid repository subdirectory');
-            }
+            $entry = $normalized['value'];
         }
         elseif ($name === 'auto_rainbow_grades') {
             $entry = $entry === "true";

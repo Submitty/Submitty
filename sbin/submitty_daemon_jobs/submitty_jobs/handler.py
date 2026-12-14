@@ -68,6 +68,13 @@ class NewFileHandler(FileSystemEventHandler):
         # the job as complete.
         if name.startswith("PROCESSING_") or name.endswith(".tmp"):
             return
+        # A worker already holds this filename. Its completion path compares the
+        # job file with its PROCESSING_ copy and requeues when they differ, so
+        # dispatching now would run the same job in two workers that share one
+        # marker, and let either delete the other's files.
+        if Path(QUEUE_DIR, "PROCESSING_" + name).exists():
+            logMessage(f"job {name} is already being processed; leaving it to the running worker")
+            return
         self.queue.put(os.path.basename(path))
         logMessage(f"queue put {path}")
 
@@ -214,6 +221,9 @@ def main():
     queue = multiprocessing.Queue()
     for entry in QUEUE_DIR.iterdir():
         if entry.is_file():
+            # A staging file is an interrupted publish, not a job to run.
+            if entry.name.endswith(".tmp"):
+                continue
             if entry.name.startswith("PROCESSING_"):
                 cleanup_job(entry.name)
                 name = entry.name.split("PROCESSING_")[1]

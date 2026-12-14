@@ -30,7 +30,9 @@ class Utils {
      * step so the site never accepts a URL the worker will refuse.
      */
     public static function isAllowedCourseRepositoryUrl(string $url): bool {
-        if ($url === '' || preg_match('/\s/', $url) === 1 || str_starts_with($url, '-')) {
+        // \p{Z} and \p{C} cover the separators and control characters that
+        // Python's str.isspace() accepts, so both validators agree.
+        if ($url === '' || preg_match('/[\s\p{Z}\p{C}]/u', $url) === 1 || str_starts_with($url, '-')) {
             return false;
         }
         $lowered = strtolower($url);

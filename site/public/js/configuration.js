@@ -180,20 +180,32 @@ $(document).ready(() => {
         }
 
         if (queueStatus === 'queued' || queueStatus === 'processing') {
-            if (pollingHandle === null) {
-                pollingHandle = setInterval(fetchRepoStatus, 3000);
-            }
+            scheduleStatusCheck(3000);
         }
-        else if (pollingHandle !== null) {
-            clearInterval(pollingHandle);
-            pollingHandle = null;
+        else {
+            cancelStatusCheck();
         }
     }
 
     const MAX_STATUS_RETRIES = 3;
     let statusRetries = 0;
 
+    // A single pending timer at all times, so a retry and a poll can never both
+    // be outstanding and a cancelled poll stays cancelled.
+    function cancelStatusCheck() {
+        if (pollingHandle !== null) {
+            clearTimeout(pollingHandle);
+            pollingHandle = null;
+        }
+    }
+
+    function scheduleStatusCheck(delay) {
+        cancelStatusCheck();
+        pollingHandle = setTimeout(fetchRepoStatus, delay);
+    }
+
     function fetchRepoStatus() {
+        pollingHandle = null;
         $.ajax({
             url: buildCourseUrl(['config', 'course_repository', 'status']),
             type: 'GET',
@@ -212,16 +224,13 @@ $(document).ready(() => {
             error: function () {
                 statusRetries += 1;
                 if (statusRetries < MAX_STATUS_RETRIES) {
-                    setTimeout(fetchRepoStatus, 3000 * statusRetries);
+                    scheduleStatusCheck(3000 * statusRetries);
                     return;
                 }
                 // Give up rather than leave the page looking like a sync is
                 // still running, and let the instructor try again.
                 statusRetries = 0;
-                if (pollingHandle !== null) {
-                    clearInterval(pollingHandle);
-                    pollingHandle = null;
-                }
+                cancelStatusCheck();
                 stateElem.text('Could not read sync status.');
                 messageElem.text('The last request failed. Reload the page or try again.');
                 pullButton.prop('disabled', false);

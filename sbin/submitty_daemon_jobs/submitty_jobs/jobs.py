@@ -210,6 +210,9 @@ class SyncCourseRepo(CourseJob):
     # Git is given a deadline so that an unreachable or very slow remote cannot
     # hold a daemon worker open indefinitely.
     _GIT_TIMEOUT_SECONDS = 300
+    # One ref for whichever branch is configured, so switching between branches
+    # whose names nest (release -> release/v1) cannot hit a ref name collision.
+    _SYNC_REF = "refs/submitty/course-repo-sync"
     _SYLLABUS_BUCKETS = {
         "homework",
         "assignment",
@@ -517,6 +520,10 @@ class SyncCourseRepo(CourseJob):
     }
 
     @staticmethod
+    def _unclamped_gradeable_dates(values):
+        return dict(values)
+
+    @staticmethod
     def _clamp_gradeable_dates(values):
         values = dict(values)
         if values["grade_start_date"] < values["ta_view_start_date"]:
@@ -590,8 +597,12 @@ class SyncCourseRepo(CourseJob):
             "grade_inquiry_due_date", tonight + datetime.timedelta(days=21)
         )
 
-        # Ensure database constraints are satisfied.
-        clamped = self._clamp_gradeable_dates(
+        # Deliberately not clamped here. On an update the job first replaces
+        # omitted dates with the stored schedule; clamping against the relative
+        # defaults first would move dates the manifest set explicitly, and the
+        # later clamp cannot undo that. _sync_gradeables clamps once it holds
+        # the final set, for inserts and updates alike.
+        clamped = self._unclamped_gradeable_dates(
             {
                 "ta_view_start_date": ta_view_start_date,
                 "grade_start_date": grade_start_date,
@@ -917,12 +928,15 @@ class SyncCourseRepo(CourseJob):
                                 for field in omitted:
                                     if stored_dates[field] is not None:
                                         gradeable[field] = stored_dates[field]
-                                gradeable.update(
-                                    self._clamp_gradeable_dates(
-                                        {field: gradeable[field] for field in self._DATE_COLUMNS}
-                                    )
-                                )
 
+                    # One clamp, over the dates that will actually be written.
+                    gradeable.update(
+                        self._clamp_gradeable_dates(
+                            {field: gradeable[field] for field in self._DATE_COLUMNS}
+                        )
+                    )
+
+                    if exists:
                         conn.execute(update_gradeable_sql, gradeable)
                     else:
                         conn.execute(insert_gradeable_sql, gradeable)
@@ -1037,15 +1051,13 @@ class SyncCourseRepo(CourseJob):
                         "-C",
                         checkout_path,
                         "fetch",
-                        "--prune",
+                        "--force",
                         "origin",
-                        f"+refs/heads/{branch}:refs/remotes/origin/{branch}",
+                        f"+refs/heads/{branch}:{self._SYNC_REF}",
                     ]
                 )
-                run_and_log(
-                    [git_path, "-C", checkout_path, "checkout", "-B", branch, f"origin/{branch}"]
-                )
-                run_and_log([git_path, "-C", checkout_path, "reset", "--hard", f"origin/{branch}"])
+                run_and_log([git_path, "-C", checkout_path, "checkout", "--detach", self._SYNC_REF])
+                run_and_log([git_path, "-C", checkout_path, "reset", "--hard", self._SYNC_REF])
                 run_and_log([git_path, "-C", checkout_path, "clean", "-fd"])
             else:
                 if os.path.exists(checkout_path):
@@ -1129,10 +1141,10 @@ class SyncCourseRepo(CourseJob):
                                 updated_course_keys.append(key)
                             except RuntimeError as exc:
                                 warnings.append(f"Skipped invalid course setting '{key}': {exc}")
-                    if len(updated_course_keys) > 0:
-                        self._write_json_atomic(config_path, course_json)
                     if late_days_changed:
                         self._flush_late_day_cache(semester, course)
+                    if len(updated_course_keys) > 0:
+                        self._write_json_atomic(config_path, course_json)
             else:
                 warnings.append("Repository does not contain course.json at the configured root.")
 
