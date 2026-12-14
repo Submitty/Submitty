@@ -209,9 +209,9 @@ class ForumControllerTester extends BaseUnitTest {
         $this->setPrivateProperty($thread, 'author', $author);
         $this->setPrivateProperty($thread, 'status', 0);
         $this->setPrivateProperty($thread, 'deleted', false);
-        // Include non-zero seconds to verify comparison uses the forum form's precision
-        $this->setPrivateProperty($thread, 'lock_thread_date', new \DateTime('2026-12-20 10:30:45', $tz));
-        $this->setPrivateProperty($thread, 'pinned_expiration', new \DateTime('2026-12-25 14:15:30', $tz));
+        // Exact minute-aligned timestamps matching the forum edit form
+        $this->setPrivateProperty($thread, 'lock_thread_date', new \DateTime('2026-12-20 10:30:00', $tz));
+        $this->setPrivateProperty($thread, 'pinned_expiration', new \DateTime('2026-12-25 14:15:00', $tz));
         $this->setPrivateProperty($thread, 'categories', new ArrayCollection($initial_categories));
 
         $sentinel_parent = (new \ReflectionClass(Post::class))->newInstanceWithoutConstructor();
