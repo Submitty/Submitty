@@ -47,18 +47,23 @@ const mockNotifications = [
 ];
 
 describe('CourseNotificationsPage', () => {
-    it('mounts and passes computed unseen count to NotificationsDisplay and forwards badge-count-change', () => {
+    it('preserves the header count on mount and forwards individual updates', () => {
         mountWithEmitSpy(CourseNotificationsPage, 'badge-count-change', {
-            notifications: mockNotifications,
+            notifications: mockNotifications.map((n) => ({ ...n })),
         }, 'badgeSpy');
 
         cy.get('[data-testid="course-notifications-page"]').should('exist');
         cy.get('[data-testid="notifications-header"]').should('contain.text', 'Notifications');
         cy.get('[data-testid="notification-text"]').should('have.length', 2);
-        cy.get('@badgeSpy').should('have.been.calledWith', 2);
+        cy.get('@badgeSpy').should('not.have.been.called');
+        cy.window().then((win) => {
+            win.$.ajax = (options) => options.success({ status: 'success' });
+        });
+        cy.get('[data-testid="notification-seen-button"]').first().click();
+        cy.get('@badgeSpy').should('have.been.calledOnceWith', 1);
     });
 
-    it('computes unseen count as 0 and emits badge-count-change with 0 when all notifications are seen', () => {
+    it('does not clear the header on mount when all listed notifications are seen', () => {
         const allSeenNotifications = mockNotifications.map((n) => ({ ...n, seen: true }));
 
         mountWithEmitSpy(CourseNotificationsPage, 'badge-count-change', {
@@ -67,6 +72,6 @@ describe('CourseNotificationsPage', () => {
 
         cy.get('[data-testid="course-notifications-page"]').should('exist');
         cy.get('[data-testid="no-unseen-notifications-message"]').should('exist');
-        cy.get('@badgeSpy').should('have.been.calledWith', 0);
+        cy.get('@badgeSpy').should('not.have.been.called');
     });
 });
