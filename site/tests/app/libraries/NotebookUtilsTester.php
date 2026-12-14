@@ -393,14 +393,22 @@ class NotebookUtilsTester extends TestCase {
     }
 
     public function testInvalidJsonNotebookReturnsNoCells(): void {
-        $path = $this->writeRawFile('{"cells": [');
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+        try {
+            $path = $this->writeRawFile('{"cells": [');
 
-        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+            $result = NotebookUtils::jupyterToSubmittyNotebook($path);
 
-        $this->assertFalse($result['size_exceeded']);
-        $this->assertSame([], $result['cells']);
-        $this->assertSame(0, $result['skipped_content_count']);
-        $this->assertSame(0, $result['skipped_output_count']);
+            $this->assertFalse($result['size_exceeded']);
+            $this->assertSame([], $result['cells']);
+            $this->assertSame(0, $result['skipped_content_count']);
+            $this->assertSame(0, $result['skipped_output_count']);
+        }
+        finally {
+            restore_error_handler();
+        }
     }
 
     private function getNotebookPath(string $filename): string {
