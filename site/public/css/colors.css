@@ -176,6 +176,7 @@
     --peer-feedback-red-translucent: #800000b0;
     --peer-feedback-green: #008000;
 
+    /* darker colorblind friendly colors */
     --colorblind-friendly-saturated-red: #c40233;
     --colorblind-friendly-saturated-green: #008000;
     --colorblind-friendly-saturated-purple: #800080;
