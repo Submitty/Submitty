@@ -20,6 +20,9 @@ runs:
         rm -rf /usr/share/dotnet
         rm -rf /opt/ghc
         rm -rf "$AGENT_TOOLSDIRECTORY"
+        # The runner image installs Rust and nvm into /etc/skel, so every
+        # adduser that creates a home directory would copy them
+        sudo rm -rf /etc/skel/.rustup /etc/skel/.cargo /etc/skel/.nvm
         sudo apt-get clean
       shell: bash
     - uses: actions/checkout@v7
@@ -188,7 +191,15 @@ runs:
 
     - name: Set up apache
       run: |
-        sudo add-apt-repository ppa:ondrej/php
+        # setup-php installs PHP from prebuilt files that apt doesn't know about, so installing the
+        # php-fpm package needs a PHP repository: packages.sury.org, like setup_distro.sh
+        # (ppa:ondrej/php is frozen). setup-php adds packages.sury.org itself on some systems, and a
+        # second entry with a different keyring would make apt reject all sources, so check first.
+        if ! apt-get indextargets --no-release-info --format '$(REPO_URI)' | grep '^https://packages.sury.org/php' > /dev/null; then
+          curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
+          sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+          echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/php.list
+        fi
         sudo apt update
         sudo apt-get install \
           apache2 \
@@ -208,13 +219,23 @@ runs:
         sudo rm -rf /etc/apache2/sites-enabled/*
         sudo cp -f .setup/apache/submitty.conf /etc/apache2/sites-available/submitty.conf
         sudo sed -e "s/Require host __your_domain__/Require all granted/g" --in-place /etc/apache2/sites-available/submitty.conf
+        # Serve Submitty on port 1511 like the dev VM, and listen on nothing else.
+        # On some runner hosts apache failed to start when it listened on the
+        # default ports 80/443.
+        echo "Listen 1511" | sudo tee /etc/apache2/ports.conf
+        sudo sed -e "s/\*:80/*:1511/g" --in-place /etc/apache2/sites-available/submitty.conf
         sudo cp .setup/apache/www-data /etc/apache2/suexec/www-data
         sudo chmod 0640 /etc/apache2/suexec/www-data
         sudo a2ensite submitty
         sudo bash -c 'echo "export PATH=$PATH" >> /etc/apache2/envvars'
         sudo apache2ctl -t
         sudo service php${PHP_VER}-fpm restart
-        sudo service apache2 restart
+        sudo service apache2 restart || {
+          sudo ss -ltnp
+          sudo systemctl status apache2 --no-pager || true
+          sudo journalctl -xeu apache2 --no-pager | tail -50
+          exit 1
+        }
       shell: bash
 
     - name: Run git tests
