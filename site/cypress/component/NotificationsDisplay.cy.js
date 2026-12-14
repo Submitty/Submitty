@@ -42,7 +42,9 @@ describe('NotificationsDisplay', () => {
             if (win.$) {
                 win.$.ajax = (options) => {
                     if (options.success) {
-                        options.success({ status: 'success', data: { unseen_count: 0 } });
+                        const remaining = options.url.endsWith('/mark_seen') ? 1 : 0;
+                        options.success({ status: 'success', data: { unseen_count: remaining } });
+                        options.complete?.();
                     }
                 };
             }
@@ -74,8 +76,8 @@ describe('NotificationsDisplay', () => {
     it('counts duplicate completions for one notification only once', () => {
         cy.window().then((win) => {
             win.$.ajax = (options) => {
-                options.success({ status: 'success' });
-                options.success({ status: 'success' });
+                options.success({ status: 'success', data: { unseen_count: 1 } });
+                options.success({ status: 'success', data: { unseen_count: 1 } });
             };
         });
         mountWithEmitSpy(NotificationsDisplay, 'badge-count-change', {
@@ -102,6 +104,36 @@ describe('NotificationsDisplay', () => {
         cy.get('[data-testid="mark-seen-button"]').click();
         cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 1);
         cy.get('[data-testid="no-unseen-notifications-message"]').should('not.exist');
+    });
+
+    it('blocks overlapping course updates and allows retry after failure', () => {
+        let request;
+        cy.window().then((win) => {
+            win.$.ajax = (options) => {
+                request = options;
+            };
+        });
+        mountWithEmitSpy(NotificationsDisplay, 'badge-count-change', {
+            notifications: getSampleNotifications(),
+            unseenCount: 2,
+            course: true,
+        }, 'badgeCountSpy');
+
+        cy.get('[data-testid="mark-seen-button"]').click();
+        cy.get('[data-testid="mark-seen-button"]').should('be.disabled');
+        cy.get('[data-testid="notification-seen-button"]').first().should('be.disabled');
+        cy.then(() => {
+            request.error({ status: 403 }, 'error');
+            request.complete();
+        });
+        cy.get('@badgeCountSpy').should('not.have.been.called');
+        cy.get('[data-testid="mark-seen-button"]').should('be.enabled').click();
+        cy.then(() => {
+            request.success({ status: 'success', data: { unseen_count: 0 } });
+            request.complete();
+        });
+        cy.get('@badgeCountSpy').should('have.been.calledOnceWith', 0);
+        cy.get('[data-testid="mark-seen-button"]').should('be.enabled');
     });
 
     it('retains unseen status and does not clear count when mark-seen request fails', () => {
