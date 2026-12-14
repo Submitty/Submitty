@@ -204,36 +204,49 @@ $(document).ready(() => {
         pollingHandle = setTimeout(fetchRepoStatus, delay);
     }
 
+    // Every failure path lands here. Polling is a single one-shot timer, so a
+    // response we cannot read must either schedule the next check or surface an
+    // error; otherwise the poll stalls with the button stuck disabled.
+    function handleStatusFailure() {
+        statusRetries += 1;
+        if (statusRetries < MAX_STATUS_RETRIES) {
+            scheduleStatusCheck(3000 * statusRetries);
+            return;
+        }
+        // Give up rather than leave the page looking like a sync is
+        // still running, and let the instructor try again.
+        statusRetries = 0;
+        cancelStatusCheck();
+        stateElem.text('Could not read sync status.');
+        messageElem.text('The last request failed. Reload the page or try again.');
+        pullButton.prop('disabled', false);
+    }
+
     function fetchRepoStatus() {
         pollingHandle = null;
         $.ajax({
             url: buildCourseUrl(['config', 'course_repository', 'status']),
             type: 'GET',
             success: function (response) {
+                let parsed = null;
                 try {
-                    response = JSON.parse(response);
-                    if (response.status === 'success') {
-                        statusRetries = 0;
-                        renderRepoStatus(response.data);
-                    }
+                    parsed = JSON.parse(response);
                 }
                 catch (exc) {
-                    // Ignore parse errors and keep previous status text.
-                }
-            },
-            error: function () {
-                statusRetries += 1;
-                if (statusRetries < MAX_STATUS_RETRIES) {
-                    scheduleStatusCheck(3000 * statusRetries);
+                    handleStatusFailure();
                     return;
                 }
-                // Give up rather than leave the page looking like a sync is
-                // still running, and let the instructor try again.
+                if (parsed === null || typeof parsed !== 'object'
+                    || parsed.status !== 'success' || typeof parsed.data !== 'object'
+                    || parsed.data === null) {
+                    handleStatusFailure();
+                    return;
+                }
                 statusRetries = 0;
-                cancelStatusCheck();
-                stateElem.text('Could not read sync status.');
-                messageElem.text('The last request failed. Reload the page or try again.');
-                pullButton.prop('disabled', false);
+                renderRepoStatus(parsed.data);
+            },
+            error: function () {
+                handleStatusFailure();
             },
         });
     }

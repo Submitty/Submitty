@@ -415,6 +415,16 @@ class SyncCourseRepo(CourseJob):
             if parsed_url.scheme == "" or parsed_url.netloc == "":
                 raise RuntimeError("course_home_url must be an absolute URL")
             return value
+        if key in SyncCourseRepo._LATE_DAY_SETTINGS:
+            # Same policy the supported configuration endpoint enforces
+            # (ConfigurationController::updateConfiguration): a whole number
+            # from 0 to 10000. Without this a repository could persist a value
+            # the UI refuses, and the site would then load it as an integer.
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise RuntimeError(f"{key} must be a whole number")
+            if value < 0 or value > SyncCourseRepo._MAX_LATE_DAYS:
+                raise RuntimeError(f"{key} must be between 0 and {SyncCourseRepo._MAX_LATE_DAYS}")
+            return value
         return value
 
     @staticmethod
@@ -451,6 +461,40 @@ class SyncCourseRepo(CourseJob):
             engine.dispose()
 
     @staticmethod
+    def _pending_late_day_flush_path(course_path):
+        return os.path.join(course_path, "config", "course_repo_late_day_flush_pending")
+
+    @classmethod
+    def _invalidate_late_day_cache(cls, semester, course, course_path):
+        # Publish first, then invalidate. The new default is already in
+        # config.json when the DELETE runs, so a grading request that
+        # repopulates the cache in between computes from the new value rather
+        # than reviving the old one.
+        #
+        # The marker keeps the DELETE retryable: a database failure here would
+        # otherwise leave the new default on disk alongside balances computed
+        # from the old one, and a later pull of the same commit would report
+        # success without repairing them.
+        marker_path = cls._pending_late_day_flush_path(course_path)
+        with open(marker_path, "w", encoding="utf-8") as marker:
+            marker.write("1")
+            marker.flush()
+            os.fsync(marker.fileno())
+        cls._flush_late_day_cache(semester, course)
+        os.remove(marker_path)
+
+    @classmethod
+    def _complete_pending_late_day_flush(cls, semester, course, course_path):
+        # Run before any new work: an earlier pull may have published a default
+        # whose invalidation never completed. If this raises, the sync fails
+        # rather than reporting success over stale balances.
+        marker_path = cls._pending_late_day_flush_path(course_path)
+        if not os.path.exists(marker_path):
+            return
+        cls._flush_late_day_cache(semester, course)
+        os.remove(marker_path)
+
+    @staticmethod
     def _write_form_config(course_path, gradeable):
         due_date = gradeable["submission_due_date"].strftime("%Y-%m-%d %H:%M:%S%z")
         form_json = {
@@ -481,6 +525,18 @@ class SyncCourseRepo(CourseJob):
         SyncCourseRepo._write_json_atomic(queue_file, payload)
 
     @staticmethod
+    def _resolve_within(boundary, candidate, description):
+        # Every path the sync reads out of the checkout goes through here.
+        # Checking the content root alone is not enough: a repository can commit
+        # a symlink named "gradeables", "course.json" or an autograder config
+        # directory, and each of those is resolved independently of the root.
+        resolved_boundary = os.path.realpath(boundary)
+        resolved = os.path.realpath(candidate)
+        if os.path.commonpath([resolved_boundary, resolved]) != resolved_boundary:
+            raise RuntimeError(f"{description} escapes the repository checkout")
+        return resolved
+
+    @staticmethod
     def _resolve_autograding_path(manifest, gradeable_dir, repo_content_root):
         repo_content_root = os.path.realpath(repo_content_root)
         explicit_path = manifest.get("autograding_config_path")
@@ -488,10 +544,9 @@ class SyncCourseRepo(CourseJob):
             candidate = explicit_path.strip()
             if not os.path.isabs(candidate):
                 candidate = os.path.normpath(os.path.join(gradeable_dir, candidate))
-            candidate = os.path.realpath(candidate)
-            if os.path.commonpath([repo_content_root, candidate]) != repo_content_root:
-                raise RuntimeError("autograding_config_path escapes repository root")
-            return candidate
+            return SyncCourseRepo._resolve_within(
+                repo_content_root, candidate, "autograding_config_path"
+            )
 
         default_candidates = [
             os.path.join(gradeable_dir, "autograder"),
@@ -500,10 +555,12 @@ class SyncCourseRepo(CourseJob):
         ]
         for candidate in default_candidates:
             if os.path.isdir(candidate):
-                candidate = os.path.realpath(candidate)
-                if os.path.commonpath([repo_content_root, candidate]) != repo_content_root:
+                try:
+                    return SyncCourseRepo._resolve_within(
+                        repo_content_root, candidate, "autograding config directory"
+                    )
+                except RuntimeError:
                     continue
-                return candidate
         raise RuntimeError("No autograding config directory found for gradeable")
 
     # Manifest date field -> electronic_gradeable / gradeable column.
@@ -517,6 +574,21 @@ class SyncCourseRepo(CourseJob):
         "team_lock_date": "eg_team_lock_date",
         "grade_inquiry_start_date": "eg_grade_inquiry_start_date",
         "grade_inquiry_due_date": "eg_grade_inquiry_due_date",
+    }
+
+    # Student access policy the sync must not silently reset. Each of these
+    # defaults to the permissive value, so writing the default for a manifest
+    # that says nothing about them would lift a restriction the gradeable
+    # already enforced. Restoring it later cannot undo the disclosure.
+    # Mirrors the site's own late-day policy so both writers agree.
+    _LATE_DAY_SETTINGS = ("default_hw_late_days", "default_student_late_days")
+    _MAX_LATE_DAYS = 10000
+
+    _PRESERVED_ACCESS_COLUMNS = {
+        "student_view": "eg_student_view",
+        "student_view_after_grades": "eg_student_view_after_grades",
+        "student_download": "eg_student_download",
+        "student_submit": "eg_student_submit",
     }
 
     @staticmethod
@@ -554,7 +626,11 @@ class SyncCourseRepo(CourseJob):
         settings = self._json_or_dict(manifest.get("settings"))
         dates = self._json_or_dict(manifest.get("dates"))
 
+        provided_keys = set()
+
         def get_value(key, default=None):
+            if key in settings or key in manifest:
+                provided_keys.add(key)
             return settings.get(key, manifest.get(key, default))
 
         provided_dates = set()
@@ -684,6 +760,7 @@ class SyncCourseRepo(CourseJob):
 
         return {
             "provided_dates": sorted(provided_dates),
+            "provided_keys": sorted(provided_keys),
             "id": gradeable_id,
             "title": str(get_value("title", gradeable_id)),
             "instructions_url": str(get_value("instructions_url", "")),
@@ -717,7 +794,9 @@ class SyncCourseRepo(CourseJob):
             "student_submit": self._to_bool(get_value("student_submit", True), True),
             "has_due_date": self._to_bool(get_value("has_due_date", True), True),
             "has_release_date": self._to_bool(get_value("has_release_date", True), True),
-            "late_days": max(0, self._to_int(get_value("late_days", 0), 0)),
+            "late_days": min(
+                self._MAX_LATE_DAYS, max(0, self._to_int(get_value("late_days", 0), 0))
+            ),
             "late_submission_allowed": self._to_bool(
                 get_value("late_submission_allowed", True), True
             ),
@@ -734,7 +813,14 @@ class SyncCourseRepo(CourseJob):
         }
 
     def _sync_gradeables(
-        self, semester, course, course_path, gradeables_root, repo_content_root, warnings
+        self,
+        semester,
+        course,
+        course_path,
+        gradeables_root,
+        repo_content_root,
+        checkout_path,
+        warnings,
     ):
         try:
             from sqlalchemy import create_engine, text
@@ -745,6 +831,11 @@ class SyncCourseRepo(CourseJob):
 
         if not os.path.isdir(gradeables_root):
             return {"created": [], "updated": [], "synced": []}
+
+        # A repository can commit "gradeables" as a symlink to another course's
+        # checkout, so the directory being scanned is itself an input that has
+        # to resolve inside this course's checkout.
+        gradeables_root = self._resolve_within(checkout_path, gradeables_root, "gradeables")
 
         engine = create_engine(self._course_connection_string(semester, course))
         created = []
@@ -858,17 +949,30 @@ class SyncCourseRepo(CourseJob):
                     if not entry.is_dir():
                         continue
 
-                    manifest_path = os.path.join(entry.path, "gradeable.json")
+                    try:
+                        gradeable_dir = self._resolve_within(
+                            checkout_path, entry.path, f"gradeables/{entry.name}"
+                        )
+                    except RuntimeError as exc:
+                        warnings.append(f"gradeables/{entry.name} was skipped: {exc}")
+                        continue
+
+                    manifest_path = os.path.join(gradeable_dir, "gradeable.json")
                     if not os.path.isfile(manifest_path):
                         warnings.append(f"gradeables/{entry.name} is missing gradeable.json")
                         continue
 
                     try:
+                        manifest_path = self._resolve_within(
+                            checkout_path,
+                            manifest_path,
+                            f"gradeables/{entry.name}/gradeable.json",
+                        )
                         manifest = self._safe_read_json(manifest_path)
                         gradeable = self._normalize_gradeable_manifest(
                             manifest,
                             entry.name,
-                            entry.path,
+                            gradeable_dir,
                             repo_content_root,
                         )
                     except Exception as exc:
@@ -876,6 +980,7 @@ class SyncCourseRepo(CourseJob):
                         continue
 
                     provided_dates = set(gradeable.pop("provided_dates"))
+                    provided_keys = set(gradeable.pop("provided_keys"))
 
                     if gradeable["id"] in touched:
                         warnings.append(
@@ -928,6 +1033,56 @@ class SyncCourseRepo(CourseJob):
                                 for field in omitted:
                                     if stored_dates[field] is not None:
                                         gradeable[field] = stored_dates[field]
+
+                        # Same rule for student access: a manifest that does not
+                        # address file visibility or download must leave the
+                        # existing restrictions in place.
+                        omitted_access = [
+                            field
+                            for field in self._PRESERVED_ACCESS_COLUMNS
+                            if field not in provided_keys
+                        ]
+                        if omitted_access:
+                            access_columns = ", ".join(
+                                f"{self._PRESERVED_ACCESS_COLUMNS[field]} AS {field}"
+                                for field in omitted_access
+                            )
+                            stored_access = (
+                                conn.execute(
+                                    text(
+                                        f"SELECT {access_columns} FROM electronic_gradeable "
+                                        "WHERE g_id = :id"
+                                    ),
+                                    {"id": gradeable["id"]},
+                                )
+                                .mappings()
+                                .first()
+                            )
+                            if stored_access is not None:
+                                for field in omitted_access:
+                                    if stored_access[field] is not None:
+                                        gradeable[field] = stored_access[field]
+
+                        # Teamness cannot change on an existing gradeable. The
+                        # site model forbids it outright, and submission and
+                        # grading rows are keyed by team or by user to match, so
+                        # flipping it strands the existing work.
+                        stored_team = conn.execute(
+                            text(
+                                "SELECT eg_team_assignment FROM electronic_gradeable "
+                                "WHERE g_id = :id"
+                            ),
+                            {"id": gradeable["id"]},
+                        ).scalar()
+                        if stored_team is not None:
+                            if "team_assignment" in provided_keys and bool(stored_team) != bool(
+                                gradeable["team_assignment"]
+                            ):
+                                warnings.append(
+                                    f"gradeables/{entry.name} cannot change team_assignment on "
+                                    f"existing gradeable '{gradeable['id']}'; kept the current value."
+                                )
+                            gradeable["team_assignment"] = stored_team
 
                     # One clamp, over the dates that will actually be written.
                     gradeable.update(
@@ -1014,6 +1169,8 @@ class SyncCourseRepo(CourseJob):
             return result
 
         try:
+            self._complete_pending_late_day_flush(semester, course, course_path)
+
             course_json = self._safe_read_json(config_path)
             course_details = course_json.get("course_details", {})
             if not isinstance(course_details, dict):
@@ -1093,12 +1250,9 @@ class SyncCourseRepo(CourseJob):
             # The subdirectory cannot contain "..", but a symlink committed to the
             # repository could still point the content root outside the checkout,
             # and every later containment check is measured against this root.
-            resolved_checkout = os.path.realpath(checkout_path)
-            repo_content_root = os.path.realpath(repo_content_root)
-            if os.path.commonpath([resolved_checkout, repo_content_root]) != resolved_checkout:
-                raise RuntimeError(
-                    "Configured repository subdirectory escapes the repository checkout"
-                )
+            repo_content_root = self._resolve_within(
+                checkout_path, repo_content_root, "Configured repository subdirectory"
+            )
 
             warnings = []
             updated_course_keys = []
@@ -1106,6 +1260,9 @@ class SyncCourseRepo(CourseJob):
 
             course_manifest = os.path.join(repo_content_root, "course.json")
             if os.path.isfile(course_manifest):
+                course_manifest = self._resolve_within(
+                    checkout_path, course_manifest, "course.json"
+                )
                 manifest_json = self._safe_read_json(course_manifest)
                 if not isinstance(manifest_json, dict):
                     raise RuntimeError("course.json must be a JSON object")
@@ -1141,10 +1298,10 @@ class SyncCourseRepo(CourseJob):
                                 updated_course_keys.append(key)
                             except RuntimeError as exc:
                                 warnings.append(f"Skipped invalid course setting '{key}': {exc}")
-                    if late_days_changed:
-                        self._flush_late_day_cache(semester, course)
                     if len(updated_course_keys) > 0:
                         self._write_json_atomic(config_path, course_json)
+                    if late_days_changed:
+                        self._invalidate_late_day_cache(semester, course, course_path)
             else:
                 warnings.append("Repository does not contain course.json at the configured root.")
 
@@ -1155,6 +1312,7 @@ class SyncCourseRepo(CourseJob):
                 course_path,
                 gradeables_root,
                 repo_content_root,
+                checkout_path,
                 warnings,
             )
 
@@ -1457,7 +1615,7 @@ class CreateCourse(AbstractJob):
         )
 
         with log_file_path.open("w") as output_file:
-            subprocess.run(
+            create_result = subprocess.run(
                 [
                     "sudo",
                     "/usr/local/submitty/sbin/create_course.sh",
@@ -1469,6 +1627,7 @@ class CreateCourse(AbstractJob):
                 stdout=output_file,
                 stderr=output_file,
             )
+            course_created = create_result.returncode == 0
             subprocess.run(
                 [
                     "sudo",
@@ -1493,7 +1652,19 @@ class CreateCourse(AbstractJob):
                     stderr=output_file,
                 )
 
-            if repo_url != "":
+            if repo_url != "" and not course_created:
+                # create_course.sh writes config/config.json before it touches
+                # the database, and it deletes the master courses row when the
+                # initial migration fails. The leftover file is therefore not
+                # proof that the course exists. Without this check a refused
+                # creation would rewrite an existing course's repository
+                # settings and queue a pull against it.
+                print(
+                    "Skipping initial course repository sync: course creation reported "
+                    f"failure (exit status {create_result.returncode}).",
+                    file=output_file,
+                )
+            elif repo_url != "":
                 course_config_path = os.path.join(
                     DATA_DIR, "courses", semester, course, "config", "config.json"
                 )
