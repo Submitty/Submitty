@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    'mark-individual': [payload: { id: number; course: string; unseenCount?: number }];
+    'mark-individual': [payload: { id: number; course: string; unseenCount: number }];
     'pending-change': [pending: boolean];
 }>();
 
@@ -32,60 +32,42 @@ function goToCourseNotifications(course: string) {
 }
 
 function markSeen(course: string, id: number) {
-    // Course Page
-    if (props.course) {
-        if (props.pending) {
-            return;
-        }
-        emit('pending-change', true);
-        $.ajax({
-            url: buildCourseUrl(['notifications', 'mark_seen']),
-            type: 'POST',
-            data: {
-                course: course,
-                notification_id: id,
-                csrf_token: window.csrfToken,
-            },
-            dataType: 'json',
-            success: function (response: { status: string; data: { unseen_count: number } }) {
-                const remaining = response?.data?.unseen_count;
-                if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
-                    window.location.reload();
-                    return;
-                }
-                emit('mark-individual', { id, course, unseenCount: remaining });
-            },
-            error: function (xhr, status) {
-                if (xhr.status >= 500 || status === 'parsererror') {
-                    window.location.reload();
-                }
-                else {
-                    console.error(xhr);
-                }
-            },
-            complete: function () {
-                emit('pending-change', false);
-            },
-        });
+    if (props.pending) {
+        return;
     }
-    // Home Page
-    else {
-        $.ajax({
-            url: buildUrl(['home', 'mark_seen']),
-            type: 'POST',
-            data: {
-                course: course,
-                notification_id: id,
-                csrf_token: window.csrfToken,
-            },
-            success: function () {
-                emit('mark-individual', { id, course });
-            },
-            error: function (err) {
-                console.error(err);
-            },
-        });
-    }
+    emit('pending-change', true);
+    $.ajax({
+        url: props.course
+            ? buildCourseUrl(['notifications', 'mark_seen'])
+            : buildUrl(['home', 'mark_seen']),
+        type: 'POST',
+        data: {
+            course,
+            term: props.notification.term,
+            notification_id: id,
+            csrf_token: window.csrfToken,
+        },
+        dataType: 'json',
+        success: function (response: { status: string; data: { unseen_count: number } }) {
+            const remaining = response?.data?.unseen_count;
+            if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
+                window.location.reload();
+                return;
+            }
+            emit('mark-individual', { id, course, unseenCount: remaining });
+        },
+        error: function (xhr, status) {
+            if (xhr.status >= 500 || status === 'parsererror') {
+                window.location.reload();
+            }
+            else {
+                console.error(xhr);
+            }
+        },
+        complete: function () {
+            emit('pending-change', false);
+        },
+    });
 }
 </script>
 <template>
