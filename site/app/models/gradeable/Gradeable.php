@@ -570,8 +570,12 @@ class Gradeable extends AbstractModel {
         $bad_rows = [];
         $self_grade_rows = [];
         foreach ($input as $row_num => $vals) {
-            if (!isset($vals["student"]) || $vals["student"] === '' ||
-                !isset($vals["grader"]) || $vals["grader"] === '') {
+            if (
+                !isset($vals["student"]) 
+                || $vals["student"] === '' 
+                || !isset($vals["grader"]) 
+                || $vals["grader"] === ''
+            ) {
                 array_push($bad_rows, "Row " . ($row_num + 1));
                 continue;
             }
