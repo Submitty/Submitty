@@ -104,29 +104,22 @@ function markSeen() {
     }
 }
 
-// mark notification as seen without reloading
-function markIndividualSeen({ id, course, unseenCount }: { id: number; course: string; unseenCount?: number }) {
-    for (const n of localNotifications.value) {
-        if (!n.seen && n.id === id && n.course === course) {
-            n.seen = true;
-            localUnseenCount.value = unseenCount ?? Math.max(0, localUnseenCount.value - 1);
-            emit('badge-count-change', localUnseenCount.value);
-            break;
-        }
+function markIndividualSeen(notification: Notification, unseenCount: number) {
+    if (!notification.seen) {
+        notification.seen = true;
+        localUnseenCount.value = unseenCount;
+        emit('badge-count-change', unseenCount);
     }
 }
 
-// mark specified course notifications as seen without reloading
-function markAllSeen(courses: Record<string, unknown>[]) {
-    for (const { term, course, count } of courses) {
-        localUnseenCount.value = Math.max(0, localUnseenCount.value - Number(count));
-        for (const n of localNotifications.value) {
-            if (n.term === term && n.course === course) {
-                n.seen = true;
-            }
+function markAllSeen(courses: { term: string; course: string }[], unseenCount: number) {
+    for (const n of localNotifications.value) {
+        if (courses.some(({ term, course }) => term === n.term && course === n.course)) {
+            n.seen = true;
         }
     }
-    emit('badge-count-change', localUnseenCount.value);
+    localUnseenCount.value = unseenCount;
+    emit('badge-count-change', unseenCount);
 }
 
 </script>
@@ -165,8 +158,9 @@ function markAllSeen(courses: Record<string, unknown>[]) {
         </button>
         <MarkSeenPopup
           v-if="notifications.length !== 0 && !props.course"
-          data-testid="mark-seen-popup"
-          @mark-all="({ courses }) => markAllSeen(courses)"
+          :pending="pending"
+          @pending-change="pending = $event"
+          @mark-all="markAllSeen($event.courses, $event.unseenCount)"
         />
         <a
           v-if="props.course"
@@ -196,7 +190,7 @@ function markAllSeen(courses: Record<string, unknown>[]) {
     </p>
     <div
       v-for="n in visibleNotifications"
-      :key="n.id"
+      :key="[n.term, n.course, n.id].join(':')"
       class="notification"
       :class="{ unseen: !n.seen }"
       data-testid="notification-item-wrapper"
@@ -206,7 +200,7 @@ function markAllSeen(courses: Record<string, unknown>[]) {
         :course="props.course"
         :pending="pending"
         @pending-change="pending = $event"
-        @mark-individual="markIndividualSeen"
+        @mark-individual="markIndividualSeen(n, $event.unseenCount)"
       />
     </div>
     <div
