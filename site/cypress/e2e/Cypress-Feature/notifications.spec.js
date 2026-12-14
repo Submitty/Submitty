@@ -174,7 +174,10 @@ describe('Test cases revolving around course notifications and sidebar badge cou
                 if ($body.find(`[data-testid="thread-list-item"]:contains("${title}")`).length > 0) {
                     cy.get('[data-testid="thread-list-item"]').contains(title).click();
                     cy.get('[data-testid="thread-dropdown"]').first().click();
+                    cy.intercept('POST', '**/sample/forum/posts/delete').as('deleteThread');
                     cy.get('[data-testid="delete-post-button"]').first().click({ force: true });
+                    cy.wait('@deleteThread').its('response.statusCode').should('eq', 200);
+                    cy.location('pathname').should('eq', `/${buildUrl(['sample', 'forum'])}`);
                 }
             });
         });
@@ -186,7 +189,9 @@ describe('Test cases revolving around course notifications and sidebar badge cou
         cy.visit(buildUrl(['sample', 'notifications']));
         cy.get('body').then(($body) => {
             if ($body.find('[data-testid="mark-seen-button"]').length > 0) {
+                cy.intercept('POST', '**/sample/notifications/seen').as('markSeen');
                 cy.get('[data-testid="mark-seen-button"]').click();
+                cy.wait('@markSeen').its('response.statusCode').should('eq', 200);
             }
         });
         cy.logout();
