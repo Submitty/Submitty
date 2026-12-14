@@ -177,7 +177,10 @@ class AutogradingConfigController extends AbstractController {
         if (!@rename($inner, $tmp)) {
             return false;
         }
-        foreach (array_diff(scandir($tmp), ['.', '..']) as $entry) {
+        // Move config.json last: until it is at the root, the upload is rejected if selected.
+        $moves = array_diff(scandir($tmp), ['.', '..', 'config.json']);
+        $moves[] = 'config.json';
+        foreach ($moves as $entry) {
             if (!@rename(FileUtils::joinPaths($tmp, $entry), FileUtils::joinPaths($dir, $entry))) {
                 return false;
             }
@@ -195,13 +198,12 @@ class AutogradingConfigController extends AbstractController {
         $target_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "config_upload");
         $counter = count(scandir($target_dir)) - 1;
         $try_dir = FileUtils::joinPaths($target_dir, $counter);
-        while (is_dir($try_dir)) {
+        // mkdir fails if another upload created the directory first, so the one returned belongs to this request.
+        while (!@mkdir($try_dir) && file_exists($try_dir)) {
             $counter++;
             $try_dir = FileUtils::joinPaths($target_dir, $counter);
         }
-        $target_dir = $try_dir;
-        FileUtils::createDir($target_dir);
-        return $target_dir;
+        return $try_dir;
     }
 
     /**

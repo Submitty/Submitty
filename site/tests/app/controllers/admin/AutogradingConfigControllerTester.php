@@ -9,9 +9,15 @@ use app\models\gradeable\Gradeable;
 use tests\BaseUnitTest;
 
 class AutogradingConfigControllerTester extends BaseUnitTest {
+    use \phpmock\phpunit\PHPMock;
+
     private string $course_path;
     private string $upload_dir;
     private AutogradingConfigController $controller;
+
+    public static function setUpBeforeClass(): void {
+        self::defineFunctionMock('app\\controllers\\admin', 'mkdir');
+    }
 
     public function setUp(): void {
         $this->course_path = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
@@ -127,12 +133,33 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
         $unwrap = new \ReflectionMethod(AutogradingConfigController::class, 'unwrapSingleConfigFolder');
         try {
             $this->assertFalse($unwrap->invoke($this->controller, $dir));
+            // config.json moves last, so a partial move never looks like a complete config.
+            $this->assertFileDoesNotExist(FileUtils::joinPaths($dir, 'config.json'));
         }
         finally {
             foreach (glob(FileUtils::joinPaths($dir, '.unwrap_*', 'test_input')) as $path) {
                 chmod($path, 0755);
             }
         }
+    }
+
+    public function testCreateConfigDirectorySkipsDirectoryTakenByAnotherUpload(): void {
+        $other_upload = FileUtils::joinPaths($this->upload_dir, '1', 'config.json');
+        $mkdir = $this->getFunctionMock('app\\controllers\\admin', 'mkdir');
+        $mkdir->expects($this->exactly(2))->willReturnCallback(function (string $dir) use ($other_upload): bool {
+            if (!file_exists($other_upload)) {
+                // Another upload creates the directory between this request choosing it and creating it.
+                \mkdir($dir);
+                file_put_contents($other_upload, '{}');
+                return false;
+            }
+            return \mkdir($dir);
+        });
+
+        $path = $this->controller->createConfigDirectory();
+        $this->assertSame(FileUtils::joinPaths($this->upload_dir, '2'), $path);
+        $this->assertSame([], $this->listDir($path));
+        $this->assertSame(['config.json'], $this->listDir(dirname($other_upload)));
     }
 
     public function testSingleConfigFileUpload(): void {
