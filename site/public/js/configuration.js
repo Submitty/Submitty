@@ -190,6 +190,9 @@ $(document).ready(() => {
         }
     }
 
+    const MAX_STATUS_RETRIES = 3;
+    let statusRetries = 0;
+
     function fetchRepoStatus() {
         $.ajax({
             url: buildCourseUrl(['config', 'course_repository', 'status']),
@@ -198,12 +201,30 @@ $(document).ready(() => {
                 try {
                     response = JSON.parse(response);
                     if (response.status === 'success') {
+                        statusRetries = 0;
                         renderRepoStatus(response.data);
                     }
                 }
                 catch (exc) {
                     // Ignore parse errors and keep previous status text.
                 }
+            },
+            error: function () {
+                statusRetries += 1;
+                if (statusRetries < MAX_STATUS_RETRIES) {
+                    setTimeout(fetchRepoStatus, 3000 * statusRetries);
+                    return;
+                }
+                // Give up rather than leave the page looking like a sync is
+                // still running, and let the instructor try again.
+                statusRetries = 0;
+                if (pollingHandle !== null) {
+                    clearInterval(pollingHandle);
+                    pollingHandle = null;
+                }
+                stateElem.text('Could not read sync status.');
+                messageElem.text('The last request failed. Reload the page or try again.');
+                pullButton.prop('disabled', false);
             },
         });
     }

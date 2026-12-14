@@ -385,7 +385,24 @@ class SyncCourseRepo(CourseJob):
         return {}
 
     @staticmethod
-    def _normalize_course_detail_setting(key, value):
+    def _normalize_course_detail_setting(key, value, current=None):
+        # Config::setConfigValues() treats a null as a missing required setting
+        # and refuses to load the course, so a manifest must never be able to
+        # blank one out. Keeping the value's type in step with what is already
+        # stored also stops, say, a string landing in a boolean setting.
+        if value is None:
+            raise RuntimeError("value cannot be null")
+        if isinstance(current, bool):
+            if not isinstance(value, bool):
+                raise RuntimeError("value must be a boolean")
+        elif isinstance(current, (int, float)) and not isinstance(value, bool):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise RuntimeError("value must be a number")
+        elif isinstance(current, str) and not isinstance(value, str):
+            raise RuntimeError("value must be a string")
+        elif isinstance(current, (list, dict)) and not isinstance(value, type(current)):
+            raise RuntimeError(f"value must be a {type(current).__name__}")
+
         if key == "course_home_url":
             if value == "":
                 return ""
@@ -396,6 +413,39 @@ class SyncCourseRepo(CourseJob):
                 raise RuntimeError("course_home_url must be an absolute URL")
             return value
         return value
+
+    @staticmethod
+    def _course_connection_string(semester, course):
+        database_config = SyncCourseRepo._safe_read_json(os.path.join(CONFIG_PATH, "database.json"))
+        db_host = database_config["database_host"]
+        db_port = database_config["database_port"]
+        db_user = database_config["database_course_user"]
+        db_pass = database_config["database_course_password"]
+        db_name = f"submitty_{semester}_{course}"
+
+        if os.path.isdir(db_host):
+            return (
+                f"postgresql://{quote_plus(db_user)}:{quote_plus(db_pass)}"
+                f"@/{db_name}?host={quote_plus(db_host)}"
+            )
+        return (
+            f"postgresql://{quote_plus(db_user)}:{quote_plus(db_pass)}"
+            f"@{db_host}:{db_port}/{db_name}"
+        )
+
+    @staticmethod
+    def _flush_late_day_cache(semester, course):
+        # Mirrors ConfigurationController: cached late-day events hold a
+        # remaining-days figure computed from the old default, and LateDays
+        # trusts the cache instead of recalculating.
+        from sqlalchemy import create_engine, text
+
+        engine = create_engine(SyncCourseRepo._course_connection_string(semester, course))
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("DELETE FROM late_day_cache"))
+        finally:
+            engine.dispose()
 
     @staticmethod
     def _write_form_config(course_path, gradeable):
@@ -453,6 +503,36 @@ class SyncCourseRepo(CourseJob):
                 return candidate
         raise RuntimeError("No autograding config directory found for gradeable")
 
+    # Manifest date field -> electronic_gradeable / gradeable column.
+    _DATE_COLUMNS = {
+        "ta_view_start_date": "g_ta_view_start_date",
+        "grade_start_date": "g_grade_start_date",
+        "grade_due_date": "g_grade_due_date",
+        "grade_released_date": "g_grade_released_date",
+        "submission_open_date": "eg_submission_open_date",
+        "submission_due_date": "eg_submission_due_date",
+        "team_lock_date": "eg_team_lock_date",
+        "grade_inquiry_start_date": "eg_grade_inquiry_start_date",
+        "grade_inquiry_due_date": "eg_grade_inquiry_due_date",
+    }
+
+    @staticmethod
+    def _clamp_gradeable_dates(values):
+        values = dict(values)
+        if values["grade_start_date"] < values["ta_view_start_date"]:
+            values["grade_start_date"] = values["ta_view_start_date"]
+        if values["grade_due_date"] < values["grade_start_date"]:
+            values["grade_due_date"] = values["grade_start_date"]
+        if values["grade_released_date"] < values["grade_due_date"]:
+            values["grade_released_date"] = values["grade_due_date"]
+        if values["submission_due_date"] < values["submission_open_date"]:
+            values["submission_due_date"] = values["submission_open_date"]
+        if values["team_lock_date"] > values["submission_due_date"]:
+            values["team_lock_date"] = values["submission_due_date"]
+        if values["grade_inquiry_due_date"] < values["grade_inquiry_start_date"]:
+            values["grade_inquiry_due_date"] = values["grade_inquiry_start_date"]
+        return values
+
     def _normalize_gradeable_manifest(
         self, manifest, directory_name, gradeable_dir, repo_content_root
     ):
@@ -470,8 +550,13 @@ class SyncCourseRepo(CourseJob):
         def get_value(key, default=None):
             return settings.get(key, manifest.get(key, default))
 
+        provided_dates = set()
+
         def get_date(key, fallback):
-            return self._parse_datetime(dates.get(key, manifest.get(key, None)), fallback)
+            raw = dates.get(key, manifest.get(key, None))
+            if raw is not None:
+                provided_dates.add(key)
+            return self._parse_datetime(raw, fallback)
 
         gradeable_id = str(manifest.get("id", directory_name)).strip()
         if gradeable_id == "":
@@ -506,18 +591,28 @@ class SyncCourseRepo(CourseJob):
         )
 
         # Ensure database constraints are satisfied.
-        if grade_start_date < ta_view_start_date:
-            grade_start_date = ta_view_start_date
-        if grade_due_date < grade_start_date:
-            grade_due_date = grade_start_date
-        if grade_released_date < grade_due_date:
-            grade_released_date = grade_due_date
-        if submission_due_date < submission_open_date:
-            submission_due_date = submission_open_date
-        if team_lock_date > submission_due_date:
-            team_lock_date = submission_due_date
-        if grade_inquiry_due_date < grade_inquiry_start_date:
-            grade_inquiry_due_date = grade_inquiry_start_date
+        clamped = self._clamp_gradeable_dates(
+            {
+                "ta_view_start_date": ta_view_start_date,
+                "grade_start_date": grade_start_date,
+                "grade_due_date": grade_due_date,
+                "grade_released_date": grade_released_date,
+                "submission_open_date": submission_open_date,
+                "submission_due_date": submission_due_date,
+                "team_lock_date": team_lock_date,
+                "grade_inquiry_start_date": grade_inquiry_start_date,
+                "grade_inquiry_due_date": grade_inquiry_due_date,
+            }
+        )
+        ta_view_start_date = clamped["ta_view_start_date"]
+        grade_start_date = clamped["grade_start_date"]
+        grade_due_date = clamped["grade_due_date"]
+        grade_released_date = clamped["grade_released_date"]
+        submission_open_date = clamped["submission_open_date"]
+        submission_due_date = clamped["submission_due_date"]
+        team_lock_date = clamped["team_lock_date"]
+        grade_inquiry_start_date = clamped["grade_inquiry_start_date"]
+        grade_inquiry_due_date = clamped["grade_inquiry_due_date"]
 
         vcs = self._to_bool(get_value("vcs", False), False)
         vcs_partial_path = (
@@ -577,6 +672,7 @@ class SyncCourseRepo(CourseJob):
                         limited_access_blind = 1
 
         return {
+            "provided_dates": sorted(provided_dates),
             "id": gradeable_id,
             "title": str(get_value("title", gradeable_id)),
             "instructions_url": str(get_value("instructions_url", "")),
@@ -639,19 +735,7 @@ class SyncCourseRepo(CourseJob):
         if not os.path.isdir(gradeables_root):
             return {"created": [], "updated": [], "synced": []}
 
-        database_config = self._safe_read_json(os.path.join(CONFIG_PATH, "database.json"))
-        db_host = database_config["database_host"]
-        db_port = database_config["database_port"]
-        db_user = database_config["database_course_user"]
-        db_pass = database_config["database_course_password"]
-        db_name = f"submitty_{semester}_{course}"
-
-        if os.path.isdir(db_host):
-            conn_string = f"postgresql://{quote_plus(db_user)}:{quote_plus(db_pass)}@/{db_name}?host={quote_plus(db_host)}"
-        else:
-            conn_string = f"postgresql://{quote_plus(db_user)}:{quote_plus(db_pass)}@{db_host}:{db_port}/{db_name}"
-
-        engine = create_engine(conn_string)
+        engine = create_engine(self._course_connection_string(semester, course))
         created = []
         updated = []
         synced = []
@@ -780,6 +864,8 @@ class SyncCourseRepo(CourseJob):
                         warnings.append(f"gradeables/{entry.name} could not be processed: {exc}")
                         continue
 
+                    provided_dates = set(gradeable.pop("provided_dates"))
+
                     if gradeable["id"] in touched:
                         warnings.append(
                             f"Duplicate gradeable id '{gradeable['id']}' encountered; skipping duplicate entry."
@@ -789,6 +875,54 @@ class SyncCourseRepo(CourseJob):
 
                     exists = gradeable["id"] in existing_gradeables
                     if exists:
+                        # The sync only understands electronic gradeables. Treating
+                        # a numeric or checkpoint gradeable that happens to share an
+                        # id as an update would silently retype it and attach
+                        # electronic metadata to a record that cannot carry it.
+                        stored_type = conn.execute(
+                            text("SELECT g_gradeable_type FROM gradeable WHERE g_id = :id"),
+                            {"id": gradeable["id"]},
+                        ).scalar()
+                        if stored_type is not None and int(stored_type) != 0:
+                            warnings.append(
+                                f"gradeables/{entry.name} matches existing non-electronic "
+                                f"gradeable '{gradeable['id']}'; skipped."
+                            )
+                            touched.discard(gradeable["id"])
+                            continue
+
+                        # A manifest that says nothing about a date must not move
+                        # it: the defaults are relative to now, so re-pulling the
+                        # same commit would otherwise walk the dates forward.
+                        omitted = [
+                            field for field in self._DATE_COLUMNS if field not in provided_dates
+                        ]
+                        if omitted:
+                            columns = ", ".join(
+                                f"{self._DATE_COLUMNS[field]} AS {field}" for field in omitted
+                            )
+                            stored_dates = (
+                                conn.execute(
+                                    text(
+                                        f"SELECT {columns} FROM gradeable "
+                                        "LEFT JOIN electronic_gradeable USING (g_id) "
+                                        "WHERE g_id = :id"
+                                    ),
+                                    {"id": gradeable["id"]},
+                                )
+                                .mappings()
+                                .first()
+                            )
+                            if stored_dates is not None:
+                                for field in omitted:
+                                    if stored_dates[field] is not None:
+                                        gradeable[field] = stored_dates[field]
+                                gradeable.update(
+                                    self._clamp_gradeable_dates(
+                                        {field: gradeable[field] for field in self._DATE_COLUMNS}
+                                    )
+                                )
+
                         conn.execute(update_gradeable_sql, gradeable)
                     else:
                         conn.execute(insert_gradeable_sql, gradeable)
@@ -944,9 +1078,19 @@ class SyncCourseRepo(CourseJob):
                 raise RuntimeError(
                     "Configured repository subdirectory does not exist in the pulled repository"
                 )
+            # The subdirectory cannot contain "..", but a symlink committed to the
+            # repository could still point the content root outside the checkout,
+            # and every later containment check is measured against this root.
+            resolved_checkout = os.path.realpath(checkout_path)
+            repo_content_root = os.path.realpath(repo_content_root)
+            if os.path.commonpath([resolved_checkout, repo_content_root]) != resolved_checkout:
+                raise RuntimeError(
+                    "Configured repository subdirectory escapes the repository checkout"
+                )
 
             warnings = []
             updated_course_keys = []
+            late_days_changed = False
 
             course_manifest = os.path.join(repo_content_root, "course.json")
             if os.path.isfile(course_manifest):
@@ -973,14 +1117,22 @@ class SyncCourseRepo(CourseJob):
                     for key, value in manifest_course_details.items():
                         if key in allowed_keys and key not in protected_keys:
                             try:
-                                course_json["course_details"][key] = (
-                                    self._normalize_course_detail_setting(key, value)
+                                normalized = self._normalize_course_detail_setting(
+                                    key, value, course_details.get(key)
                                 )
+                                if (
+                                    key == "default_student_late_days"
+                                    and normalized != course_details.get(key)
+                                ):
+                                    late_days_changed = True
+                                course_json["course_details"][key] = normalized
                                 updated_course_keys.append(key)
                             except RuntimeError as exc:
                                 warnings.append(f"Skipped invalid course setting '{key}': {exc}")
                     if len(updated_course_keys) > 0:
                         self._write_json_atomic(config_path, course_json)
+                    if late_days_changed:
+                        self._flush_late_day_cache(semester, course)
             else:
                 warnings.append("Repository does not contain course.json at the configured root.")
 

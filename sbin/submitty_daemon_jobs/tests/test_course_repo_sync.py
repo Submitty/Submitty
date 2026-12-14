@@ -80,6 +80,51 @@ class TestCourseRepoSync(unittest.TestCase):
         self.assertTrue(SyncCourseRepo._validate_repo_url("http://user@host/repo.git"))
         self.assertTrue(SyncCourseRepo._validate_repo_url("ssh://git@github.com/owner/repo.git"))
 
+    def test_normalize_course_detail_setting_rejects_null(self):
+        # Config::setConfigValues() treats null as a missing required setting.
+        with self.assertRaisesRegex(RuntimeError, "cannot be null"):
+            SyncCourseRepo._normalize_course_detail_setting("course_name", None, "Sample")
+
+    def test_normalize_course_detail_setting_keeps_the_stored_type(self):
+        with self.assertRaisesRegex(RuntimeError, "must be a string"):
+            SyncCourseRepo._normalize_course_detail_setting("course_name", 7, "Sample")
+        with self.assertRaisesRegex(RuntimeError, "must be a boolean"):
+            SyncCourseRepo._normalize_course_detail_setting("forum_enabled", "yes", True)
+        with self.assertRaisesRegex(RuntimeError, "must be a number"):
+            SyncCourseRepo._normalize_course_detail_setting("default_student_late_days", "3", 2)
+        self.assertEqual(
+            SyncCourseRepo._normalize_course_detail_setting("course_name", "Course 1", "Sample"),
+            "Course 1",
+        )
+        self.assertEqual(
+            SyncCourseRepo._normalize_course_detail_setting("default_student_late_days", 5, 2), 5
+        )
+
+    def test_clamp_gradeable_dates_orders_the_schedule(self):
+        import datetime
+
+        base = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+        day = datetime.timedelta(days=1)
+        clamped = SyncCourseRepo._clamp_gradeable_dates(
+            {
+                "ta_view_start_date": base + 5 * day,
+                "grade_start_date": base,
+                "grade_due_date": base,
+                "grade_released_date": base,
+                "submission_open_date": base + 2 * day,
+                "submission_due_date": base,
+                "team_lock_date": base + 9 * day,
+                "grade_inquiry_start_date": base + 3 * day,
+                "grade_inquiry_due_date": base,
+            }
+        )
+        self.assertEqual(clamped["grade_start_date"], base + 5 * day)
+        self.assertEqual(clamped["grade_due_date"], base + 5 * day)
+        self.assertEqual(clamped["grade_released_date"], base + 5 * day)
+        self.assertEqual(clamped["submission_due_date"], base + 2 * day)
+        self.assertEqual(clamped["team_lock_date"], base + 2 * day)
+        self.assertEqual(clamped["grade_inquiry_due_date"], base + 3 * day)
+
     def test_sanitize_sync_text_redacts_repo_url(self):
         url = "https://token@github.com/owner/repo.git"
         self.assertEqual(

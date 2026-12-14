@@ -9,6 +9,43 @@ use Ds\Set;
  */
 class Utils {
     /**
+     * Transports a course repository may be fetched over. "file://" and bare
+     * local paths would let a course pull any repository readable by the
+     * daemon, and "ext::" hands git a command to run.
+     */
+    const ALLOWED_REPO_SCHEMES = ['https://', 'http://', 'ssh://', 'git://'];
+    /** scp-style shorthand, e.g. git@github.com:owner/repo.git */
+    const SCP_LIKE_REPO_PATTERN = '#^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$#';
+    /**
+     * "user:password@host" in the authority of a scheme URL. Git turns this
+     * into HTTP Basic credentials, so it may only ride on an encrypted
+     * transport.
+     */
+    const URL_CREDENTIALS_PATTERN = '#^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@#';
+
+    /**
+     * Whether a course repository URL may be handed to git.
+     *
+     * Mirrors SyncCourseRepo._validate_repo_url in the daemon; keep the two in
+     * step so the site never accepts a URL the worker will refuse.
+     */
+    public static function isAllowedCourseRepositoryUrl(string $url): bool {
+        if ($url === '' || preg_match('/\s/', $url) === 1 || str_starts_with($url, '-')) {
+            return false;
+        }
+        $lowered = strtolower($url);
+        if (preg_match(self::URL_CREDENTIALS_PATTERN, $url) === 1 && !str_starts_with($lowered, 'https://')) {
+            return false;
+        }
+        foreach (self::ALLOWED_REPO_SCHEMES as $scheme) {
+            if (str_starts_with($lowered, $scheme)) {
+                return true;
+            }
+        }
+        return preg_match(self::SCP_LIKE_REPO_PATTERN, $url) === 1;
+    }
+
+    /**
      * Defines a new default str_pad that's useful for things like parts of a datetime
      *
      * @param mixed  $string

@@ -5,6 +5,7 @@ namespace app\controllers\admin;
 use app\controllers\AbstractController;
 use app\exceptions\FileReadException;
 use app\libraries\FileUtils;
+use app\libraries\Utils;
 use app\libraries\response\JsonResponse;
 use app\libraries\routers\AccessControl;
 use app\libraries\response\MultiResponse;
@@ -23,15 +24,6 @@ class ConfigurationController extends AbstractController {
     const NO_SELF_REGISTER = 0; // Self registration disabled
     const REQUEST_SELF_REGISTER = 1; // Self registration allowed, users request and instructors can approve
     const ALL_SELF_REGISTER = 2; // Self registration allowed, and all users who register are automatically added
-    // Only network transports are accepted for a course repository. "file://" and
-    // bare local paths would let a course pull any repository readable by the
-    // daemon, and "ext::" hands git a command to run.
-    const ALLOWED_REPO_SCHEMES = ['https://', 'http://', 'ssh://', 'git://'];
-    // scp-style shorthand, e.g. git@github.com:owner/repo.git
-    const SCP_LIKE_REPO_PATTERN = '#^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$#';
-    // "user:password@host" in the authority of a scheme URL, which git sends as
-    // HTTP Basic credentials: only allowed where the transport encrypts them.
-    const URL_CREDENTIALS_PATTERN = '#^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@#';
 
     /**
      * @return MultiResponse
@@ -126,10 +118,18 @@ class ConfigurationController extends AbstractController {
         if (!isset($_POST['name'])) {
             return JsonResponse::getFailResponse('Name of config value not provided');
         }
+        if (!is_string($_POST['name'])) {
+            return JsonResponse::getFailResponse('Name of config value must be a string');
+        }
         $name = $_POST['name'];
 
         if (!isset($_POST['entry'])) {
             return JsonResponse::getFailResponse('Name of config entry not provided');
+        }
+        // An array-valued entry would reach trim() and raise a TypeError rather
+        // than returning a validation failure.
+        if (!is_string($_POST['entry'])) {
+            return JsonResponse::getFailResponse('Config entry must be a string');
         }
         $entry = $_POST['entry'];
 
@@ -274,7 +274,7 @@ class ConfigurationController extends AbstractController {
         if (str_starts_with($repo_url, '-')) {
             return JsonResponse::getFailResponse('Repository URL cannot start with "-"');
         }
-        if (!self::isAllowedRepositoryUrl($repo_url)) {
+        if (!Utils::isAllowedCourseRepositoryUrl($repo_url)) {
             return JsonResponse::getFailResponse('Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form');
         }
 
@@ -351,6 +351,9 @@ class ConfigurationController extends AbstractController {
             if (!array_key_exists($field, $_POST)) {
                 continue;
             }
+            if (!is_string($_POST[$field])) {
+                return JsonResponse::getFailResponse("{$field} must be a string");
+            }
             $normalized = $this->normalizeCourseRepositorySetting($field, $_POST[$field]);
             if (array_key_exists('message', $normalized)) {
                 return JsonResponse::getFailResponse($normalized['message']);
@@ -370,20 +373,12 @@ class ConfigurationController extends AbstractController {
         return null;
     }
 
-    private static function isAllowedRepositoryUrl(string $url): bool {
-        $lowered = strtolower($url);
-        if (preg_match(self::URL_CREDENTIALS_PATTERN, $url) === 1 && !str_starts_with($lowered, 'https://')) {
-            return false;
-        }
-        foreach (self::ALLOWED_REPO_SCHEMES as $scheme) {
-            if (str_starts_with($lowered, $scheme)) {
-                return true;
-            }
-        }
-        return preg_match(self::SCP_LIKE_REPO_PATTERN, $url) === 1;
-    }
-
     private function normalizeCourseRepositorySetting(string $name, string $entry): array {
+        // json_encode() returns false on invalid UTF-8, which would leave the
+        // daemon with an empty job file while the request reported success.
+        if (!mb_check_encoding($entry, 'UTF-8')) {
+            return ['message' => "{$name} must be valid UTF-8"];
+        }
         if ($name === 'course_repo_url') {
             if (preg_match('/\s/', $entry)) {
                 return ['message' => 'Repository URL cannot contain whitespace'];
@@ -391,7 +386,7 @@ class ConfigurationController extends AbstractController {
             if ($entry !== '' && str_starts_with($entry, '-')) {
                 return ['message' => 'Repository URL cannot start with "-"'];
             }
-            if ($entry !== '' && !self::isAllowedRepositoryUrl($entry)) {
+            if ($entry !== '' && !Utils::isAllowedCourseRepositoryUrl($entry)) {
                 return ['message' => 'Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form'];
             }
             return ['value' => $entry];
