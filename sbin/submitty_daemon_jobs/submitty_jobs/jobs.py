@@ -197,7 +197,11 @@ class RunGenerateRepos(CourseGradeableJob):
 class SyncCourseRepo(CourseJob):
     _BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
     _SUBDIR_PATTERN = re.compile(r"^[A-Za-z0-9._/-]*$")
-    _GRADEABLE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+    # A leading "-" would be consumed as an option by the assignment
+    # generator's argparse, leaving no gradeable selector, so clean/build
+    # instructions would apply to every form in the course. Shell quoting
+    # does not help: argparse parses its own argv.
+    _GRADEABLE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]*$")
     # Only network transports are accepted. "file://" and bare local paths would
     # let a course pull any git repository readable by the daemon, including
     # another course's data, and "ext::" hands git a command to run.
@@ -465,23 +469,16 @@ class SyncCourseRepo(CourseJob):
         return os.path.join(course_path, "config", "course_repo_late_day_flush_pending")
 
     @classmethod
-    def _invalidate_late_day_cache(cls, semester, course, course_path):
-        # Publish first, then invalidate. The new default is already in
-        # config.json when the DELETE runs, so a grading request that
-        # repopulates the cache in between computes from the new value rather
-        # than reviving the old one.
-        #
-        # The marker keeps the DELETE retryable: a database failure here would
-        # otherwise leave the new default on disk alongside balances computed
-        # from the old one, and a later pull of the same commit would report
-        # success without repairing them.
+    def _arm_late_day_flush(cls, course_path):
+        # Written before the new default is published, so there is no window in
+        # which config.json holds the new value while no retry marker exists.
+        # An interruption after this point always leaves the marker behind, and
+        # the next pull must finish the invalidation before reporting success.
         marker_path = cls._pending_late_day_flush_path(course_path)
         with open(marker_path, "w", encoding="utf-8") as marker:
             marker.write("1")
             marker.flush()
             os.fsync(marker.fileno())
-        cls._flush_late_day_cache(semester, course)
-        os.remove(marker_path)
 
     @classmethod
     def _complete_pending_late_day_flush(cls, semester, course, course_path):
@@ -589,6 +586,13 @@ class SyncCourseRepo(CourseJob):
         "student_view_after_grades": "eg_student_view_after_grades",
         "student_download": "eg_student_download",
         "student_submit": "eg_student_submit",
+        # Grading anonymity belongs here for the same reason: these default to
+        # the unblinded value, so a manifest that says nothing about them would
+        # write that default over an existing blind setting. An identity already
+        # shown to a grader cannot be taken back by restoring the setting later.
+        "instructor_blind": "eg_instructor_blind",
+        "limited_access_blind": "eg_limited_access_blind",
+        "peer_blind": "eg_peer_blind",
     }
 
     @staticmethod
@@ -758,9 +762,8 @@ class SyncCourseRepo(CourseJob):
                     else:
                         limited_access_blind = 1
 
-        return {
+        normalized = {
             "provided_dates": sorted(provided_dates),
-            "provided_keys": sorted(provided_keys),
             "id": gradeable_id,
             "title": str(get_value("title", gradeable_id)),
             "instructions_url": str(get_value("instructions_url", "")),
@@ -811,6 +814,13 @@ class SyncCourseRepo(CourseJob):
             "hidden_files": "",
             "autograding_config_path": autograding_config_path,
         }
+
+        # Capture this only now. A dict literal evaluates its values in source
+        # order, so reading provided_keys inside the literal above snapshotted
+        # the set before the get_value() calls in that same literal had run,
+        # leaving it empty and making every preserved setting look omitted.
+        normalized["provided_keys"] = sorted(provided_keys)
+        return normalized
 
     def _sync_gradeables(
         self,
@@ -898,7 +908,10 @@ class SyncCourseRepo(CourseJob):
                 eg_is_repository=EXCLUDED.eg_is_repository,
                 eg_vcs_partial_path=EXCLUDED.eg_vcs_partial_path,
                 eg_vcs_host_type=EXCLUDED.eg_vcs_host_type,
-                eg_team_assignment=EXCLUDED.eg_team_assignment,
+                -- eg_team_assignment is deliberately absent: teamness is applied
+                -- on insert only. The site model forbids changing it, and
+                -- submission and grading rows are keyed by team or by user to
+                -- match, so a flip would strand existing work.
                 eg_max_team_size=EXCLUDED.eg_max_team_size,
                 eg_team_lock_date=EXCLUDED.eg_team_lock_date,
                 eg_use_ta_grading=EXCLUDED.eg_use_ta_grading,
@@ -1298,10 +1311,12 @@ class SyncCourseRepo(CourseJob):
                                 updated_course_keys.append(key)
                             except RuntimeError as exc:
                                 warnings.append(f"Skipped invalid course setting '{key}': {exc}")
+                    if late_days_changed:
+                        self._arm_late_day_flush(course_path)
                     if len(updated_course_keys) > 0:
                         self._write_json_atomic(config_path, course_json)
                     if late_days_changed:
-                        self._invalidate_late_day_cache(semester, course, course_path)
+                        self._complete_pending_late_day_flush(semester, course, course_path)
             else:
                 warnings.append("Repository does not contain course.json at the configured root.")
 

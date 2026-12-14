@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import json
 import os
 import tempfile
 import unittest
@@ -135,26 +136,36 @@ class TestCourseRepoSync(unittest.TestCase):
             "fatal: could not read <repo_url>",
         )
 
-    def test_invalidate_late_day_cache_clears_marker_on_success(self):
+    def test_arm_late_day_flush_writes_marker_before_publication(self):
         with tempfile.TemporaryDirectory() as course_path:
             os.makedirs(os.path.join(course_path, "config"))
             marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            self.assertFalse(os.path.exists(marker))
+            SyncCourseRepo._arm_late_day_flush(course_path)
+            # Armed before config.json is rewritten, so an interruption between
+            # publication and the DELETE always leaves a marker to retry from.
+            self.assertTrue(os.path.exists(marker))
+
+    def test_arm_then_complete_clears_the_marker(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            SyncCourseRepo._arm_late_day_flush(course_path)
             with mock.patch.object(SyncCourseRepo, "_flush_late_day_cache") as flush:
-                SyncCourseRepo._invalidate_late_day_cache("f26", "sample", course_path)
+                SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
             flush.assert_called_once_with("f26", "sample")
             self.assertFalse(os.path.exists(marker))
 
-    def test_invalidate_late_day_cache_keeps_marker_when_delete_fails(self):
+    def test_armed_marker_survives_a_failed_flush(self):
         with tempfile.TemporaryDirectory() as course_path:
             os.makedirs(os.path.join(course_path, "config"))
             marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            SyncCourseRepo._arm_late_day_flush(course_path)
             with mock.patch.object(
                 SyncCourseRepo, "_flush_late_day_cache", side_effect=RuntimeError("db down")
             ):
                 with self.assertRaisesRegex(RuntimeError, "db down"):
-                    SyncCourseRepo._invalidate_late_day_cache("f26", "sample", course_path)
-            # The marker survives so the next pull must finish the invalidation
-            # before it can report success.
+                    SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
             self.assertTrue(os.path.exists(marker))
 
     def test_complete_pending_late_day_flush_retries_then_clears(self):
@@ -253,3 +264,63 @@ class TestCourseRepoSync(unittest.TestCase):
                 SyncCourseRepo._normalize_course_detail_setting(key, 2.5, 2)
             with self.assertRaisesRegex(RuntimeError, "whole number"):
                 SyncCourseRepo._normalize_course_detail_setting(key, True, 2)
+
+    def _manifest_fixture(self, root, manifest):
+        gdir = os.path.join(root, "hw1")
+        os.makedirs(os.path.join(gdir, "autograder"), exist_ok=True)
+        with open(os.path.join(gdir, "autograder", "config.json"), "w") as handle:
+            json.dump({"testcases": []}, handle)
+        job = SyncCourseRepo.__new__(SyncCourseRepo)
+        return job._normalize_gradeable_manifest(manifest, "hw1", gdir, root)
+
+    def test_provided_keys_records_settings_read_inside_the_literal(self):
+        # Regression: provided_keys used to be snapshotted inside the returned
+        # dict literal, which Python evaluates in source order, so every key
+        # read further down that literal was missing and looked omitted.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "title": "HW1",
+                    "student_view": False,
+                    "student_download": False,
+                    "student_submit": False,
+                    "team_assignment": True,
+                    "limited_access_blind": 2,
+                },
+            )
+            provided = set(g["provided_keys"])
+            for key in (
+                "title",
+                "student_view",
+                "student_download",
+                "student_submit",
+                "team_assignment",
+                "limited_access_blind",
+            ):
+                self.assertIn(key, provided, f"{key} missing from provided_keys")
+            # Explicit false values must register as provided, not as absent.
+            self.assertFalse(g["student_view"])
+            self.assertFalse(g["student_download"])
+
+    def test_provided_keys_omits_settings_the_manifest_never_mentions(self):
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1"})
+            provided = set(g["provided_keys"])
+            for key in SyncCourseRepo._PRESERVED_ACCESS_COLUMNS:
+                self.assertNotIn(key, provided)
+
+    def test_preserved_access_columns_cover_grading_anonymity(self):
+        for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
+            self.assertIn(key, SyncCourseRepo._PRESERVED_ACCESS_COLUMNS)
+
+    def test_gradeable_id_rejects_option_like_names(self):
+        for bad in ("--clean", "-n", "--no-build", "-"):
+            self.assertFalse(
+                SyncCourseRepo._GRADEABLE_ID_PATTERN.match(bad), f"{bad} should be rejected"
+            )
+        for good in ("hw1", "repo_hw1", "HW-02", "a"):
+            self.assertTrue(
+                SyncCourseRepo._GRADEABLE_ID_PATTERN.match(good), f"{good} should be accepted"
+            )
