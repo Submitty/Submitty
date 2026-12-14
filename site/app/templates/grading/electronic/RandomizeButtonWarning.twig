@@ -6,6 +6,6 @@
     },
     events: {
         cancel: '() => { document.getElementById(\'randomize-button-warning\').style.display = \'none\'; }',
-        confirm: '(url) => { location.href = url; }'
+        confirm: '(url) => { submitPostForm(url); }'
     }
 } %}

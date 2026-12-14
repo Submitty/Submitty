@@ -277,8 +277,16 @@ describe('Test Rainbow Grading', () => {
         cy.get('[data-testid="numeric-csv-upload-file"]').selectFile(gradesfile, { action: 'drag-drop' });
         cy.get('[data-testid="numeric-csv-upload-submit"]').click();
         cy.on('window:confirm', () => true);
-        cy.visit(['testing', 'gradeable', 'numeric', 'quick_link?action=open_grading_now']);
-        cy.visit(['testing', 'gradeable', 'numeric', 'quick_link?action=release_grades_now']);
+        cy.window().then((win) => {
+            for (const action of ['open_grading_now', 'release_grades_now']) {
+                cy.request({
+                    method: 'POST',
+                    url: `${buildUrl(['testing', 'gradeable', 'numeric', 'quick_link'], true)}?action=${action}`,
+                    form: true,
+                    body: { csrf_token: win.csrfToken },
+                });
+            }
+        });
 
         cy.visit(['testing', 'reports', 'rainbow_grades_customization']);
         cy.get('[data-testid="display-grade-summary"]').should('be.visible'); // Ensure page is loaded
@@ -291,7 +299,7 @@ describe('Test Rainbow Grading', () => {
         cy.get('[data-testid="display-date-registered"]').check();
 
         // Generate grade summaries
-        cy.intercept('GET', buildUrl(['testing', 'reports', 'summaries'])).as('generate-grade-summaries');
+        cy.intercept('POST', buildUrl(['testing', 'reports', 'summaries'])).as('generate-grade-summaries');
         cy.get('[data-testid="grade-summaries-button"]').click();
         cy.wait('@generate-grade-summaries', { timeout: 30000 });
 
