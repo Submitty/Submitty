@@ -463,4 +463,58 @@ class ForumControllerTester extends BaseUnitTest {
         $this->assertSame('success', $response['status']);
         $this->assertSame('edit_post', $response['data']['type']);
     }
+
+    public function testAlterPostSendsNotificationWhenLockDateSecondsChange(): void {
+        $cat1 = $this->makeCategory(1, 'General');
+        $cat2 = $this->makeCategory(2, 'Homework');
+        [$controller, $core, $thread, , $notification_factory] = $this->createAlterPostFixture([$cat1], [$cat1, $cat2]);
+        $this->setPrivateProperty($thread, 'lock_thread_date', new \DateTime('2026-12-20 10:30:00', new \DateTimeZone('America/New_York')));
+        $notification_factory->expects($this->once())->method('onPostModified');
+
+        $_POST = [
+            'cat' => ['2'],
+            'deleted_attachments' => '[]',
+        ];
+        $this->mockAlterPostFilterInput([
+            'edit_post_id' => '10',
+            'edit_thread_id' => '1',
+            'title' => 'Original Title',
+            'thread_status' => '0',
+            'lock_thread_date' => '2026-12-20 10:30:45',
+            'expirationDate' => '12/25/2026 2:15 PM',
+            'thread_post_content' => 'Original content',
+            'markdown_status' => '0',
+        ]);
+
+        $controller->alterPost();
+        $response = json_decode($core->getOutput()->getOutput(), true);
+        $this->assertSame('success', $response['status']);
+    }
+
+    public function testAlterPostSkipsNotificationOnCategoryOnlyEditWithCrLfContent(): void {
+        $cat1 = $this->makeCategory(1, 'General');
+        $cat2 = $this->makeCategory(2, 'Homework');
+        [$controller, $core, , $post, $notification_factory] = $this->createAlterPostFixture([$cat1], [$cat1, $cat2]);
+        $post->setContent("Line 1\nLine 2");
+        $notification_factory->expects($this->never())->method('onPostModified');
+
+        $_POST = [
+            'cat' => ['2'],
+            'deleted_attachments' => '[]',
+        ];
+        $this->mockAlterPostFilterInput([
+            'edit_post_id' => '10',
+            'edit_thread_id' => '1',
+            'title' => 'Original Title',
+            'thread_status' => '0',
+            'lock_thread_date' => '12/20/2026 10:30 AM',
+            'expirationDate' => '12/25/2026 2:15 PM',
+            'thread_post_content' => "Line 1\r\nLine 2",
+            'markdown_status' => '0',
+        ]);
+
+        $controller->alterPost();
+        $response = json_decode($core->getOutput()->getOutput(), true);
+        $this->assertSame('success', $response['status']);
+    }
 }

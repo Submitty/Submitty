@@ -1051,14 +1051,26 @@ class ForumController extends AbstractController {
         return [
             'title' => $thread->getTitle(),
             'status' => $thread->getStatus(),
-            'lock_date' => $thread->getLockDate()?->format($forum_date_format),
-            'pinned_expiration' => $thread->getPinnedExpiration()->format($forum_date_format),
+            'lock_date_ts' => $thread->getLockDate()?->getTimestamp(),
+            'lock_date_fmt' => $thread->getLockDate()?->format($forum_date_format),
+            'pinned_expiration_ts' => $thread->getPinnedExpiration()->getTimestamp(),
+            'pinned_expiration_fmt' => $thread->getPinnedExpiration()->format($forum_date_format),
             'categories' => $category_ids,
-            'content' => $post->getContent(),
+            'content' => str_replace(["\r\n", "\r"], "\n", $post->getContent()),
             'anonymous' => $post->isAnonymous(),
             'render_markdown' => $post->isRenderMarkdown(),
             'attachments' => $attachments,
         ];
+    }
+
+    private function isDateUnchanged(?int $before_ts, ?string $before_fmt, ?int $after_ts, ?string $after_fmt): bool {
+        if ($before_ts === $after_ts) {
+            return true;
+        }
+        if ($before_ts === null || $after_ts === null) {
+            return false;
+        }
+        return $after_ts % 60 === 0 && $before_fmt === $after_fmt;
     }
 
     /**
@@ -1069,8 +1081,8 @@ class ForumController extends AbstractController {
         return $before['categories'] !== $after['categories']
             && $before['title'] === $after['title']
             && $before['status'] === $after['status']
-            && $before['lock_date'] === $after['lock_date']
-            && $before['pinned_expiration'] === $after['pinned_expiration']
+            && $this->isDateUnchanged($before['lock_date_ts'], $before['lock_date_fmt'], $after['lock_date_ts'], $after['lock_date_fmt'])
+            && $this->isDateUnchanged($before['pinned_expiration_ts'], $before['pinned_expiration_fmt'], $after['pinned_expiration_ts'], $after['pinned_expiration_fmt'])
             && $before['content'] === $after['content']
             && $before['anonymous'] === $after['anonymous']
             && $before['render_markdown'] === $after['render_markdown']
