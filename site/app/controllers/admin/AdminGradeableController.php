@@ -1753,7 +1753,8 @@ class AdminGradeableController extends AbstractController {
             'precision',
             'grader_assignment_method',
             'depends_on_points',
-            'score_notifications_sent'
+            'score_notifications_sent',
+            'team_size_max'
         ];
 
         $array_properties = [
@@ -1820,6 +1821,8 @@ class AdminGradeableController extends AbstractController {
                 $errors[$prop] = "{$prop} must be a number";
                 continue;
             }
+            
+            $post_val = (int) $post_val;
 
             if (in_array($prop, $array_properties, true)) {
                 $post_val = explode(',', $post_val);

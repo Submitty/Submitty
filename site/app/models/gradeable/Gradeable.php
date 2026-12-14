@@ -955,10 +955,10 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets the maximum team size
-     * @param mixed $max_team_size Must be greater than 0
+     * @param int $max_team_size Must be greater than 0
      */
-    public function setTeamSizeMax(mixed $max_team_size) {
-        if (is_numeric($max_team_size) && intval($max_team_size) > 0 && (float) $max_team_size === floor((float) $max_team_size)) {
+    public function setTeamSizeMax(int $max_team_size) {
+        if (is_numeric($max_team_size) && intval($max_team_size) > 0) {
             $this->team_size_max = intval($max_team_size);
         }
         else {
@@ -1039,6 +1039,7 @@ class Gradeable extends AbstractModel {
      * @param bool $text
      * @param bool $peer
      * @param int $pdf_page set to Component::PDF_PAGE_NONE if not a pdf assignment
+     * @param bool $is_itempool_linked
      * @return Component the created component
      */
     public function addComponent(
