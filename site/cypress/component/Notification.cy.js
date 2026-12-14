@@ -104,7 +104,7 @@ describe('Notification', () => {
 
         // Click mark seen in home mode
         cy.get('[data-testid="notification-seen-button"]').click();
-        cy.get('@markStub').should('have.been.calledWith', { id: 3, course: 'sample' });
+        cy.get('@markStub').should('have.been.calledWith', { id: 3, course: 'sample', unseenCount: 2 });
     });
 
     it('handles ajax error on individual mark seen', () => {
