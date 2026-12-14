@@ -1582,6 +1582,11 @@ HTML;
                     $is_pdf = $graded_gradeable->getGradeable()->isPdfUpload();
                     $is_blind = $graded_gradeable->getGradeable()->getLimitedAccessBlind() === 2;
 
+                    // Peer graders and blind limited access graders don't get metadata files that can record who submitted
+                    if (($is_restricted_peer_grader || ($is_limited_access_grader && $is_blind)) && in_array($file['name'], FileUtils::BLIND_GRADER_HIDDEN_FILES, true)) {
+                        continue;
+                    }
+
                     if (!$skipping && !($is_limited_access_grader && ($is_pdf || $is_blind) && $file['name'] === 'upload.pdf')) {
                         if ($start_dir_name === "submissions") {
                             $file["path"] = $this->setAnonPath($file["path"], $graded_gradeable->getGradeableId());
