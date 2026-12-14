@@ -70,6 +70,16 @@ class TestCourseRepoSync(unittest.TestCase):
         self.assertFalse(SyncCourseRepo._validate_repo_url(""))
         self.assertTrue(SyncCourseRepo._validate_repo_url("", allow_empty=True))
 
+    def test_validate_repo_url_rejects_cleartext_credentials(self):
+        # git turns userinfo into HTTP Basic credentials, so it may only ride on
+        # a transport that encrypts them.
+        self.assertFalse(SyncCourseRepo._validate_repo_url("http://user:pw@host/repo.git"))
+        self.assertFalse(SyncCourseRepo._validate_repo_url("git://user:pw@host/repo.git"))
+        self.assertTrue(SyncCourseRepo._validate_repo_url("https://user:pw@host/repo.git"))
+        # A bare username carries no secret and stays allowed.
+        self.assertTrue(SyncCourseRepo._validate_repo_url("http://user@host/repo.git"))
+        self.assertTrue(SyncCourseRepo._validate_repo_url("ssh://git@github.com/owner/repo.git"))
+
     def test_sanitize_sync_text_redacts_repo_url(self):
         url = "https://token@github.com/owner/repo.git"
         self.assertEqual(

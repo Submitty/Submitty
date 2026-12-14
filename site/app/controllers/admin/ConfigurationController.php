@@ -29,6 +29,9 @@ class ConfigurationController extends AbstractController {
     const ALLOWED_REPO_SCHEMES = ['https://', 'http://', 'ssh://', 'git://'];
     // scp-style shorthand, e.g. git@github.com:owner/repo.git
     const SCP_LIKE_REPO_PATTERN = '#^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$#';
+    // "user:password@host" in the authority of a scheme URL, which git sends as
+    // HTTP Basic credentials: only allowed where the transport encrypts them.
+    const URL_CREDENTIALS_PATTERN = '#^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@#';
 
     /**
      * @return MultiResponse
@@ -245,6 +248,20 @@ class ConfigurationController extends AbstractController {
     #[Route("/api/courses/{_semester}/{_course}/config/course_repository/pull", methods: ["POST"])]
     #[Route("/courses/{_semester}/{_course}/config/course_repository/pull", methods: ["POST"])]
     public function pullCourseRepository(): JsonResponse {
+        $queue_dir = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), 'daemon_job_queue');
+        $job_filename = "sync_course_repo__{$this->core->getConfig()->getTerm()}__{$this->core->getConfig()->getCourse()}.json";
+        $queue_file = FileUtils::joinPaths($queue_dir, $job_filename);
+        $processing_file = FileUtils::joinPaths($queue_dir, "PROCESSING_{$job_filename}");
+
+        // Claim the slot before persisting anything: a rejected pull must leave
+        // the course configuration exactly as it found it.
+        if (is_file($processing_file)) {
+            return JsonResponse::getFailResponse('A repository pull is already in progress');
+        }
+        if (is_file($queue_file)) {
+            return JsonResponse::getSuccessResponse(['queue_status' => 'queued']);
+        }
+
         $save_response = $this->savePostedCourseRepositorySettings();
         if ($save_response !== null) {
             return $save_response;
@@ -259,19 +276,6 @@ class ConfigurationController extends AbstractController {
         }
         if (!self::isAllowedRepositoryUrl($repo_url)) {
             return JsonResponse::getFailResponse('Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form');
-        }
-
-        $queue_dir = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), 'daemon_job_queue');
-        $job_filename = "sync_course_repo__{$this->core->getConfig()->getTerm()}__{$this->core->getConfig()->getCourse()}.json";
-        $queue_file = FileUtils::joinPaths($queue_dir, $job_filename);
-        $processing_file = FileUtils::joinPaths($queue_dir, "PROCESSING_{$job_filename}");
-
-        if (is_file($processing_file)) {
-            return JsonResponse::getFailResponse('A repository pull is already in progress');
-        }
-
-        if (is_file($queue_file)) {
-            return JsonResponse::getSuccessResponse(['queue_status' => 'queued']);
         }
 
         $job_data = [
@@ -368,6 +372,9 @@ class ConfigurationController extends AbstractController {
 
     private static function isAllowedRepositoryUrl(string $url): bool {
         $lowered = strtolower($url);
+        if (preg_match(self::URL_CREDENTIALS_PATTERN, $url) === 1 && !str_starts_with($lowered, 'https://')) {
+            return false;
+        }
         foreach (self::ALLOWED_REPO_SCHEMES as $scheme) {
             if (str_starts_with($lowered, $scheme)) {
                 return true;

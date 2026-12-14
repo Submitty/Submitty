@@ -27,7 +27,7 @@ from . import QUEUE_DIR, DAEMON_USER
 from . import jobs
 
 from watchdog.observers import Observer
-from watchdog.events import FileCreatedEvent, FileSystemEventHandler
+from watchdog.events import FileCreatedEvent, FileMovedEvent, FileSystemEventHandler
 
 NUMBER_OF_DAEMON_JOBS_WORKERS = 5
 
@@ -61,12 +61,27 @@ class NewFileHandler(FileSystemEventHandler):
         """
         self.queue = queue
 
+    def _enqueue(self, path):
+        name = Path(path).name
+        # Staging files are not jobs: a producer writing atomically creates
+        # "<job>.json.tmp" first and then renames it, and only the rename marks
+        # the job as complete.
+        if name.startswith("PROCESSING_") or name.endswith(".tmp"):
+            return
+        self.queue.put(os.path.basename(path))
+        logMessage(f"queue put {path}")
+
     def on_created(self, event):
         logMessage(f"on_created for new file handler {event.src_path}")
         if isinstance(event, FileCreatedEvent):
-            if not Path(event.src_path).name.startswith("PROCESSING_"):
-                self.queue.put(os.path.basename(event.src_path))
-                logMessage(f"queue put {event.src_path}")
+            self._enqueue(event.src_path)
+
+    def on_moved(self, event):
+        # A job published by renaming a staging file into place arrives here and
+        # never raises a creation event for its final name.
+        logMessage(f"on_moved for new file handler {event.dest_path}")
+        if isinstance(event, FileMovedEvent):
+            self._enqueue(event.dest_path)
 
 
 def process_queue(queue):

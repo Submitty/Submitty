@@ -204,6 +204,9 @@ class SyncCourseRepo(CourseJob):
     _ALLOWED_REPO_SCHEMES = ("https://", "http://", "ssh://", "git://")
     # scp-style shorthand, e.g. git@github.com:owner/repo.git
     _SCP_LIKE_REPO_PATTERN = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$")
+    # "user:password@host" in the authority of a scheme URL. Git turns this into
+    # HTTP Basic credentials, which http:// would then send in clear text.
+    _URL_CREDENTIALS_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@")
     # Git is given a deadline so that an unreachable or very slow remote cannot
     # hold a daemon worker open indefinitely.
     _GIT_TIMEOUT_SECONDS = 300
@@ -266,6 +269,11 @@ class SyncCourseRepo(CourseJob):
         if repo_url.startswith("-"):
             return False
         lowered = repo_url.lower()
+        # A password may only ride on a URL that encrypts it.
+        if SyncCourseRepo._URL_CREDENTIALS_PATTERN.match(repo_url) and not lowered.startswith(
+            "https://"
+        ):
+            return False
         if any(lowered.startswith(scheme) for scheme in SyncCourseRepo._ALLOWED_REPO_SCHEMES):
             return True
         return SyncCourseRepo._SCP_LIKE_REPO_PATTERN.match(repo_url) is not None
@@ -280,10 +288,28 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _write_json_atomic(path, obj):
+        # os.replace swaps the inode, so the replacement would otherwise be left
+        # with the daemon's umask and ownership. config.json is installed 660
+        # PHP_USER:ta_www_group (sbin/create_course.sh), and losing that would
+        # stop the site from ever saving course settings again.
+        previous_stat = None
+        if os.path.exists(path):
+            previous_stat = os.stat(path)
+
         tmp_path = f"{path}.tmp"
         with open(tmp_path, "w", encoding="utf-8") as outfile:
             json.dump(obj, outfile, indent=4)
             outfile.write("\n")
+
+        if previous_stat is not None:
+            os.chmod(tmp_path, stat.S_IMODE(previous_stat.st_mode))
+            try:
+                os.chown(tmp_path, previous_stat.st_uid, previous_stat.st_gid)
+            except PermissionError:
+                # Not running as a user that may hand the file to another owner;
+                # the mode above still keeps group access intact.
+                pass
+
         os.replace(tmp_path, path)
 
     @staticmethod
@@ -703,12 +729,9 @@ class SyncCourseRepo(CourseJob):
                 eg_grade_inquiry_allowed=EXCLUDED.eg_grade_inquiry_allowed,
                 eg_grade_inquiry_per_component_allowed=EXCLUDED.eg_grade_inquiry_per_component_allowed,
                 eg_grade_inquiry_due_date=EXCLUDED.eg_grade_inquiry_due_date,
-                eg_thread_ids=EXCLUDED.eg_thread_ids,
-                eg_has_discussion=EXCLUDED.eg_has_discussion,
                 eg_limited_access_blind=EXCLUDED.eg_limited_access_blind,
                 eg_peer_blind=EXCLUDED.eg_peer_blind,
                 eg_grade_inquiry_start_date=EXCLUDED.eg_grade_inquiry_start_date,
-                eg_hidden_files=EXCLUDED.eg_hidden_files,
                 eg_has_release_date=EXCLUDED.eg_has_release_date,
                 eg_vcs_subdirectory=EXCLUDED.eg_vcs_subdirectory,
                 eg_using_subdirectory=EXCLUDED.eg_using_subdirectory,
@@ -729,18 +752,6 @@ class SyncCourseRepo(CourseJob):
             )
             SELECT :id, '', '', '', 0, 0, 0, 0, FALSE, FALSE, 0, 0, FALSE, ''
             WHERE NOT EXISTS (SELECT 1 FROM gradeable_component WHERE g_id = :id)
-        """)
-
-        insert_anon_sql = text("""
-            INSERT INTO gradeable_anon(user_id, g_id, anon_id)
-            SELECT u.user_id, :id, substr(md5(u.user_id || ':' || :id), 1, 32)
-            FROM users AS u
-            WHERE NOT EXISTS (
-                SELECT 1
-                FROM gradeable_anon AS ga
-                WHERE ga.user_id = u.user_id AND ga.g_id = :id
-            )
-            ON CONFLICT DO NOTHING
         """)
 
         try:
@@ -786,7 +797,6 @@ class SyncCourseRepo(CourseJob):
                     conn.execute(upsert_electronic_sql, gradeable)
                     conn.execute(upsert_peer_panel_sql, gradeable)
                     conn.execute(ensure_component_sql, gradeable)
-                    conn.execute(insert_anon_sql, gradeable)
 
                     pending_side_effects.append(gradeable)
 
@@ -887,7 +897,17 @@ class SyncCourseRepo(CourseJob):
                         [git_path, "-C", checkout_path, "remote", "add", "origin", repo_url],
                         [git_path, "-C", checkout_path, "remote", "add", "origin", "<repo_url>"],
                     )
-                run_and_log([git_path, "-C", checkout_path, "fetch", "--prune", "origin"])
+                run_and_log(
+                    [
+                        git_path,
+                        "-C",
+                        checkout_path,
+                        "fetch",
+                        "--prune",
+                        "origin",
+                        f"+refs/heads/{branch}:refs/remotes/origin/{branch}",
+                    ]
+                )
                 run_and_log(
                     [git_path, "-C", checkout_path, "checkout", "-B", branch, f"origin/{branch}"]
                 )
