@@ -112,6 +112,9 @@ CREATE FUNCTION public.sync_courses_user() RETURNS trigger
                         user_email,
                         user_email_secondary,
                         user_email_secondary_notify,
+                        user_personal_webpage,
+                        user_github_username, 
+                        user_linkedin_username,
                         time_zone,
                         user_preferred_locale,
                         display_image_state,
@@ -135,6 +138,9 @@ CREATE FUNCTION public.sync_courses_user() RETURNS trigger
                         || quote_literal(user_row.user_email) || ', ' 
                         || quote_literal(user_row.user_email_secondary) || ', ' 
                         || quote_literal(user_row.user_email_secondary_notify) || ', ' 
+                        || quote_literal(user_row.user_personal_webpage) || ', '
+                        || quote_literal(user_row.user_github_username) || ', '
+                        || quote_literal(user_row.user_linkedin_username) || ', '
                         || quote_literal(user_row.time_zone) || ', '
                         || quote_nullable(user_row.user_preferred_locale) || ', '
                         || quote_literal(user_row.display_image_state) || ', '
@@ -354,6 +360,9 @@ CREATE FUNCTION public.sync_user() RETURNS trigger
                     || 'user_email=' || quote_literal(NEW.user_email) || ', '
                     || 'user_email_secondary=' || quote_literal(NEW.user_email_secondary) || ', '
                     || 'user_email_secondary_notify=' || quote_literal(NEW.user_email_secondary_notify) || ', '
+                    || 'user_linkedin_username=' || quote_literal(NEW.user_linkedin_username) || ', '
+                    || 'user_github_username=' || quote_literal(NEW.user_github_username) || ', '
+                    || 'user_personal_webpage=' || quote_literal(NEW.user_personal_webpage) || ', '
                     || 'time_zone=' || quote_literal(NEW.time_zone) || ', '
                     || 'user_preferred_locale=' || quote_nullable(NEW.user_preferred_locale) || ', '
                     || 'display_image_state=' || quote_literal(NEW.display_image_state) || ', '
@@ -981,6 +990,20 @@ ALTER TABLE ONLY public.vcs_auth_tokens
 --
 
 CREATE INDEX courses_users_user_id_user_group_idx ON public.courses_users USING btree (user_id, user_group);
+
+
+--
+-- Name: emails_sent_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX emails_sent_idx ON public.emails USING btree (sent);
+
+
+--
+-- Name: emails_unsent_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX emails_unsent_idx ON public.emails USING btree (id) WHERE (sent IS NULL);
 
 
 --

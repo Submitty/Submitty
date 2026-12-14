@@ -761,6 +761,9 @@ class NavigationView extends AbstractView {
                 $date_text = 'grades will be released ';
                 $date_time = $grades_released;
             }
+            elseif ((!$this->core->getUser()->accessGrading()) && $gradeable->hasPeerComponent()) {
+                $title = 'PEER GRADE';
+            }
             else {
                 $title = 'REGRADE';
             }
@@ -887,8 +890,8 @@ class NavigationView extends AbstractView {
             if ($gradeable->hasReleaseDate()) {
                 $button = new Button($this->core, [
                     "subtitle" => "RELEASE GRADES NOW",
-                    "href" => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
-                        . http_build_query(['action' => 'release_grades_now']),
+                    "href" => "javascript:submitPostForm('" . $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
+                        . http_build_query(['action' => 'release_grades_now']) . "');",
                     "class" => "btn btn-primary btn-nav btn-nav-open",
                     "name" => "quick-link-btn"
                 ]);
@@ -897,8 +900,8 @@ class NavigationView extends AbstractView {
         elseif ($list_section === GradeableList::FUTURE) {
             $button = new Button($this->core, [
                 "subtitle" => "OPEN TO TAS NOW",
-                "href" => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
-                    . http_build_query(['action' => 'open_ta_now']),
+                "href" => "javascript:submitPostForm('" . $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
+                    . http_build_query(['action' => 'open_ta_now']) . "');",
                 "class" => "btn btn-primary btn-nav btn-nav-open",
                 "name" => "quick-link-btn"
             ]);
@@ -907,8 +910,8 @@ class NavigationView extends AbstractView {
             if ($gradeable->getType() == GradeableType::ELECTRONIC_FILE) {
                 $button = new Button($this->core, [
                     "subtitle" => "OPEN NOW",
-                    "href" => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
-                        . http_build_query(['action' => 'open_students_now']),
+                    "href" => "javascript:submitPostForm('" . $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
+                        . http_build_query(['action' => 'open_students_now']) . "');",
                     "class" => "btn btn-primary btn-nav btn-nav-open",
                     "name" => "quick-link-btn"
                 ]);
@@ -916,8 +919,8 @@ class NavigationView extends AbstractView {
             else {
                 $button = new Button($this->core, [
                     "subtitle" => "OPEN TO GRADING NOW",
-                    "href" => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
-                        . http_build_query(['action' => 'open_grading_now']),
+                    "href" => "javascript:submitPostForm('" . $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
+                        . http_build_query(['action' => 'open_grading_now']) . "');",
                     "class" => "btn btn-primary btn-nav btn-nav-open",
                     "name" => "quick-link-btn"
                 ]);
@@ -927,8 +930,8 @@ class NavigationView extends AbstractView {
             if ($gradeable->isTaGrading()) {
                 $button = new Button($this->core, [
                     "subtitle" => "OPEN TO GRADING NOW",
-                    "href" => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
-                        . http_build_query(['action' => 'open_grading_now']),
+                    "href" => "javascript:submitPostForm('" . $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
+                        . http_build_query(['action' => 'open_grading_now']) . "');",
                     "class" => "btn btn-primary btn-nav btn-nav-open",
                     "name" => "quick-link-btn"
                 ]);
@@ -937,8 +940,8 @@ class NavigationView extends AbstractView {
                 if ($gradeable->hasReleaseDate()) {
                     $button = new Button($this->core, [
                         "subtitle" => "RELEASE GRADES NOW",
-                        "href" => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
-                            . http_build_query(['action' => 'release_grades_now']),
+                        "href" => "javascript:submitPostForm('" . $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'quick_link']) . '?'
+                            . http_build_query(['action' => 'release_grades_now']) . "');",
                         "class" => "btn btn-primary btn-nav btn-nav-open",
                         "name" => "quick-link-btn"
                     ]);
