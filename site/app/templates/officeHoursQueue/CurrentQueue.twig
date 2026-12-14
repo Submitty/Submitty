@@ -2,13 +2,13 @@
 
 {% macro get_color(name) %}
    {% if name == 'Red' %}
-       {{'var(--colorblind-pastel-red)'}}
+       {{'var(--colorblind-friendly-pastel-red)'}}
    {% elseif name == 'Green' %}
-       {{'var(--colorblind-pastel-green)'}}
+       {{'var(--colorblind-friendly-pastel-green)'}}
    {% elseif name == 'Blue' %}
-       {{'var(--colorblind-pastel-blue)'}}
+       {{'var(--colorblind-friendly-pastel-blue)'}}
    {% else %}
-       {{'var(--colorblind-pastel-purple)'}}
+       {{'var(--colorblind-friendly-pastel-purple)'}}
    {% endif %}
 {% endmacro %}
 

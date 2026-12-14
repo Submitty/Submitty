@@ -27,10 +27,10 @@ class OfficeHoursQueueModel extends AbstractModel {
     private $full_history;
     private $current_queue_state;
     private $colors = [
-    'Red' => 'var(--colorblind-pastel-red)',
-    'Green' => 'var(--colorblind-pastel-green)',
-    'Purple' => 'var(--colorblind-pastel-purple)',
-    'Blue' => 'var(--colorblind-pastel-blue)'
+    'Red' => 'var(--colorblind-friendly-pastel-red)',
+    'Green' => 'var(--colorblind-friendly-pastel-green)',
+    'Purple' => 'var(--colorblind-friendly-pastel-purple)',
+    'Blue' => 'var(--colorblind-friendly-pastel-blue)'
     ];
 
     private $last_queue_details;

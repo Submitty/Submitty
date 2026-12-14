@@ -176,6 +176,12 @@
     --peer-feedback-red-translucent: #800000b0;
     --peer-feedback-green: #008000;
 
+    /* pastel colorblind friendly colors */
+    --colorblind-friendly-pastel-red: #ff746c;
+    --colorblind-friendly-pastel-green: #77dd77;
+    --colorblind-friendly-pastel-purple: #c9a0dc;
+    --colorblind-friendly-pastel-blue: #b6ccff;
+
     /* For categorizing objects */
     --category-color-1: #f44336;
     --category-color-2: #ff9800;
@@ -197,12 +203,6 @@
     --category-color-18: #ada5d4;
     --category-color-19: #e57fcf;
     --category-color-20: #c0c246;
-
-    /* pastel colorblind friendly colors */
-    --colorblind-pastel-red: #ff746c;
-    --colorblind-pastel-green: #77dd77;
-    --colorblind-pastel-purple: #c9a0dc;
-    --colorblind-pastel-blue: #b6ccff;
 
     /* rainbow */
     --rainbow-gradient: linear-gradient(
