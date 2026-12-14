@@ -1045,7 +1045,7 @@ class ElectronicGraderController extends AbstractController {
         // Default is viewing your sections
         // Limited grader does not have "View All" option
         // If nothing to grade, Instructor will see all sections
-        $view_all = isset($_COOKIE['view']) && $_COOKIE['view'] === 'all';
+        $view_all = ($_COOKIE['grading_view_sections'] ?? '') === 'all';
         $gradeable = $this->tryGetGradeable($gradeable_id);
         $current_user = $this->core->getUser();
         if ($gradeable === false) {
@@ -3225,7 +3225,8 @@ class ElectronicGraderController extends AbstractController {
                 0,
                 false,
                 $peer,
-                $page
+                $page,
+                false
             );
             $component->addMark('No Credit', 0.0, false);
             $this->core->getQueries()->updateGradeable($gradeable);

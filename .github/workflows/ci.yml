@@ -20,7 +20,7 @@ env:
   SUBMITTY_REPOSITORY: /usr/local/submitty/GIT_CHECKOUT/Submitty
   VENV_PATH: /usr/local/submitty/venv
   POSTGRES_HOST: localhost
-  PHP_VER: 8.2
+  PHP_VER: 8.3
   NODE_VERSION: 26
   PYTHON_VERSION: "3.10"
 
