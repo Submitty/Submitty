@@ -80,11 +80,11 @@ apt-get install -qqy ssh sshpass unzip
 if [ ${WORKER} == 0 ]; then
     apt-get install -qqy postgresql-14
     apt-get install -qqy apache2 apache2-suexec-custom libapache2-mod-authnz-external libapache2-mod-authz-unixgroup libapache2-mod-wsgi-py3
-    apt-get install -qqy php8.2-cli php8.2-fpm php8.2-curl php8.2-pgsql php8.2-zip php8.2-mbstring php8.2-xml php8.2-ds php8.2-imagick php8.2-intl
+    apt-get install -qqy php8.3-cli php8.3-fpm php8.3-curl php8.3-pgsql php8.3-zip php8.3-mbstring php8.3-xml php8.3-ds php8.3-imagick php8.3-intl
 fi
 
 if [ "${DEV_VM}" == 1 ]; then
-    apt-get install -qqy php8.2-xdebug php8.2-ldap php8.2-sqlite3
+    apt-get install -qqy php8.3-xdebug php8.3-ldap php8.3-sqlite3
 fi
 
 #Add the scrot screenshotting program
