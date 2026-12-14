@@ -288,7 +288,8 @@ function updateHistogram(updates) {
     }
 
     // Re-render the histogram based on the current layout
-    Plotly.newPlot(container, data, layout);
+    // Keep the Plotly Cloud upload button disabled, as in ViewPoll.twig
+    Plotly.newPlot(container, data, layout, { showSendToCloud: false });
 }
 
 function initializeInstructorSocketClient(poll_id) {

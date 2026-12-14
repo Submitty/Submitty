@@ -25,10 +25,30 @@ fi
 # Need to change this otherwise it will hang the script in interactive mode
 sed -i "s/#\$nrconf{restart} = 'i';/\$nrconf{restart} = 'a';/" /etc/needrestart/needrestart.conf
 
-add-apt-repository -y ppa:ondrej/php
+# Machines set up before the switch to packages.sury.org (see below) still have the frozen
+# ppa:ondrej/php, whose changed label makes apt-get update fail
+rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php-*.list
 apt-get -qqy update
 
 apt-get install -qqy apt-transport-https ca-certificates curl software-properties-common
+
+# Install PHP from packages.sury.org with its keyring package, see https://packages.sury.org/php/README.txt
+# (ppa:ondrej/php is frozen and no longer receives updates). Only add the repository if it isn't
+# set up already: a second entry with a different keyring would make apt reject all sources.
+# shellcheck disable=SC2016
+if ! apt-get indextargets --no-release-info --format '$(REPO_URI)' | grep -q '^https://packages.sury.org/php'; then
+    SURY_KEYRING_DIR=$(mktemp -d)
+    curl -fsSLo "${SURY_KEYRING_DIR}/debsuryorg-archive-keyring.deb" https://packages.sury.org/debsuryorg-archive-keyring.deb
+    dpkg -i "${SURY_KEYRING_DIR}/debsuryorg-archive-keyring.deb"
+    rm -rf "${SURY_KEYRING_DIR}"
+    echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list
+    # Make it world-readable like other APT sources. Submitty's umask 027 would leave other
+    # users unable to read it, so apt run by them (e.g. a monitoring check for updates)
+    # would ignore packages.sury.org.
+    chmod 644 /etc/apt/sources.list.d/php.list
+fi
+apt-get -qqy update
+
 apt-get install -qqy python3 python3-dev libpython3.6 python3-pip python3-venv
 
 ############################
@@ -60,11 +80,11 @@ apt-get install -qqy ssh sshpass unzip
 if [ ${WORKER} == 0 ]; then
     apt-get install -qqy postgresql-14
     apt-get install -qqy apache2 apache2-suexec-custom libapache2-mod-authnz-external libapache2-mod-authz-unixgroup libapache2-mod-wsgi-py3
-    apt-get install -qqy php8.2-cli php8.2-fpm php8.2-curl php8.2-pgsql php8.2-zip php8.2-mbstring php8.2-xml php8.2-ds php8.2-imagick php8.2-intl
+    apt-get install -qqy php8.3-cli php8.3-fpm php8.3-curl php8.3-pgsql php8.3-zip php8.3-mbstring php8.3-xml php8.3-ds php8.3-imagick php8.3-intl
 fi
 
 if [ "${DEV_VM}" == 1 ]; then
-    apt-get install -qqy php8.2-xdebug php8.2-ldap php8.2-sqlite3
+    apt-get install -qqy php8.3-xdebug php8.3-ldap php8.3-sqlite3
 fi
 
 #Add the scrot screenshotting program
@@ -84,7 +104,7 @@ apt-get install -qqy ninja-build
 
 if [ ${WORKER} == 0 ]; then
     # NodeJS
-    NODE_MAJOR=20
+    NODE_MAJOR=26
     sudo rm -f /etc/apt/keyrings/nodesource.gpg
     curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --batch --dearmor -o /etc/apt/keyrings/nodesource.gpg
     chmod o+r /etc/apt/keyrings/nodesource.gpg
