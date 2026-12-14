@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 
-# this script must be run by root or sudo
-if [[ "$UID" -ne "0" ]] ; then
-    echo "ERROR: This script must be run by root or sudo"
-    exit
+WORKER=0
+if [[ "$1" == "worker" ]]; then
+    WORKER=1
 fi
 
-if [ "${DEV_VM}" == 1 ]; then
+# this script must be run by root or sudo
+if [[ "$UID" -ne "0" ]]; then
+    echo "ERROR: This script must be run by root or sudo"
+    exit 1
+fi
+
+if [[ "${DEV_VM}" == 1 ]]; then
     export SUBMISSION_URL='http://localhost:1511'
     export SUBMISSION_PORT=1511
     export DATABASE_PORT=16442
@@ -20,10 +25,24 @@ fi
 # Need to change this otherwise it will hang the script in interactive mode
 sed -i "s/#\$nrconf{restart} = 'i';/\$nrconf{restart} = 'a';/" /etc/needrestart/needrestart.conf
 
-add-apt-repository -y ppa:ondrej/php
+# Make sure the apt keyrings directory exists before any repo setup writes keys into it
+install -m 0755 -d /etc/apt/keyrings
+
 apt-get -qqy update
 
 apt-get install -qqy apt-transport-https ca-certificates curl software-properties-common
+
+# Install PHP from packages.sury.org with its keyring package, see https://packages.sury.org/php/README.txt
+SURY_KEYRING_DIR=$(mktemp -d)
+curl -fsSLo "${SURY_KEYRING_DIR}/debsuryorg-archive-keyring.deb" https://packages.sury.org/debsuryorg-archive-keyring.deb
+dpkg -i "${SURY_KEYRING_DIR}/debsuryorg-archive-keyring.deb"
+rm -rf "${SURY_KEYRING_DIR}"
+echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list
+# Make it world-readable for all Submitty users
+chmod 644 /etc/apt/sources.list.d/php.list
+
+apt-get -qqy update
+
 apt-get install -qqy python3 python3-dev libpython3.6 python3-pip python3-venv
 
 ############################
@@ -51,15 +70,18 @@ apt-get install -qqy libpam-passwdqc
 # the worker/threaded mode instead)
 
 apt-get install -qqy ssh sshpass unzip
-apt-get install -qqy postgresql-16
-apt-get install -qqy apache2 apache2-suexec-custom libapache2-mod-authnz-external libapache2-mod-authz-unixgroup libapache2-mod-wsgi-py3
-apt-get install -qqy php8.2-cli php8.2-fpm php8.2-curl php8.2-pgsql php8.2-zip php8.2-mbstring php8.2-xml php8.2-ds php8.2-imagick php8.2-intl
 
-if [ "${DEV_VM}" == 1 ]; then
-    apt-get install -qqy php8.2-xdebug php8.2-ldap php8.2-sqlite3
+if [[ ${WORKER} == 0 ]]; then
+    apt-get install -qqy postgresql-16
+    apt-get install -qqy apache2 apache2-suexec-custom libapache2-mod-authnz-external libapache2-mod-authz-unixgroup libapache2-mod-wsgi-py3
+    apt-get install -qqy php8.3-cli php8.3-fpm php8.3-curl php8.3-pgsql php8.3-zip php8.3-mbstring php8.3-xml php8.3-ds php8.3-imagick php8.3-intl
 fi
 
-#Add the scrot screenshotting program
+if [[ "${DEV_VM}" == 1 ]]; then
+    apt-get install -qqy php8.3-xdebug php8.3-ldap php8.3-sqlite3
+fi
+
+# Add the scrot screenshotting program
 apt-get install -qqy scrot
 
 # Add additional packages for compiling, authentication, and security,
@@ -75,15 +97,17 @@ jq libseccomp-dev libseccomp2 seccomp junit flex bison poppler-utils
 apt-get install -qqy ninja-build
 
 # NodeJS
-NODE_MAJOR=20
-sudo rm -f /etc/apt/keyrings/nodesource.gpg
-curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --batch --dearmor -o /etc/apt/keyrings/nodesource.gpg
-chmod o+r /etc/apt/keyrings/nodesource.gpg
-echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
-apt-get update
-apt-get install -y nodejs
+if [[ ${WORKER} == 0 ]]; then
+    NODE_MAJOR=26
+    sudo rm -f /etc/apt/keyrings/nodesource.gpg
+    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | sudo gpg --batch --dearmor -o /etc/apt/keyrings/nodesource.gpg
+    chmod o+r /etc/apt/keyrings/nodesource.gpg
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_$NODE_MAJOR.x nodistro main" | sudo tee /etc/apt/sources.list.d/nodesource.list
+    apt-get update
+    apt-get install -y nodejs
+fi
 
-#CMAKE
+# CMAKE
 echo "installing cmake"
 apt-get install -qqy cmake
 
@@ -96,10 +120,12 @@ apt-get install -qqy imagemagick
 # miscellaneous usability
 apt-get install -qqy emacs
 
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | apt-key add -
-apt-key fingerprint 0EBFCD88
+# Docker
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
 
-add-apt-repository "deb [arch=amd64,arm64] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" -y
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" > /etc/apt/sources.list.d/docker.list
+
 apt-get update
 apt-get install -qqy docker-ce docker-ce-cli
 systemctl status docker | head -n 100
@@ -116,7 +142,7 @@ apt-get install git -y
 # ------------------------------------------------------------------
 
 # Install OpenLDAP for testing on Vagrant
-if [ "${DEV_VM}" == 1 ]; then
+if [[ "${DEV_VM}" == 1 ]]; then
     CUR_DIR="$( cd -P "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 
     # can't follow dynamic paths, so it will fail to find this file
@@ -126,6 +152,6 @@ if [ "${DEV_VM}" == 1 ]; then
 fi
 
 # Install SAML IdP docker container for testing
-if [ "${DEV_VM}" == 1 ]; then
+if [[ "${DEV_VM}" == 1 ]]; then
     docker pull submitty/docker-test-saml-idp:latest
 fi
