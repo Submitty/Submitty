@@ -1,0 +1,62 @@
+<div id="grader-grading-time-chart"></div>
+<table class="table table-striped table-bordered">
+    <thead>
+        <tr>
+            <th>Grader</th>
+            <th>Cumulative Grading Time (minutes:seconds)</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for grader_time in ta_grading_times_by_grader %}
+            <tr>
+                <td>{{ grader_time.grader_name }} ({{ grader_time.grader_id }})</td>
+                <td>{{ grader_time.time_display }}</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<script>
+    const graderNames = [
+        {% for grader_time in ta_grading_times_by_grader %}
+            {{ (grader_time.grader_name ~ ' (' ~ grader_time.grader_id ~ ')')|json_encode|raw }}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+    const graderTimesInSeconds = [
+        {% for grader_time in ta_grading_times_by_grader %}
+            {{ grader_time.time_seconds }}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+    const formatDuration = (seconds) => {
+        const wholeSeconds = Math.floor(seconds);
+        return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`;
+    };
+    const maxGraderTime = Math.max(...graderTimesInSeconds, 0);
+    const tickStep = maxGraderTime < 60
+        ? 10
+        : Math.max(60, Math.ceil(maxGraderTime / 10 / 60) * 60);
+    const tickValues = [];
+    const tickLabels = [];
+    const maxTick = Math.ceil(maxGraderTime / tickStep) * tickStep;
+    for (let seconds = 0; seconds <= maxTick; seconds += tickStep) {
+        tickValues.push(seconds);
+        tickLabels.push(formatDuration(seconds));
+    }
+    Plotly.newPlot('grader-grading-time-chart', [{
+        x: graderNames,
+        y: graderTimesInSeconds,
+        type: 'bar',
+        name: 'Cumulative grading time',
+        customdata: graderTimesInSeconds.map(formatDuration),
+        hovertemplate: '%{x}<br>%{customdata}<extra></extra>'
+    }], {
+        title: 'Cumulative TA Grading Time by Grader',
+        xaxis: { title: 'Grader' },
+        yaxis: {
+            title: 'Cumulative Grading Time (minutes:seconds)',
+            tickmode: 'array',
+            tickvals: tickValues,
+            ticktext: tickLabels
+        },
+        font: { family: '"Source Sans Pro", sans-serif' }
+    }, { displayModeBar: false, displaylogo: false, responsive: true });
+</script>
