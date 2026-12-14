@@ -1412,6 +1412,17 @@ class ForumController extends AbstractController {
             $tmp['post_time'] = DateUtils::parseDateTime($post->getTimestamp(), $this->core->getConfig()->getTimezone())->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
             $output[] = $tmp;
         }
+        // Only instructors and full-access graders may see a poster's user ID, email and full name,
+        // as in ForumThreadView::createPost(). Limited access graders get only the "Given F." name.
+        if (!$this->core->getUser()->accessFullGrading()) {
+            foreach ($output as $i => $entry) {
+                $output[$i]['user'] = '';
+                $output[$i]['user_info'] = [
+                    'given_name' => $entry['user_info']['given_name'],
+                    'family_name' => mb_substr($entry['user_info']['family_name'], 0, 1),
+                ];
+            }
+        }
         return $this->core->getOutput()->renderJsonSuccess($output);
     }
 
