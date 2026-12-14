@@ -570,9 +570,14 @@ class Gradeable extends AbstractModel {
         $bad_rows = [];
         $self_grade_rows = [];
         foreach ($input as $row_num => $vals) {
+            if (empty($vals["student"]) || empty($vals["grader"])) {
+                array_push($bad_rows, "Row " . ($row_num + 1));
+                continue;
+            }
             $student = (string) $vals["student"];
             $grader = (string) $vals["grader"];
-             if ($this->core->getQueries()->getUserById($student) === null) {
+
+            if ($this->core->getQueries()->getUserById($student) === null) {
                 array_push($bad_rows, $student);
             }
             if ($this->core->getQueries()->getUserById($grader) === null) {
