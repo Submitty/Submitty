@@ -224,7 +224,7 @@ runs:
         sudo service php${PHP_VER}-fpm restart
         sudo service apache2 restart || {
           sudo ss -ltnp
-          sudo systemctl status apache2 --no-pager
+          sudo systemctl status apache2 --no-pager || true
           sudo journalctl -xeu apache2 --no-pager | tail -50
           exit 1
         }
