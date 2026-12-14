@@ -1184,7 +1184,7 @@ class PlagiarismController extends AbstractController {
      * @param string $config_id
      * @return RedirectResponse
      */
-    #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/rerun")]
+    #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/rerun", methods: ["POST"])]
     public function reRunPlagiarism(string $gradeable_id, string $config_id): RedirectResponse {
         $return_url = $this->core->buildCourseUrl(['plagiarism']);
 

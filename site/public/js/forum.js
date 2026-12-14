@@ -1483,7 +1483,7 @@ function showHistory(post_id) {
                     user_button_code = '';
                 }
                 // eslint-disable-next-line no-undef
-                box.find('span.edit_author').html(`<strong>${visible_username}</strong> ${post['post_time']}`);
+                box.find('span.edit_author').html(`<strong><span class="author-name">${visible_username}</span></strong> ${post['post_time']}`);
                 // eslint-disable-next-line no-undef
                 box.find('span.edit_author').before(user_button_code);
                 // eslint-disable-next-line no-undef
