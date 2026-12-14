@@ -271,7 +271,8 @@
         } %}
         <div id="wrapper">
             {% if not content_only and sidebar_buttons|length > 0 %}
-                <aside id="sidebar" data-testid="sidebar" class="{{collapse_sidebar?'collapsed':''}}">                    {% include 'Vue.twig' with {
+                <aside id="sidebar" data-testid="sidebar" class="{{collapse_sidebar?'collapsed':''}}">
+                        {% include 'Vue.twig' with {
                         'type': 'component',
                         'name': 'sidebar/Button',
                         'args': {
