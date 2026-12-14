@@ -25,10 +25,30 @@ fi
 # Need to change this otherwise it will hang the script in interactive mode
 sed -i "s/#\$nrconf{restart} = 'i';/\$nrconf{restart} = 'a';/" /etc/needrestart/needrestart.conf
 
-add-apt-repository -y ppa:ondrej/php
+# Machines set up before the switch to packages.sury.org (see below) still have the frozen
+# ppa:ondrej/php, whose changed label makes apt-get update fail
+rm -f /etc/apt/sources.list.d/ondrej-ubuntu-php-*.list
 apt-get -qqy update
 
 apt-get install -qqy apt-transport-https ca-certificates curl software-properties-common
+
+# Install PHP from packages.sury.org with its keyring package, see https://packages.sury.org/php/README.txt
+# (ppa:ondrej/php is frozen and no longer receives updates). Only add the repository if it isn't
+# set up already: a second entry with a different keyring would make apt reject all sources.
+# shellcheck disable=SC2016
+if ! apt-get indextargets --no-release-info --format '$(REPO_URI)' | grep -q '^https://packages.sury.org/php'; then
+    SURY_KEYRING_DIR=$(mktemp -d)
+    curl -fsSLo "${SURY_KEYRING_DIR}/debsuryorg-archive-keyring.deb" https://packages.sury.org/debsuryorg-archive-keyring.deb
+    dpkg -i "${SURY_KEYRING_DIR}/debsuryorg-archive-keyring.deb"
+    rm -rf "${SURY_KEYRING_DIR}"
+    echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list
+    # Make it world-readable like other APT sources. Submitty's umask 027 would leave other
+    # users unable to read it, so apt run by them (e.g. a monitoring check for updates)
+    # would ignore packages.sury.org.
+    chmod 644 /etc/apt/sources.list.d/php.list
+fi
+apt-get -qqy update
+
 apt-get install -qqy python3 python3-dev libpython3.6 python3-pip python3-venv
 
 ############################

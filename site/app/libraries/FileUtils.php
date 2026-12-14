@@ -16,6 +16,8 @@ class FileUtils {
     // also update in 'file-utils.ts'
     const SUBMISSION_META_FILES = ['.submit.notebook', '.submit.timestamp', '.submit.VCS_CHECKOUT',
     '.user_assignment_access.json', '.bulk_upload_data.json'];
+    // Kept from peer graders and blind limited access graders, since they can record who submitted
+    const BLIND_GRADER_HIDDEN_FILES = [...self::SUBMISSION_META_FILES, 'queue_file.json', 'user_assignment_settings.json'];
 
     /**
      * Return all files from a given directory.  All subdirectories
