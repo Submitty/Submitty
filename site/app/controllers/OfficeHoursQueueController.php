@@ -426,6 +426,34 @@ class OfficeHoursQueueController extends AbstractController {
      * @return MultiResponse
      */
     #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
+    #[Route("/courses/{_semester}/{_course}/office_hours_queue/{queue_code}/changequeuecolor", methods: ["POST"])]
+    public function changequeuecolor($queue_code) {
+        if (empty($queue_code)) {
+            $this->core->addErrorMessage("Missing queue name");
+            return MultiResponse::RedirectOnlyResponse(
+                new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']))
+            );
+        }
+        if (!isset($_POST['color'])) {//Must be set as isset because empty(0) will return false even though 0 is a value
+            $this->core->addErrorMessage("Missing queue color");
+            return MultiResponse::RedirectOnlyResponse(
+                new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']))
+            );
+        }
+        // Logger::logQueueActivity($this->core->getConfig()->getTerm(), $this->core->getDisplayedCourseName(), $queue_code, $_POST['queue_state'] === "1" ? 'CLOSED' : 'OPENED');
+        $this->core->getQueries()->changequeuecolor($queue_code, $_POST['color']);
+        $this->core->addSuccessMessage(($_POST['queue_state'] === "1" ? 'Closed' : 'Opened') . ' queue: "' . $queue_code . '"');
+        $this->sendSocketMessage(['type' => 'toggle_queue']);
+
+        return MultiResponse::RedirectOnlyResponse(
+            new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']))
+        );
+    }
+
+    /**
+     * @return MultiResponse
+     */
+    #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/office_hours_queue/{queue_code}/deleteQueue", methods: ["POST"])]
     public function deleteQueue($queue_code) {
         if (empty($queue_code)) {

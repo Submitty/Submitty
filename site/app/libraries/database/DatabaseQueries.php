@@ -8865,7 +8865,7 @@ WHERE current_state IN
         $this->course_db->query("UPDATE queue_settings SET regex_pattern = ? WHERE code = ?", [$regex_pattern, $queue_code]);
     }
 
-    public function changeQueueColor($color, $queue_code) {
+    public function changequeuecolor($color, $queue_code) {
         $this->course_db->query("UPDATE queue_settings SET color = ? WHERE code = ?", [$color, $queue_code]);
     }
 
