@@ -106,6 +106,10 @@
     background: var(--standard-hover-light-gray);
 }
 
+table#late-day-table {
+    margin-bottom: 20px;
+}
+
 @media (min-width: 831px) {
     .column-wrapper {
         display: flex;
