@@ -22,7 +22,7 @@ env:
   POSTGRES_HOST: localhost
   PHP_VER: 8.3
   NODE_VERSION: 26
-  PYTHON_VERSION: "3.10"
+  PYTHON_VERSION: "3.12"
 
 concurrency:
   # If this is a PR, cancel all previously running jobs on source branch
