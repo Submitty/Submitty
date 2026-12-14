@@ -705,6 +705,11 @@ function setupSimpleGrading(action) {
         }
     }
 
+    // clicking or typing in a text box turns on typing mode so arrow keys move the cursor, Escape leaves it
+    $(document).on('mousedown input', 'textarea.cell-grade', function () {
+        this.dataset.typing = true;
+    });
+
     // default key movement
     $(document).on('keydown', (event) => {
         // if input cell selected, use this to check if cursor is in the right place
