@@ -197,14 +197,16 @@ describe('Test cases for grading checkbox ordering and persistence in simple gra
             expect(autoExpandIdx).to.be.lessThan(showDatesIdx);
         });
 
-        cy.get('#filter-withdrawn').check();
+        cy.get('#filter-withdrawn').uncheck();
         cy.get('#expand-row-heights').check();
         cy.reload();
-        cy.get('#filter-withdrawn').should('be.checked');
+        cy.get('#filter-withdrawn').should('not.be.checked');
         cy.get('#expand-row-heights').should('be.checked');
 
-        // Reset state
-        cy.get('#filter-withdrawn').uncheck();
+        cy.get('#filter-withdrawn').check();
         cy.get('#expand-row-heights').uncheck();
+        cy.reload();
+        cy.get('#filter-withdrawn').should('be.checked');
+        cy.get('#expand-row-heights').should('not.be.checked');
     });
 });

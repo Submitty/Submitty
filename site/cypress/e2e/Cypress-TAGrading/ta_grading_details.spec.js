@@ -30,11 +30,12 @@ describe('TA Grading details page', () => {
         cy.get('label.column-wrapper').first().should('have.attr', 'data-testid', 'filter-withdrawn-label');
         cy.get('[data-testid="filter-withdrawn-label"]').should('contain', 'Hide Withdrawn Students');
 
+        cy.get('[data-testid="filter-withdrawn-checkbox"]').uncheck();
+        cy.reload();
+        cy.get('[data-testid="filter-withdrawn-checkbox"]').should('not.be.checked');
+
         cy.get('[data-testid="filter-withdrawn-checkbox"]').check();
         cy.reload();
         cy.get('[data-testid="filter-withdrawn-checkbox"]').should('be.checked');
-
-        // Reset state
-        cy.get('[data-testid="filter-withdrawn-checkbox"]').uncheck();
     });
 });
