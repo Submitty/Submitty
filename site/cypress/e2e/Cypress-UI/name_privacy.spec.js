@@ -17,6 +17,7 @@ describe('Legal name privacy tests', () => {
                 cy.get('[data-testid="preferred-familyname-input"]').type(`PrefLast${user.role}`);
             });
             cy.get('[data-testid="edit-preferred-name-submit"]').click();
+            cy.get('[data-testid="givenname-row"]').should('contain', `Pref${user.role}`);
             cy.logout();
         });
     });
@@ -68,6 +69,7 @@ describe('Legal name privacy tests', () => {
                 cy.get('[data-testid="preferred-familyname-input"]').clear();
             });
             cy.get('[data-testid="edit-preferred-name-submit"]').click();
+            cy.get('[data-testid="givenname-row"]').should('contain', user.legalGiven);
             cy.logout();
         });
     });
