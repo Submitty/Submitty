@@ -57,10 +57,10 @@ describe('CourseNotificationsPage', () => {
         cy.get('[data-testid="notification-text"]').should('have.length', 2);
         cy.get('@badgeSpy').should('not.have.been.called');
         cy.window().then((win) => {
-            win.$.ajax = (options) => options.success({ status: 'success' });
+            win.$.ajax = (options) => options.success({ status: 'success', data: { unseen_count: 3 } });
         });
         cy.get('[data-testid="notification-seen-button"]').first().click();
-        cy.get('@badgeSpy').should('have.been.calledOnceWith', 1);
+        cy.get('@badgeSpy').should('have.been.calledOnceWith', 3);
     });
 
     it('does not clear the header on mount when all listed notifications are seen', () => {
