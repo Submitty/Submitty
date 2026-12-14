@@ -139,7 +139,7 @@ class NotebookUtils {
         if (is_array($codemirror_mode)) {
             $codemirror_mode = $codemirror_mode['name'] ?? 'ipython';
         }
-        if (!is_string($codemirror_mode) || preg_match('/^[A-Za-z0-9_+.\/-]+$/', $codemirror_mode) !== 1) {
+        if (!is_string($codemirror_mode) || preg_match('/^[A-Za-z0-9_+.\/-]+\z/', $codemirror_mode) !== 1) {
             $codemirror_mode = 'ipython';
         }
         $code_cell = [];

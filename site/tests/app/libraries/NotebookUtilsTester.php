@@ -294,6 +294,26 @@ class NotebookUtilsTester extends TestCase {
         $this->assertSame('ipython', $result['cells'][0]['codemirror_mode']);
     }
 
+    public function testCodemirrorModeFallsBackForTrailingNewline(): void {
+        $path = $this->writeNotebookData([
+            'cells' => [
+                $this->codeCell(),
+            ],
+            'metadata' => [
+                'language_info' => [
+                    'codemirror_mode' => "r\n",
+                    'name' => 'r',
+                ],
+            ],
+            'nbformat' => 4,
+            'nbformat_minor' => 5,
+        ]);
+
+        $result = NotebookUtils::jupyterToSubmittyNotebook($path);
+
+        $this->assertSame('ipython', $result['cells'][0]['codemirror_mode']);
+    }
+
     public function testCodemirrorModeFallsBackForNestedValue(): void {
         $path = $this->writeNotebookData([
             'cells' => [
