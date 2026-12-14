@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+
+import json
+import os
+import stat
+import tempfile
+import unittest
+from unittest import mock
+
+from submitty_jobs.jobs import SyncCourseRepo
+
+
+class TestCourseRepoSync(unittest.TestCase):
+    def test_validate_branch_rejects_option_style_name(self):
+        self.assertFalse(SyncCourseRepo._validate_branch("--upload-pack=/tmp/pwned"))
+
+    def test_normalize_course_home_url_allows_empty_or_absolute_url(self):
+        self.assertEqual(SyncCourseRepo._normalize_course_detail_setting("course_home_url", ""), "")
+        self.assertEqual(
+            SyncCourseRepo._normalize_course_detail_setting(
+                "course_home_url", "https://example.com/course"
+            ),
+            "https://example.com/course",
+        )
+
+    def test_normalize_course_home_url_rejects_relative_url(self):
+        with self.assertRaisesRegex(RuntimeError, "absolute URL"):
+            SyncCourseRepo._normalize_course_detail_setting("course_home_url", "blank")
+
+    def test_validate_branch_rejects_traversal_and_leading_slash(self):
+        self.assertFalse(SyncCourseRepo._validate_branch("../../etc"))
+        self.assertFalse(SyncCourseRepo._validate_branch("/main"))
+        self.assertFalse(SyncCourseRepo._validate_branch(""))
+        self.assertTrue(SyncCourseRepo._validate_branch("main"))
+        self.assertTrue(SyncCourseRepo._validate_branch("release/v1.2"))
+
+    def test_validate_subdirectory_rejects_traversal(self):
+        self.assertFalse(SyncCourseRepo._validate_subdirectory("../secrets"))
+        self.assertFalse(SyncCourseRepo._validate_subdirectory("courses/../../etc"))
+        self.assertTrue(SyncCourseRepo._validate_subdirectory(""))
+        self.assertTrue(SyncCourseRepo._validate_subdirectory("courses/cs1"))
+
+    def test_validate_repo_url_accepts_network_transports(self):
+        for url in (
+            "https://github.com/owner/repo",
+            "https://github.com/owner/repo.git",
+            "http://gitlab.example.edu/cs1/course.git",
+            "ssh://git@github.com/owner/repo.git",
+            "git://example.com/repo.git",
+            "git@github.com:owner/repo.git",
+        ):
+            with self.subTest(url=url):
+                self.assertTrue(SyncCourseRepo._validate_repo_url(url))
+
+    def test_validate_repo_url_rejects_local_and_command_transports(self):
+        # "file://" and bare paths would expose any repository the daemon can
+        # read, and "ext::" asks git to run a command.
+        for url in (
+            "file:///var/local/submitty/vcs/git/other_course",
+            "/var/local/submitty/vcs/git/other_course",
+            "./relative/repo",
+            "ext::bash",
+            "ext::sh -c id",
+            "ftp://example.com/repo.git",
+            "git@host:/absolute/path",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(SyncCourseRepo._validate_repo_url(url))
+
+    def test_validate_repo_url_rejects_option_style_and_whitespace(self):
+        self.assertFalse(SyncCourseRepo._validate_repo_url("--upload-pack=/tmp/pwned"))
+        self.assertFalse(SyncCourseRepo._validate_repo_url("https://exa mple.com/r.git"))
+
+    def test_validate_repo_url_empty_depends_on_allow_empty(self):
+        self.assertFalse(SyncCourseRepo._validate_repo_url(""))
+        self.assertTrue(SyncCourseRepo._validate_repo_url("", allow_empty=True))
+
+    def test_validate_repo_url_rejects_cleartext_credentials(self):
+        # git turns userinfo into HTTP Basic credentials, so it may only ride on
+        # a transport that encrypts them.
+        self.assertFalse(SyncCourseRepo._validate_repo_url("http://user:pw@host/repo.git"))
+        self.assertFalse(SyncCourseRepo._validate_repo_url("git://user:pw@host/repo.git"))
+        self.assertTrue(SyncCourseRepo._validate_repo_url("https://user:pw@host/repo.git"))
+        # A bare username carries no secret and stays allowed.
+        self.assertTrue(SyncCourseRepo._validate_repo_url("http://user@host/repo.git"))
+        self.assertTrue(SyncCourseRepo._validate_repo_url("ssh://git@github.com/owner/repo.git"))
+
+    def test_normalize_course_detail_setting_rejects_null(self):
+        # Config::setConfigValues() treats null as a missing required setting.
+        with self.assertRaisesRegex(RuntimeError, "cannot be null"):
+            SyncCourseRepo._normalize_course_detail_setting("course_name", None, "Sample")
+
+    def test_normalize_course_detail_setting_keeps_the_stored_type(self):
+        with self.assertRaisesRegex(RuntimeError, "must be a string"):
+            SyncCourseRepo._normalize_course_detail_setting("course_name", 7, "Sample")
+        with self.assertRaisesRegex(RuntimeError, "must be a boolean"):
+            SyncCourseRepo._normalize_course_detail_setting("forum_enabled", "yes", True)
+        with self.assertRaisesRegex(RuntimeError, "must be a number"):
+            SyncCourseRepo._normalize_course_detail_setting("default_student_late_days", "3", 2)
+        self.assertEqual(
+            SyncCourseRepo._normalize_course_detail_setting("course_name", "Course 1", "Sample"),
+            "Course 1",
+        )
+        self.assertEqual(
+            SyncCourseRepo._normalize_course_detail_setting("default_student_late_days", 5, 2), 5
+        )
+
+    def test_clamp_gradeable_dates_orders_the_schedule(self):
+        import datetime
+
+        base = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+        day = datetime.timedelta(days=1)
+        clamped = SyncCourseRepo._clamp_gradeable_dates(
+            {
+                "ta_view_start_date": base + 5 * day,
+                "grade_start_date": base,
+                "grade_due_date": base,
+                "grade_released_date": base,
+                "submission_open_date": base + 2 * day,
+                "submission_due_date": base,
+                "team_lock_date": base + 9 * day,
+                "grade_inquiry_start_date": base + 3 * day,
+                "grade_inquiry_due_date": base,
+            }
+        )
+        self.assertEqual(clamped["grade_start_date"], base + 5 * day)
+        self.assertEqual(clamped["grade_due_date"], base + 5 * day)
+        self.assertEqual(clamped["grade_released_date"], base + 5 * day)
+        self.assertEqual(clamped["submission_due_date"], base + 2 * day)
+        self.assertEqual(clamped["team_lock_date"], base + 2 * day)
+        self.assertEqual(clamped["grade_inquiry_due_date"], base + 3 * day)
+
+    def test_sanitize_sync_text_redacts_repo_url(self):
+        url = "https://token@github.com/owner/repo.git"
+        self.assertEqual(
+            SyncCourseRepo._sanitize_sync_text(f"fatal: could not read {url}", url),
+            "fatal: could not read <repo_url>",
+        )
+
+    def test_arm_late_day_flush_writes_marker_before_publication(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            self.assertFalse(os.path.exists(marker))
+            SyncCourseRepo._arm_late_day_flush(course_path)
+            # Armed before config.json is rewritten, so an interruption between
+            # publication and the DELETE always leaves a marker to retry from.
+            self.assertTrue(os.path.exists(marker))
+
+    def test_arm_then_complete_clears_the_marker(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            SyncCourseRepo._arm_late_day_flush(course_path)
+            with mock.patch.object(SyncCourseRepo, "_flush_late_day_cache") as flush:
+                SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
+            flush.assert_called_once_with("f26", "sample")
+            self.assertFalse(os.path.exists(marker))
+
+    def test_armed_marker_survives_a_failed_flush(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            SyncCourseRepo._arm_late_day_flush(course_path)
+            with mock.patch.object(
+                SyncCourseRepo, "_flush_late_day_cache", side_effect=RuntimeError("db down")
+            ):
+                with self.assertRaisesRegex(RuntimeError, "db down"):
+                    SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
+            self.assertTrue(os.path.exists(marker))
+
+    def test_complete_pending_late_day_flush_retries_then_clears(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            with open(marker, "w", encoding="utf-8") as handle:
+                handle.write("1")
+            with mock.patch.object(SyncCourseRepo, "_flush_late_day_cache") as flush:
+                SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
+            flush.assert_called_once_with("f26", "sample")
+            self.assertFalse(os.path.exists(marker))
+
+    def test_complete_pending_late_day_flush_is_a_noop_without_marker(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            with mock.patch.object(SyncCourseRepo, "_flush_late_day_cache") as flush:
+                SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
+            flush.assert_not_called()
+
+    def test_complete_pending_late_day_flush_propagates_repeated_failure(self):
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "config"))
+            marker = SyncCourseRepo._pending_late_day_flush_path(course_path)
+            with open(marker, "w", encoding="utf-8") as handle:
+                handle.write("1")
+            with mock.patch.object(
+                SyncCourseRepo, "_flush_late_day_cache", side_effect=RuntimeError("db down")
+            ):
+                with self.assertRaisesRegex(RuntimeError, "db down"):
+                    SyncCourseRepo._complete_pending_late_day_flush("f26", "sample", course_path)
+            self.assertTrue(os.path.exists(marker))
+
+    def test_resolve_within_accepts_paths_inside_the_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            checkout = os.path.join(root, "checkout")
+            inside = os.path.join(checkout, "gradeables", "hw1")
+            os.makedirs(inside)
+            # A plain subdirectory, and a symlink that stays inside, both pass.
+            link = os.path.join(checkout, "alias")
+            os.symlink(inside, link)
+            self.assertEqual(
+                SyncCourseRepo._resolve_within(checkout, inside, "gradeables/hw1"),
+                os.path.realpath(inside),
+            )
+            self.assertEqual(
+                SyncCourseRepo._resolve_within(checkout, link, "alias"),
+                os.path.realpath(inside),
+            )
+            self.assertEqual(
+                SyncCourseRepo._resolve_within(checkout, checkout, "checkout"),
+                os.path.realpath(checkout),
+            )
+
+    def test_resolve_within_rejects_symlink_to_another_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            checkout = os.path.join(root, "checkout")
+            other = os.path.join(root, "other_course", "checkout")
+            os.makedirs(checkout)
+            os.makedirs(other)
+            # The shape the review described: a repository commits "gradeables"
+            # as a symlink into a different course's checkout.
+            escaping = os.path.join(checkout, "gradeables")
+            os.symlink(other, escaping)
+            with self.assertRaisesRegex(RuntimeError, "escapes the repository checkout"):
+                SyncCourseRepo._resolve_within(checkout, escaping, "gradeables")
+
+    def test_resolve_within_rejects_traversal_out_of_the_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            checkout = os.path.join(root, "checkout")
+            os.makedirs(checkout)
+            with self.assertRaisesRegex(RuntimeError, "escapes the repository checkout"):
+                SyncCourseRepo._resolve_within(
+                    checkout, os.path.join(checkout, "..", "etc"), "course.json"
+                )
+
+    def test_resolve_within_rejects_sibling_with_shared_prefix(self):
+        with tempfile.TemporaryDirectory() as root:
+            checkout = os.path.join(root, "checkout")
+            sibling = os.path.join(root, "checkout_evil")
+            os.makedirs(checkout)
+            os.makedirs(sibling)
+            # A plain string prefix test would wrongly accept this one.
+            with self.assertRaisesRegex(RuntimeError, "escapes the repository checkout"):
+                SyncCourseRepo._resolve_within(checkout, sibling, "gradeables")
+
+    def test_late_day_settings_follow_the_site_policy(self):
+        for key in ("default_hw_late_days", "default_student_late_days"):
+            self.assertEqual(SyncCourseRepo._normalize_course_detail_setting(key, 0, 2), 0)
+            self.assertEqual(SyncCourseRepo._normalize_course_detail_setting(key, 10000, 2), 10000)
+            with self.assertRaisesRegex(RuntimeError, "between 0 and 10000"):
+                SyncCourseRepo._normalize_course_detail_setting(key, -1, 2)
+            with self.assertRaisesRegex(RuntimeError, "between 0 and 10000"):
+                SyncCourseRepo._normalize_course_detail_setting(key, 10001, 2)
+            with self.assertRaisesRegex(RuntimeError, "whole number"):
+                SyncCourseRepo._normalize_course_detail_setting(key, 2.5, 2)
+            with self.assertRaisesRegex(RuntimeError, "whole number"):
+                SyncCourseRepo._normalize_course_detail_setting(key, True, 2)
+
+    def _manifest_fixture(self, root, manifest):
+        gdir = os.path.join(root, "hw1")
+        os.makedirs(os.path.join(gdir, "autograder"), exist_ok=True)
+        with open(os.path.join(gdir, "autograder", "config.json"), "w") as handle:
+            json.dump({"testcases": []}, handle)
+        job = SyncCourseRepo.__new__(SyncCourseRepo)
+        return job._normalize_gradeable_manifest(manifest, "hw1", gdir, root)
+
+    def test_provided_keys_records_settings_read_inside_the_literal(self):
+        # Regression: provided_keys used to be snapshotted inside the returned
+        # dict literal, which Python evaluates in source order, so every key
+        # read further down that literal was missing and looked omitted.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "title": "HW1",
+                    "student_view": False,
+                    "student_download": False,
+                    "student_submit": False,
+                    "team_assignment": True,
+                    "limited_access_blind": 2,
+                },
+            )
+            provided = set(g["provided_keys"])
+            for key in (
+                "title",
+                "student_view",
+                "student_download",
+                "student_submit",
+                "team_assignment",
+                "limited_access_blind",
+            ):
+                self.assertIn(key, provided, f"{key} missing from provided_keys")
+            # Explicit false values must register as provided, not as absent.
+            self.assertFalse(g["student_view"])
+            self.assertFalse(g["student_download"])
+
+    def test_provided_keys_omits_settings_the_manifest_never_mentions(self):
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1"})
+            provided = set(g["provided_keys"])
+            for key in SyncCourseRepo._PRESERVED_ACCESS_COLUMNS:
+                self.assertNotIn(key, provided)
+
+    def test_unusable_access_value_is_not_recorded_as_provided(self):
+        # Regression: a key present but unreadable used to count as provided.
+        # _to_bool then returned the permissive default and the preservation
+        # pass skipped the key, so "student_view": null on an existing
+        # gradeable published work the course had restricted.
+        for bad in (None, "", "maybe", [], {}):
+            with tempfile.TemporaryDirectory() as root:
+                g = self._manifest_fixture(
+                    root,
+                    {
+                        "id": "hw1",
+                        "student_view": bad,
+                        "student_download": bad,
+                        "student_submit": bad,
+                        "student_view_after_grades": bad,
+                    },
+                )
+                provided = set(g["provided_keys"])
+                for key in (
+                    "student_view",
+                    "student_download",
+                    "student_submit",
+                    "student_view_after_grades",
+                ):
+                    self.assertNotIn(key, provided, f"{key} counted as provided for {bad!r}")
+                joined = " ".join(g["manifest_warnings"])
+                self.assertIn("student_view", joined)
+                self.assertIn("ignored invalid", joined)
+
+    def test_unusable_anonymity_value_is_not_recorded_as_provided(self):
+        # The same fault via _to_int would have fallen back to the unblinded
+        # default, and an identity shown to a grader cannot be taken back.
+        for bad in (None, 0, 7, "nope", -1):
+            with tempfile.TemporaryDirectory() as root:
+                g = self._manifest_fixture(
+                    root,
+                    {
+                        "id": "hw1",
+                        "instructor_blind": bad,
+                        "limited_access_blind": bad,
+                        "peer_blind": bad,
+                    },
+                )
+                provided = set(g["provided_keys"])
+                for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
+                    self.assertNotIn(key, provided, f"{key} counted as provided for {bad!r}")
+                self.assertIn("ignored invalid", " ".join(g["manifest_warnings"]))
+
+    def test_valid_access_and_anonymity_overrides_are_still_applied(self):
+        # The guard must not swallow legitimate values, including the string
+        # and numeric spellings _to_bool accepts.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "student_view": "false",
+                    "student_download": 0,
+                    "student_submit": True,
+                    "student_view_after_grades": "yes",
+                    "instructor_blind": 2,
+                    "peer_blind": "3",
+                },
+            )
+            provided = set(g["provided_keys"])
+            for key in (
+                "student_view",
+                "student_download",
+                "student_submit",
+                "student_view_after_grades",
+                "instructor_blind",
+                "peer_blind",
+            ):
+                self.assertIn(key, provided, f"{key} missing from provided_keys")
+            self.assertFalse(g["student_view"])
+            self.assertFalse(g["student_download"])
+            self.assertTrue(g["student_submit"])
+            self.assertTrue(g["student_view_after_grades"])
+            self.assertEqual(g["instructor_blind"], 2)
+            self.assertEqual(g["peer_blind"], 3)
+            self.assertEqual(g["manifest_warnings"], [])
+
+    def test_rejected_value_is_bounded_in_the_warning(self):
+        # The manifest is repository-controlled and these warnings land in the
+        # status file the site renders, so a huge value must not be copied in.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1", "student_view": "x" * 5000})
+            self.assertNotIn("student_view", set(g["provided_keys"]))
+            joined = " ".join(g["manifest_warnings"])
+            self.assertLess(len(joined), 200)
+            self.assertIn("...", joined)
+
+    def test_manifest_without_warnings_reports_none(self):
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1"})
+            self.assertEqual(g["manifest_warnings"], [])
+
+    def test_preserved_access_columns_cover_grading_anonymity(self):
+        for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
+            self.assertIn(key, SyncCourseRepo._PRESERVED_ACCESS_COLUMNS)
+
+    def test_gradeable_id_rejects_option_like_names(self):
+        for bad in ("--clean", "-n", "--no-build", "-"):
+            self.assertFalse(
+                SyncCourseRepo._GRADEABLE_ID_PATTERN.match(bad), f"{bad} should be rejected"
+            )
+        for good in ("hw1", "repo_hw1", "HW-02", "a"):
+            self.assertTrue(
+                SyncCourseRepo._GRADEABLE_ID_PATTERN.match(good), f"{good} should be accepted"
+            )
+
+    def test_write_json_atomic_gives_new_files_group_write(self):
+        # Regression: a file the sync created inherited the daemon umask (644),
+        # so the site, which reaches these through the course group, could not
+        # rewrite a gradeable's form config.
+        old_umask = os.umask(0o022)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "form_hw01.json")
+                SyncCourseRepo._write_json_atomic(path, {"gradeable_id": "hw01"})
+                mode = stat.S_IMODE(os.stat(path).st_mode)
+                self.assertEqual(mode, 0o660, "new file mode was %o" % mode)
+                self.assertTrue(mode & stat.S_IWGRP, "group write missing")
+                self.assertFalse(os.path.exists(path + ".tmp"))
+        finally:
+            os.umask(old_umask)
+
+    def test_write_json_atomic_keeps_an_existing_mode(self):
+        old_umask = os.umask(0o022)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "config.json")
+                with open(path, "w") as handle:
+                    json.dump({"a": 1}, handle)
+                os.chmod(path, 0o640)
+                SyncCourseRepo._write_json_atomic(path, {"a": 2})
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o640)
+                with open(path) as handle:
+                    self.assertEqual(json.load(handle), {"a": 2})
+        finally:
+            os.umask(old_umask)

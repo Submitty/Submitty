@@ -8,6 +8,7 @@
 import argparse
 import json
 import os
+import shlex
 import stat
 import sys
 import getpass
@@ -77,7 +78,12 @@ def main():
                     if args.clean:
                         outfile.write("clean_homework  "                 +semester+"  "+course+"  "+g_id+"\n")
                     if not args.no_build:
-                        outfile.write("build_homework  "+config_path+"  "+semester+"  "+course+"  "+g_id+"\n")
+                        # sbin/build_course.sh sources this file with bash, so the
+                        # path is parsed as shell syntax unless it is quoted: a
+                        # path with spaces would split into several arguments and
+                        # one containing $(...) would execute it. Ordinary paths
+                        # pass through shlex.quote() unchanged.
+                        outfile.write("build_homework  "+shlex.quote(config_path)+"  "+semester+"  "+course+"  "+g_id+"\n")
                     processed.append(g_id)
                     # make sure the command line build exits on the first failure
                     # FIXME -- GITHUB CI INCLUDES FAILURES THAT NEED TO BE DEBUGGED

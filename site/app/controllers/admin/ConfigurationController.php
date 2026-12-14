@@ -5,6 +5,7 @@ namespace app\controllers\admin;
 use app\controllers\AbstractController;
 use app\exceptions\FileReadException;
 use app\libraries\FileUtils;
+use app\libraries\Utils;
 use app\libraries\response\JsonResponse;
 use app\libraries\routers\AccessControl;
 use app\libraries\response\MultiResponse;
@@ -50,6 +51,9 @@ class ConfigurationController extends AbstractController {
             'forum_create_thread_message'    => $this->core->getConfig()->getForumCreateThreadMessage(),
             'grade_inquiry_message'          => $this->core->getConfig()->getGradeInquiryMessage(),
             'private_repository'             => $this->core->getConfig()->getPrivateRepository(),
+            'course_repo_url'                => $this->core->getConfig()->getCourseRepoUrl(),
+            'course_repo_branch'             => $this->core->getConfig()->getCourseRepoBranch(),
+            'course_repo_subdirectory'       => $this->core->getConfig()->getCourseRepoSubdirectory(),
             'room_seating_gradeable_id'      => $this->core->getConfig()->getRoomSeatingGradeableId(),
             'seating_only_for_instructor'    => $this->core->getConfig()->isSeatingOnlyForInstructor(),
             'self_registration_type'         => (int) ($course_info['self_registration_type'] ?? self::NO_SELF_REGISTER),
@@ -106,22 +110,26 @@ class ConfigurationController extends AbstractController {
     }
 
     /**
-     * @return MultiResponse
+     * @return JsonResponse
      */
     #[Route("/api/courses/{_semester}/{_course}/config", methods: ["POST"])]
     #[Route("/courses/{_semester}/{_course}/config", methods: ["POST"])]
-    public function updateConfiguration(): MultiResponse {
+    public function updateConfiguration(): JsonResponse {
         if (!isset($_POST['name'])) {
-            return MultiResponse::JsonOnlyResponse(
-                JsonResponse::getFailResponse('Name of config value not provided')
-            );
+            return JsonResponse::getFailResponse('Name of config value not provided');
+        }
+        if (!is_string($_POST['name'])) {
+            return JsonResponse::getFailResponse('Name of config value must be a string');
         }
         $name = $_POST['name'];
 
         if (!isset($_POST['entry'])) {
-            return MultiResponse::JsonOnlyResponse(
-                JsonResponse::getFailResponse('Name of config entry not provided')
-            );
+            return JsonResponse::getFailResponse('Name of config entry not provided');
+        }
+        // An array-valued entry would reach trim() and raise a TypeError rather
+        // than returning a validation failure.
+        if (!is_string($_POST['entry'])) {
+            return JsonResponse::getFailResponse('Config entry must be a string');
         }
         $entry = $_POST['entry'];
 
@@ -132,21 +140,15 @@ class ConfigurationController extends AbstractController {
                 $gradeable_ids[] = $option['g_id'];
             }
             if (!in_array($entry, $gradeable_ids)) {
-                return MultiResponse::JsonOnlyResponse(
-                    JsonResponse::getFailResponse('Invalid gradeable chosen for seating')
-                );
+                return JsonResponse::getFailResponse('Invalid gradeable chosen for seating');
             }
         }
         elseif (in_array($name, ['default_hw_late_days', 'default_student_late_days'])) {
             if (!ctype_digit($entry)) {
-                return MultiResponse::JsonOnlyResponse(
-                    JsonResponse::getFailResponse('Must enter a number for this field')
-                );
+                return JsonResponse::getFailResponse('Must enter a number for this field');
             }
             if ($entry > 10000) {
-                return MultiResponse::JsonOnlyResponse(
-                    JsonResponse::getFailResponse('Value must be less than or equal to 10000')
-                );
+                return JsonResponse::getFailResponse('Value must be less than or equal to 10000');
             }
             $entry = intval($entry);
         }
@@ -169,12 +171,19 @@ class ConfigurationController extends AbstractController {
         ) {
             $entry = $entry === "true";
         }
-        elseif ($name == "course_home_url") {
+        elseif ($name === "course_home_url") {
             if (!filter_var($entry, FILTER_VALIDATE_URL) && !empty($entry)) {
-                return MultiResponse::JsonOnlyResponse(
-                    JsonResponse::getFailResponse($entry . ' is not a valid URL')
-                );
+                return JsonResponse::getFailResponse($entry . ' is not a valid URL');
             }
+        }
+        elseif (in_array($name, ['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'], true)) {
+            // Autosaving a repository field must apply exactly the rules Pull
+            // enforces, or the site stores a value the daemon then refuses.
+            $normalized = $this->normalizeCourseRepositorySetting($name, $entry);
+            if (array_key_exists('message', $normalized)) {
+                return JsonResponse::getFailResponse($normalized['message']);
+            }
+            $entry = $normalized['value'];
         }
         elseif ($name === 'auto_rainbow_grades') {
             $entry = $entry === "true";
@@ -192,17 +201,20 @@ class ConfigurationController extends AbstractController {
         }
 
         $config_json = $this->core->getConfig()->getCourseJson();
-        if (!isset($config_json['course_details'][$name]) && !str_contains($name, 'self_registration') && $name !== 'default_section_id' && $name !== 'submission_clustering_enabled') {
-            return MultiResponse::JsonOnlyResponse(
-                JsonResponse::getFailResponse('Not a valid config name')
-            );
+        $optional_course_detail_names = ['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'];
+        if (
+            !isset($config_json['course_details'][$name])
+            && !in_array($name, $optional_course_detail_names, true)
+            && !str_contains($name, 'self_registration')
+            && $name !== 'default_section_id'
+            && $name !== 'submission_clustering_enabled'
+        ) {
+            return JsonResponse::getFailResponse('Not a valid config name');
         }
         $config_json['course_details'][$name] = $entry;
 
         if (!$this->core->getConfig()->saveCourseJson(['course_details' => $config_json['course_details']])) {
-            return MultiResponse::JsonOnlyResponse(
-                JsonResponse::getFailResponse('Could not save config file')
-            );
+            return JsonResponse::getFailResponse('Could not save config file');
         }
 
         // All late day cache now invalid
@@ -210,9 +222,190 @@ class ConfigurationController extends AbstractController {
             $this->core->getQueries()->flushAllLateDayCache();
         }
 
-        return MultiResponse::JsonOnlyResponse(
-            JsonResponse::getSuccessResponse(null)
+        return JsonResponse::getSuccessResponse(null);
+    }
+
+    #[Route("/api/courses/{_semester}/{_course}/config/course_repository/pull", methods: ["POST"])]
+    #[Route("/courses/{_semester}/{_course}/config/course_repository/pull", methods: ["POST"])]
+    public function pullCourseRepository(): JsonResponse {
+        $queue_dir = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), 'daemon_job_queue');
+        $job_filename = "sync_course_repo__{$this->core->getConfig()->getTerm()}__{$this->core->getConfig()->getCourse()}.json";
+        $queue_file = FileUtils::joinPaths($queue_dir, $job_filename);
+        $processing_file = FileUtils::joinPaths($queue_dir, "PROCESSING_{$job_filename}");
+
+        // Claim the slot before persisting anything: a rejected pull must leave
+        // the course configuration exactly as it found it.
+        if (is_file($processing_file)) {
+            return JsonResponse::getFailResponse('A repository pull is already in progress');
+        }
+        if (is_file($queue_file)) {
+            return JsonResponse::getSuccessResponse(['queue_status' => 'queued']);
+        }
+
+        $save_response = $this->savePostedCourseRepositorySettings();
+        if ($save_response !== null) {
+            return $save_response;
+        }
+
+        $repo_url = trim($this->core->getConfig()->getCourseRepoUrl());
+        if ($repo_url === '') {
+            return JsonResponse::getFailResponse('Set a Course Repository URL before pulling');
+        }
+        if (str_starts_with($repo_url, '-')) {
+            return JsonResponse::getFailResponse('Repository URL cannot start with "-"');
+        }
+        if (!Utils::isAllowedCourseRepositoryUrl($repo_url)) {
+            return JsonResponse::getFailResponse('Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form');
+        }
+
+        $job_data = [
+            'job' => 'SyncCourseRepo',
+            'semester' => $this->core->getConfig()->getTerm(),
+            'course' => $this->core->getConfig()->getCourse(),
+            'triggered_by' => $this->core->getUser()->getId(),
+        ];
+
+        if (!FileUtils::writeJsonFile($queue_file, $job_data)) {
+            return JsonResponse::getFailResponse('Unable to queue course repository pull');
+        }
+
+        return JsonResponse::getSuccessResponse(['queue_status' => 'queued']);
+    }
+
+    #[Route("/api/courses/{_semester}/{_course}/config/course_repository/status", methods: ["GET"])]
+    #[Route("/courses/{_semester}/{_course}/config/course_repository/status", methods: ["GET"])]
+    public function courseRepositoryStatus(): JsonResponse {
+        $queue_dir = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), 'daemon_job_queue');
+        $job_filename = "sync_course_repo__{$this->core->getConfig()->getTerm()}__{$this->core->getConfig()->getCourse()}.json";
+        $queue_file = FileUtils::joinPaths($queue_dir, $job_filename);
+        $processing_file = FileUtils::joinPaths($queue_dir, "PROCESSING_{$job_filename}");
+        $status_file = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), 'config', 'course_repo_sync_status.json');
+
+        $queue_status = 'idle';
+        if (is_file($processing_file)) {
+            $queue_status = 'processing';
+        }
+        elseif (is_file($queue_file)) {
+            $queue_status = 'queued';
+        }
+
+        $last_sync = null;
+        if (is_file($status_file) && is_readable($status_file)) {
+            $last_sync = json_decode(file_get_contents($status_file), true);
+            if (!is_array($last_sync)) {
+                $last_sync = null;
+            }
+        }
+
+        return JsonResponse::getSuccessResponse([
+            'queue_status' => $queue_status,
+            'last_sync' => $last_sync,
+        ]);
+    }
+
+    private function savePostedCourseRepositorySettings(): ?JsonResponse {
+        $repo_fields = [
+            'course_repo_url',
+            'course_repo_branch',
+            'course_repo_subdirectory',
+        ];
+
+        $has_repo_field = false;
+        foreach ($repo_fields as $field) {
+            if (array_key_exists($field, $_POST)) {
+                $has_repo_field = true;
+                break;
+            }
+        }
+        if (!$has_repo_field) {
+            return null;
+        }
+
+        $config_json = $this->core->getConfig()->getCourseJson();
+        $course_details = $config_json['course_details'] ?? [];
+        if (!is_array($course_details)) {
+            return JsonResponse::getFailResponse('Could not save config file');
+        }
+
+        foreach ($repo_fields as $field) {
+            if (!array_key_exists($field, $_POST)) {
+                continue;
+            }
+            if (!is_string($_POST[$field])) {
+                return JsonResponse::getFailResponse("{$field} must be a string");
+            }
+            $normalized = $this->normalizeCourseRepositorySetting($field, $_POST[$field]);
+            if (array_key_exists('message', $normalized)) {
+                return JsonResponse::getFailResponse($normalized['message']);
+            }
+            $course_details[$field] = $normalized['value'];
+        }
+
+        if (!$this->core->getConfig()->saveCourseJson(['course_details' => $course_details])) {
+            return JsonResponse::getFailResponse('Could not save config file');
+        }
+        $this->core->getConfig()->loadCourseJson(
+            $this->core->getConfig()->getTerm(),
+            $this->core->getConfig()->getCourse(),
+            $this->core->getConfig()->getCourseJsonPath()
         );
+
+        return null;
+    }
+
+    /**
+     * Apply the repository-field rules the Pull job also enforces.
+     *
+     * Exactly one key is ever set: 'value' carries the normalized entry to
+     * store, 'message' the reason it was rejected.
+     *
+     * @return array{value?: string, message?: string}
+     */
+    private function normalizeCourseRepositorySetting(string $name, string $entry): array {
+        // json_encode() returns false on invalid UTF-8, which would leave the
+        // daemon with an empty job file while the request reported success.
+        if (!mb_check_encoding($entry, 'UTF-8')) {
+            return ['message' => "{$name} must be valid UTF-8"];
+        }
+        if ($name === 'course_repo_url') {
+            if (preg_match('/\s/', $entry)) {
+                return ['message' => 'Repository URL cannot contain whitespace'];
+            }
+            if ($entry !== '' && str_starts_with($entry, '-')) {
+                return ['message' => 'Repository URL cannot start with "-"'];
+            }
+            if ($entry !== '' && !Utils::isAllowedCourseRepositoryUrl($entry)) {
+                return ['message' => 'Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form'];
+            }
+            return ['value' => $entry];
+        }
+
+        if ($name === 'course_repo_branch') {
+            $entry = trim($entry);
+            if ($entry === '') {
+                $entry = 'main';
+            }
+            if (!preg_match('/^[A-Za-z0-9._\/-]+$/', $entry) || str_contains($entry, '..') || str_starts_with($entry, '/') || str_starts_with($entry, '-')) {
+                return ['message' => 'Invalid repository branch name'];
+            }
+            return ['value' => $entry];
+        }
+
+        if ($name === 'course_repo_subdirectory') {
+            $entry = trim($entry, " \t\n\r\0\x0B/");
+            if ($entry === '.') {
+                $entry = '';
+            }
+            if (str_contains($entry, '..')) {
+                return ['message' => 'Repository subdirectory cannot contain ".."'];
+            }
+            if ($entry !== '' && !preg_match('/^[A-Za-z0-9._\/-]+$/', $entry)) {
+                return ['message' => 'Invalid repository subdirectory'];
+            }
+            return ['value' => $entry];
+        }
+
+        return ['message' => 'Not a valid config name'];
     }
 
     /**

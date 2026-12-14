@@ -1531,15 +1531,6 @@ parameters:
 			path: app/controllers/admin/AutogradingConfigController.php
 
 		-
-			rawMessage: '''
-				Call to deprecated method JsonOnlyResponse() of class app\libraries\response\MultiResponse:
-				should not be used, just return JsonResponse directly
-			'''
-			identifier: staticMethod.deprecated
-			count: 9
-			path: app/controllers/admin/ConfigurationController.php
-
-		-
 			rawMessage: 'Call to function in_array() requires parameter #3 to be set.'
 			identifier: function.strict
 			count: 3
@@ -1548,12 +1539,6 @@ parameters:
 		-
 			rawMessage: 'Construct empty() is not allowed. Use more strict comparison.'
 			identifier: empty.notAllowed
-			count: 1
-			path: app/controllers/admin/ConfigurationController.php
-
-		-
-			rawMessage: 'Loose comparison via "==" between mixed and string is not allowed.'
-			identifier: equal.notAllowed
 			count: 1
 			path: app/controllers/admin/ConfigurationController.php
 

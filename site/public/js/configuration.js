@@ -128,6 +128,167 @@ $(document).ready(() => {
     }
 
     $(document).on('change', '#auto-rainbow-grades', updateRainbowCustomizationWarning);
+
+    const pullButton = $('#pull-course-repository');
+    const stateElem = $('#course-repo-sync-state');
+    const messageElem = $('#course-repo-sync-message');
+    let pollingHandle = null;
+
+    function renderRepoStatus(data) {
+        const queueStatus = data.queue_status;
+        const lastSync = data.last_sync;
+        let stateText;
+        if (queueStatus === 'processing') {
+            stateText = 'Sync in progress...';
+            pullButton.prop('disabled', true);
+        }
+        else if (queueStatus === 'queued') {
+            stateText = 'Sync queued...';
+            pullButton.prop('disabled', true);
+        }
+        else {
+            pullButton.prop('disabled', false);
+            if (lastSync && lastSync.status) {
+                stateText = `Last sync: ${lastSync.status}`;
+            }
+            else {
+                stateText = 'No sync has run yet.';
+            }
+        }
+        stateElem.text(stateText);
+
+        if (lastSync && lastSync.message) {
+            let message = lastSync.message;
+            if (lastSync.last_updated) {
+                message += ` (updated ${lastSync.last_updated})`;
+            }
+            if (lastSync.commit) {
+                message += ` commit ${lastSync.commit}`;
+            }
+            if (Array.isArray(lastSync.created_gradeables) || Array.isArray(lastSync.updated_gradeables)) {
+                const createdCount = Array.isArray(lastSync.created_gradeables) ? lastSync.created_gradeables.length : 0;
+                const updatedCount = Array.isArray(lastSync.updated_gradeables) ? lastSync.updated_gradeables.length : 0;
+                message += ` | gradeables created: ${createdCount}, updated: ${updatedCount}`;
+            }
+            if (Array.isArray(lastSync.warnings) && lastSync.warnings.length > 0) {
+                message += ` | warnings: ${lastSync.warnings.length}`;
+            }
+            messageElem.text(message);
+        }
+        else {
+            messageElem.text('');
+        }
+
+        if (queueStatus === 'queued' || queueStatus === 'processing') {
+            scheduleStatusCheck(3000);
+        }
+        else {
+            cancelStatusCheck();
+        }
+    }
+
+    const MAX_STATUS_RETRIES = 3;
+    let statusRetries = 0;
+
+    // A single pending timer at all times, so a retry and a poll can never both
+    // be outstanding and a cancelled poll stays cancelled.
+    function cancelStatusCheck() {
+        if (pollingHandle !== null) {
+            clearTimeout(pollingHandle);
+            pollingHandle = null;
+        }
+    }
+
+    function scheduleStatusCheck(delay) {
+        cancelStatusCheck();
+        pollingHandle = setTimeout(fetchRepoStatus, delay);
+    }
+
+    // Every failure path lands here. Polling is a single one-shot timer, so a
+    // response we cannot read must either schedule the next check or surface an
+    // error; otherwise the poll stalls with the button stuck disabled.
+    function handleStatusFailure() {
+        statusRetries += 1;
+        if (statusRetries < MAX_STATUS_RETRIES) {
+            scheduleStatusCheck(3000 * statusRetries);
+            return;
+        }
+        // Give up rather than leave the page looking like a sync is
+        // still running, and let the instructor try again.
+        statusRetries = 0;
+        cancelStatusCheck();
+        stateElem.text('Could not read sync status.');
+        messageElem.text('The last request failed. Reload the page or try again.');
+        pullButton.prop('disabled', false);
+    }
+
+    function fetchRepoStatus() {
+        pollingHandle = null;
+        $.ajax({
+            url: buildCourseUrl(['config', 'course_repository', 'status']),
+            type: 'GET',
+            success: function (response) {
+                let parsed;
+                try {
+                    parsed = JSON.parse(response);
+                }
+                catch (exc) {
+                    handleStatusFailure();
+                    return;
+                }
+                if (parsed === null || typeof parsed !== 'object'
+                    || parsed.status !== 'success' || typeof parsed.data !== 'object'
+                    || parsed.data === null) {
+                    handleStatusFailure();
+                    return;
+                }
+                statusRetries = 0;
+                renderRepoStatus(parsed.data);
+            },
+            error: function () {
+                handleStatusFailure();
+            },
+        });
+    }
+
+    pullButton.on('click', () => {
+        const formData = new FormData();
+        formData.append('csrf_token', csrfToken);
+        formData.append('course_repo_url', $('#course-repo-url').val());
+        formData.append('course_repo_branch', $('#course-repo-branch').val());
+        formData.append('course_repo_subdirectory', $('#course-repo-subdirectory').val());
+        pullButton.prop('disabled', true);
+        $.ajax({
+            url: buildCourseUrl(['config', 'course_repository', 'pull']),
+            data: formData,
+            type: 'POST',
+            processData: false,
+            contentType: false,
+            success: function (response) {
+                try {
+                    response = JSON.parse(response);
+                }
+                catch (exc) {
+                    response = {
+                        status: 'fail',
+                        message: 'invalid response received from server',
+                    };
+                }
+                if (response.status === 'fail') {
+                    alert(response.message);
+                    pullButton.prop('disabled', false);
+                    return;
+                }
+                fetchRepoStatus();
+            },
+            error: function () {
+                alert('Unable to queue course repository pull right now.');
+                pullButton.prop('disabled', false);
+            },
+        });
+    });
+
+    fetchRepoStatus();
 });
 
 function confirmSelfRegistration(element, needs_reg_sections) {
