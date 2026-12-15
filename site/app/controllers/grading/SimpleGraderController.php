@@ -5,6 +5,7 @@ namespace app\controllers\grading;
 use app\libraries\GradeableType;
 use app\libraries\response\RedirectResponse;
 use app\libraries\response\ResponseInterface;
+use app\models\GradingSection;
 use app\models\User;
 use app\controllers\AbstractController;
 use app\libraries\Utils;
@@ -89,13 +90,7 @@ class SimpleGraderController extends AbstractController {
             $sections = $gradeable->getGradingSectionsForUser($this->core->getUser());
         }
 
-        $students = [];
-        foreach ($sections as $section) {
-            $students = array_merge($students, $section->getUsers());
-        }
-        $student_ids = array_map(function (User $user) {
-            return $user->getId();
-        }, $students);
+        [$students, $student_ids] = $this->getVisibleStudentsAndIds($sections);
 
         $student_full = Utils::getAutoFillData($students);
 
@@ -171,14 +166,7 @@ class SimpleGraderController extends AbstractController {
             $sections = $gradeable->getGradingSectionsForUser($this->core->getUser());
         }
 
-        $students = [];
-        foreach ($sections as $section) {
-            $students = array_merge($students, $section->getUsers());
-        }
-
-        $student_ids = array_map(function (User $user) {
-            return $user->getId();
-        }, $students);
+        [, $student_ids] = $this->getVisibleStudentsAndIds($sections);
 
         if ($gradeable->isGradeByRegistration()) {
             $section_key = "registration_section";
@@ -309,7 +297,10 @@ class SimpleGraderController extends AbstractController {
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable($gradeable, $user_id, null);
 
         //Make sure they're allowed to do this
-        if (!$this->core->getAccess()->canI("grading.simple.grade", ["graded_gradeable" => $graded_gradeable])) {
+        if (
+            !$this->core->getAccess()->canI("grading.simple.grade", ["graded_gradeable" => $graded_gradeable])
+            || (!$grader->accessFullGrading() && $user->getRegistrationType() === 'withdrawn')
+        ) {
             return JsonResponse::getFailResponse("You do not have permission to do this.");
         }
 
@@ -583,6 +574,27 @@ class SimpleGraderController extends AbstractController {
             'updated_columns' => $updated_columns,
         ]);
     }
+    /**
+     * @param GradingSection[] $sections
+     * @return array{0: User[], 1: string[]}
+     */
+    private function getVisibleStudentsAndIds(array $sections): array {
+        $students = [];
+        foreach ($sections as $section) {
+            $students = array_merge($students, $section->getUsers());
+        }
+        if (!$this->core->getUser()->accessFullGrading()) {
+            $students = array_values(array_filter($students, function (User $user) {
+                return $user->getRegistrationType() !== 'withdrawn';
+            }));
+        }
+        $student_ids = array_map(function (User $user) {
+            return $user->getId();
+        }, $students);
+
+        return [$students, $student_ids];
+    }
+
     /**
      * this function opens a WebSocket client and sends a message with the corresponding update
      * @param array<mixed> $msg_array

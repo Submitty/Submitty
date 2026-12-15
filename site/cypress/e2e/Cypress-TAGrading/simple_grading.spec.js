@@ -173,3 +173,44 @@ describe('Test cases for auto-expand rows in simple grading', () => {
         cy.get('#expand-row-heights').uncheck();
     });
 });
+
+describe('Test cases for hiding withdrawn students from limited access graders', () => {
+    const withdrawnStudent = 'barteh';
+
+    const setStudentRegistrationType = (registrationType) => {
+        cy.intercept('GET', '**/user_information').as('getUserInfo');
+        cy.login('instructor');
+        cy.visit(['sample', 'users']);
+        cy.wait('@getUserInfo');
+        cy.get(`[data-testid="edit-student-${withdrawnStudent}-button"]`).click();
+        cy.get('#registration_type').select(registrationType);
+        cy.get('[data-testid="submit-user-form-button"]').click();
+        cy.wait('@getUserInfo');
+        cy.logout();
+    };
+
+    before(() => {
+        setStudentRegistrationType('withdrawn');
+    });
+
+    after(() => {
+        setStudentRegistrationType('graded');
+    });
+
+    it('hides withdrawn students from limited access grader on checkpoint and numeric grading pages', () => {
+        cy.login('grader');
+        cy.visit(['sample', 'gradeable', 'grading_lab', 'grading']);
+        cy.get(`tr[data-user="${withdrawnStudent}"]`).should('not.exist');
+        cy.get('[data-student="simple-grade-withdrawn"]').should('not.exist');
+
+        cy.visit(['sample', 'gradeable', 'grading_test', 'grading']);
+        cy.get(`tr[data-user="${withdrawnStudent}"]`).should('not.exist');
+        cy.get('[data-student="simple-grade-withdrawn"]').should('not.exist');
+    });
+
+    it('still shows withdrawn students to instructor on numeric grading page', () => {
+        cy.login('instructor');
+        cy.visit(['sample', 'gradeable', 'grading_test', 'grading']);
+        cy.get(`tr[data-user="${withdrawnStudent}"]`).should('have.attr', 'data-student', 'simple-grade-withdrawn');
+    });
+});

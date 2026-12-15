@@ -4,6 +4,9 @@ namespace tests\app\controllers\grading;
 
 use app\controllers\grading\SimpleGraderController;
 use app\libraries\GradeableType;
+use app\libraries\response\DownloadResponse;
+use app\libraries\response\WebResponse;
+use app\models\GradingSection;
 use app\models\User;
 use app\models\gradeable\Gradeable;
 use app\models\gradeable\GradedGradeable;
@@ -188,6 +191,176 @@ class SimpleGraderControllerTester extends BaseUnitTest {
             ],
             $response->json
         );
+    }
+
+    private function createMockStudent(string $id, string $registration_type) {
+        $student = $this->createMockModel(User::class);
+        $student->method('getId')->willReturn($id);
+        $student->method('getDisplayedGivenName')->willReturn('Given');
+        $student->method('getDisplayedFamilyName')->willReturn('Family');
+        $student->method('getRegistrationSection')->willReturn('4');
+        $student->method('getRegistrationType')->willReturn($registration_type);
+        return $student;
+    }
+
+    private function createMockSectionGradeable(array $students) {
+        $section = $this->createMockModel(GradingSection::class);
+        $section->method('getUsers')->willReturn($students);
+        $section->method('getName')->willReturn('4');
+        $section->method('getGraders')->willReturn([]);
+
+        $gradeable = $this->createMockModel(Gradeable::class);
+        $gradeable->method('getId')->willReturn('grading_test');
+        $gradeable->method('getTitle')->willReturn('Grading Test');
+        $gradeable->method('getType')->willReturn(GradeableType::NUMERIC_TEXT);
+        $gradeable->method('isGradeByRegistration')->willReturn(true);
+        $gradeable->method('getComponents')->willReturn([]);
+        $gradeable->method('getGradingSectionsForUser')->willReturn([$section]);
+        $gradeable->method('getAllGradingSections')->willReturn([$section]);
+
+        return $gradeable;
+    }
+
+    public function testGradePageHidesWithdrawnForLimitedAccessGrader() {
+        $active_student = $this->createMockStudent('active_student', 'graded');
+        $withdrawn_student = $this->createMockStudent('withdrawn_student', 'withdrawn');
+        $gradeable = $this->createMockSectionGradeable([$active_student, $withdrawn_student]);
+
+        $core = $this->createMockCore(
+            [],
+            ['access_full_grading' => false],
+            [
+                'getGradeableConfig' => $gradeable,
+                'getAllAnonIdsByGradeableWithUserIds' => [],
+            ],
+            ['grading.simple.grade']
+        );
+        $core->getUser()->method('getGradingRegistrationSections')->willReturn(['4']);
+
+        $captured_student_ids = null;
+        $core->getQueries()->expects($this->once())
+            ->method('getGradedGradeables')
+            ->willReturnCallback(function ($gradeables, $student_ids) use (&$captured_student_ids) {
+                $captured_student_ids = $student_ids;
+                return new \EmptyIterator();
+            });
+
+        $controller = new SimpleGraderController($core);
+        $response = $controller->gradePage('grading_test');
+
+        $this->assertInstanceOf(WebResponse::class, $response);
+        $this->assertSame(['active_student'], $captured_student_ids);
+        $this->assertStringContainsString('active_student', $response->parameters[2]);
+        $this->assertStringNotContainsString('withdrawn_student', $response->parameters[2]);
+    }
+
+    public function testGradePageIncludesWithdrawnForFullAccessGrader() {
+        $active_student = $this->createMockStudent('active_student', 'graded');
+        $withdrawn_student = $this->createMockStudent('withdrawn_student', 'withdrawn');
+        $gradeable = $this->createMockSectionGradeable([$active_student, $withdrawn_student]);
+
+        $core = $this->createMockCore(
+            [],
+            ['access_full_grading' => true],
+            [
+                'getGradeableConfig' => $gradeable,
+                'getAllAnonIdsByGradeableWithUserIds' => [],
+            ],
+            ['grading.simple.grade', 'grading.simple.show_all']
+        );
+        $core->getUser()->method('getGradingRegistrationSections')->willReturn(['4']);
+
+        $captured_student_ids = null;
+        $core->getQueries()->expects($this->once())
+            ->method('getGradedGradeables')
+            ->willReturnCallback(function ($gradeables, $student_ids) use (&$captured_student_ids) {
+                $captured_student_ids = $student_ids;
+                return new \EmptyIterator();
+            });
+
+        $controller = new SimpleGraderController($core);
+        $response = $controller->gradePage('grading_test');
+
+        $this->assertInstanceOf(WebResponse::class, $response);
+        $this->assertSame(['active_student', 'withdrawn_student'], $captured_student_ids);
+        $this->assertStringContainsString('withdrawn_student', $response->parameters[2]);
+    }
+
+    public function testDownloadNumericCsvHidesWithdrawnForLimitedAccessGrader() {
+        $active_student = $this->createMockStudent('active_student', 'graded');
+        $withdrawn_student = $this->createMockStudent('withdrawn_student', 'withdrawn');
+        $gradeable = $this->createMockSectionGradeable([$active_student, $withdrawn_student]);
+
+        $core = $this->createMockCore(
+            [],
+            ['access_full_grading' => false],
+            ['getGradeableConfig' => $gradeable],
+            ['grading.simple.grade']
+        );
+        $core->getUser()->method('getGradingRegistrationSections')->willReturn(['4']);
+
+        $captured_student_ids = null;
+        $core->getQueries()->expects($this->once())
+            ->method('getGradedGradeables')
+            ->willReturnCallback(function ($gradeables, $student_ids) use (&$captured_student_ids) {
+                $captured_student_ids = $student_ids;
+                return new \EmptyIterator();
+            });
+
+        $controller = new SimpleGraderController($core);
+        $response = $controller->downloadNumericCsv('grading_test');
+
+        $this->assertInstanceOf(DownloadResponse::class, $response);
+        $this->assertSame(['active_student'], $captured_student_ids);
+    }
+
+    public function testSaveDeniesLimitedAccessGraderForWithdrawnStudent() {
+        $_POST['user_id'] = 'withdrawn_student';
+        $_POST['csrf_token'] = 'test';
+        $_POST['scores'] = [5];
+        $_POST['old_scores'] = [2];
+        $user = $this->createMockModel(User::class);
+        $user->method('getRegistrationType')->willReturn('withdrawn');
+        $gradeable = $this->createMockGradeable(6);
+        $gradeable->method('getType')->willReturn(GradeableType::NUMERIC_TEXT);
+        $graded_gradeable = $this->createMockGradedGradeable(2);
+        $core = $this->createMockCore(
+            ['csrf_token' => true],
+            ['access_full_grading' => false],
+            ['getGradeableConfig' => $gradeable, 'getUserById' => $user, 'getGradedGradeable' => $graded_gradeable],
+            ['grading.simple.grade']
+        );
+        $controller = new SimpleGraderController($core);
+        $response = $controller->save('test');
+        $this->assertEquals(
+            [
+                'status' => 'fail',
+                'message' => 'You do not have permission to do this.'
+            ],
+            $response->json
+        );
+    }
+
+    public function testSaveAllowsFullAccessGraderForWithdrawnStudent() {
+        $_POST['user_id'] = 'withdrawn_student';
+        $_POST['csrf_token'] = 'test';
+        $_POST['scores'] = [5];
+        $_POST['old_scores'] = [2];
+        $user = $this->createMockModel(User::class);
+        $user->method('getRegistrationType')->willReturn('withdrawn');
+        $gradeable = $this->createMockGradeable(6);
+        $gradeable->method('getType')->willReturn(GradeableType::NUMERIC_TEXT);
+        $graded_gradeable = $this->createMockGradedGradeable(2);
+        $core = $this->createMockCore(
+            ['csrf_token' => true, 'base_url' => 'http://example.com/'],
+            ['access_full_grading' => true],
+            ['getGradeableConfig' => $gradeable, 'getUserById' => $user, 'getGradedGradeable' => $graded_gradeable],
+            ['grading.simple.grade']
+        );
+        $controller = new SimpleGraderController($core);
+        $response = $controller->save('test');
+        $this->assertEquals('success', $response->json['status']);
+        $this->assertEquals(5, $response->json['data'][0]);
     }
 
     public function testSuccess() {
