@@ -214,11 +214,12 @@
                     Randomly Re-Assign Teams to Rotating Sections
                 </button>
             {% else %}
-                <a class="btn btn-default"
-                   href="{{ randomize_team_rotating_sections_url }}"
-                    >
+                <button class="btn btn-default"
+                        tabindex="0"
+                        onclick="submitPostForm('{{ randomize_team_rotating_sections_url }}')"
+                >
                     Randomly Re-Assign Teams to Rotating Sections
-                </a>
+                </button>
             {% endif %}
         {% endif %}
     </div>

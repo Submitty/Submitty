@@ -150,7 +150,8 @@ class AdminGradeableController extends AbstractController {
             $values['grade_inquiry_start_date'] = $dates['grade_inquiry_start_date'] ?? null;
             $values['grade_inquiry_due_date'] = $dates['grade_inquiry_due_date'] ?? null;
 
-            $values['has_due_date'] = $dates['has_due_date'] ?? true;
+            // Bulk upload (scanned exam) gradeables default to no due date, matching the create form
+            $values['has_due_date'] = $dates['has_due_date'] ?? !$values['bulk_upload'];
             $values['has_release_date'] = $dates['has_release_date'] ?? true;
             $values['late_submission_allowed'] = $dates['late_submission_allowed'] ?? true;
             $values['late_days'] = $dates['late_days'] ?? 0;
@@ -810,6 +811,7 @@ class AdminGradeableController extends AbstractController {
                 }
             }
         }
+        $peer_grader_pairs = $this->core->getQueries()->getPeerGradingAssignment($gradeable->getId());
         $this->core->getOutput()->renderTwigOutput('admin/admin_gradeable/AdminGradeableBase.twig', [
             'num_checkpoints' => $num_checkpoints,
             'num_text_components' => $num_text,
@@ -861,7 +863,8 @@ class AdminGradeableController extends AbstractController {
             'rebuild_url' => $this->core->buildCourseUrl(['gradeable', $gradeable->getId(), 'rebuild']),
             'csrf_token' => $this->core->getCsrfToken(),
             'peer' => $gradeable->hasPeerComponent(),
-            'peer_grader_pairs' => $this->core->getQueries()->getPeerGradingAssignment($gradeable->getId()),
+            'peer_grader_pairs' => $peer_grader_pairs,
+            'peer_grading_status' => $this->getPeerGradingStatus($gradeable, $peer_grader_pairs),
             'notebook_builder_url' => $this->core->buildCourseUrl(['notebook_builder', $gradeable->getId()]),
             'hidden_files' => $gradeable->getStringHiddenFiles() ?? "",
             'template_list' => $template_list,
@@ -880,6 +883,29 @@ class AdminGradeableController extends AbstractController {
         $this->core->getOutput()->renderOutput(['grading', 'ElectronicGrader'], 'popupMarkConflicts');
         $this->core->getOutput()->renderOutput(['admin', 'Gradeable'], 'AdminGradeableEditPeersForm', $gradeable);
         $this->core->getOutput()->renderOutput(['admin', 'Gradeable'], 'AdminGradeableAddPeersForm', $gradeable);
+    }
+
+    /**
+     * How far each peer grader has gotten with their assigned students, for highlighting the peer matrix.
+     * Returns null before peer graders are able to grade. See GradeableUtils::getPeerGradingStatus().
+     *
+     * @param array<string, string[]> $peer_grader_pairs grader id => assigned student ids
+     * @return array<string, array{grader: string, students: array<string, string>}>|null
+     */
+    private function getPeerGradingStatus(Gradeable $gradeable, array $peer_grader_pairs): ?array {
+        $grade_start_date = $gradeable->getGradeStartDate();
+        if (!$gradeable->hasPeerComponent() || $grade_start_date === null || $grade_start_date > $this->core->getDateTimeNow()) {
+            return null;
+        }
+        if ($peer_grader_pairs === []) {
+            return null;
+        }
+        $peer_component_count = count($gradeable->getPeerComponents());
+        return GradeableUtils::getPeerGradingStatus(
+            $peer_grader_pairs,
+            $this->core->getQueries()->getPeerGradedComponentCounts($gradeable->getId()),
+            $peer_component_count
+        );
     }
 
     /**
@@ -1418,6 +1444,7 @@ class AdminGradeableController extends AbstractController {
         // Create the gradeable with good default information
         //
         $gradeable_type = GradeableType::stringToType($details['type']);
+        $is_bulk_upload = Utils::getBooleanValue($details['bulk_upload'] ?? false);
         $gradeable_create_data = [
             'type' => $gradeable_type,
             'grader_assignment_method' => Gradeable::REGISTRATION_SECTION,
@@ -1578,7 +1605,9 @@ class AdminGradeableController extends AbstractController {
                 'peer_blind' => 3,
                 'depends_on' => null,
                 'depends_on_points' => null,
-                'has_due_date' => $details['has_due_date'] ?? true,
+                // Scanned exams that are bulk uploaded by instructors/TAs default to no due date,
+                // but still have a grades released date so grades can be held back until then
+                'has_due_date' => $details['has_due_date'] ?? !$is_bulk_upload,
                 'has_release_date' => $details['has_release_date'] ?? true
             ]);
         }
@@ -1635,7 +1664,7 @@ class AdminGradeableController extends AbstractController {
         $gradeable = new Gradeable($this->core, $gradeable_create_data);
 
         // Setup student permissions specially for scanned exams
-        if (Utils::getBooleanValue($details['bulk_upload'])) {
+        if ($is_bulk_upload) {
             $gradeable->setStudentView(true);
             $gradeable->setStudentViewAfterGrades(true);
             $gradeable->setStudentSubmit(false);
@@ -1901,10 +1930,6 @@ class AdminGradeableController extends AbstractController {
             }
         }
 
-        if (!$gradeable->hasDueDate() && $gradeable->hasReleaseDate()) {
-            $gradeable->setHasReleaseDate(false);
-        }
-
         // Set the dates last just in case the request contained parameters that
         //  affect date validation
         if ($date_set) {
@@ -2041,7 +2066,7 @@ class AdminGradeableController extends AbstractController {
         return $this->writeFormConfig($gradeable) ?? $this->enqueueBuildFile($gradeable->getId());
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/rebuild")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/rebuild", methods: ["POST"])]
     public function rebuildGradeableRequest($gradeable_id) {
         $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         $result = $this->enqueueBuild($gradeable);
@@ -2099,7 +2124,7 @@ class AdminGradeableController extends AbstractController {
         $this->core->getOutput()->renderJsonSuccess($status);
     }
 
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/quick_link")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/quick_link", methods: ["POST"])]
     public function openquickLink($gradeable_id, $action) {
         $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         $dates = $gradeable->getDates();

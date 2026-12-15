@@ -259,6 +259,18 @@ class ChatroomController extends AbstractController {
     #[Route("/courses/{_semester}/{_course}/chat/{chatroom_id}/messages", methods: ["GET"], requirements: ["chatroom_id" => "\d+"])]
     public function fetchMessages(string $chatroom_id): JsonResponse {
         $em = $this->core->getCourseEntityManager();
+        $chatroom = $em->getRepository(Chatroom::class)->find($chatroom_id);
+        if ($chatroom === null || $chatroom->chatDeleted()) {
+            return JsonResponse::getFailResponse("Chatroom not found");
+        }
+        if (
+            !$chatroom->isActive()
+            && !$chatroom->allowReadOnlyAfterEnd()
+            && !$this->core->getUser()->accessAdmin()
+        ) {
+            return JsonResponse::getFailResponse("Chatroom not enabled");
+        }
+
         $messages = $em->getRepository(Message::class)->findBy(['chatroom' => $chatroom_id, 'is_deleted' => false], ['timestamp' => 'ASC']);
 
         $formattedMessages = array_map(function ($message) {
@@ -266,7 +278,6 @@ class ChatroomController extends AbstractController {
                 'id' => $message->getId(),
                 'content' => $message->getContent(),
                 'timestamp' => $message->getTimestamp()->format('Y-m-d H:i:s'),
-                'user_id' => $message->getUserId(),
                 'display_name' => $message->getDisplayName(),
                 'role' => $message->getRole()
             ];
