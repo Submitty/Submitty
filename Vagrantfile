@@ -91,9 +91,9 @@ base_boxes = Hash[]
 # Should all be base Ubuntu boxes that use the same version
 base_boxes.default         = "bento/ubuntu-24.04"
 base_boxes[:base]          = "bento/ubuntu-24.04"
-base_boxes[:arm_bento]     = "bento/ubuntu-24.04-arm64"
+base_boxes[:arm_bento]     = "bento/ubuntu-24.04"
 base_boxes[:libvirt]       = "generic/ubuntu2404"
-base_boxes[:arm_mac_qemu]  = "perk/ubuntu-2404-arm64"
+base_boxes[:arm_mac_qemu]  = "perk/ubuntu-24.04-arm64"
 
 def mount_folders(config, mount_options, type = nil, host = '10.0.2.2')
  # ideally we would use submitty_daemon or something as the owner/group, but since that user doesn't exist
