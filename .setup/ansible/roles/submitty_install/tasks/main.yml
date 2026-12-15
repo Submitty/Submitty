@@ -4,16 +4,6 @@
     update_cache: true
     cache_valid_time: 300
 
-- name: Install PHP
-  ansible.builtin.apt:
-    name: php
-    state: present
-  register: submitty_install_apt_action
-  retries: 100
-  until: submitty_install_apt_action is success or
-    ('Failed to lock apt for exclusive operation' not in submitty_install_apt_action.msg and
-    '/var/lib/dpkg/lock' not in submitty_install_apt_action.msg)
-
 - name: Create submitty git directory if none exists
   ansible.builtin.file:
     path: /usr/local/submitty/GIT_CHECKOUT
