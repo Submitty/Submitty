@@ -921,4 +921,34 @@ else
     chmod 750 "${SUBMITTY_INSTALL_DIR}/sbin/update_worker_sysinfo.sh"
     "${SUBMITTY_INSTALL_DIR}/sbin/update_worker_sysinfo.sh" UpdateDockerImages
     "${SUBMITTY_INSTALL_DIR}/sbin/update_worker_sysinfo.sh" UpdateSystemInfo
+
+    # Verify PHP-FPM post_max_size exceeds upload_max_filesize (read-only)
+    if command -v php >/dev/null 2>&1; then
+        set +e
+        PHP_VERSION=$(php -r 'print PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)
+        PHP_FPM_INI="/etc/php/${PHP_VERSION}/fpm/php.ini"
+        PHP_LIMIT_WARNING=""
+        PHP_CHECK_STATUS=1
+        if [ -n "${PHP_VERSION}" ] && [ -f "${PHP_FPM_INI}" ]; then
+            PHP_LIMIT_WARNING=$(PHP_INI_SCAN_DIR="/etc/php/${PHP_VERSION}/fpm/conf.d" php -c "${PHP_FPM_INI}" -r '
+                $post_raw = ini_get("post_max_size");
+                $upload_raw = ini_get("upload_max_filesize");
+                if ($post_raw !== false && $upload_raw !== false) {
+                    $post = @ini_parse_quantity($post_raw);
+                    $upload = @ini_parse_quantity($upload_raw);
+                    if ($post !== 0 && ($upload === 0 || $post <= $upload)) {
+                        echo "post_max_size={$post_raw}, upload_max_filesize={$upload_raw}";
+                    }
+                }
+            ' 2>/dev/null)
+            PHP_CHECK_STATUS=$?
+        fi
+        set -e
+        if [ "${PHP_CHECK_STATUS}" -eq 0 ] && [ -n "${PHP_LIMIT_WARNING}" ]; then
+            echo -e "\nWARNING: ${PHP_FPM_INI} has ${PHP_LIMIT_WARNING}."
+            echo -e "         post_max_size must be strictly larger than upload_max_filesize (e.g., post_max_size = 250M)."
+            echo -e "         Update ${PHP_FPM_INI} and run: sudo systemctl restart php${PHP_VERSION}-fpm"
+            echo -e "         See: https://submitty.org/sysadmin/installation/system_customization#allowing-large-student-file-upload-submissions\n"
+        fi
+    fi
 fi
