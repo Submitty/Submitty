@@ -26,7 +26,12 @@ class OfficeHoursQueueModel extends AbstractModel {
     private $current_queue;
     private $full_history;
     private $current_queue_state;
-    private $colors = ['#c3a2d2','#99b270','#cd98aa','#6bb88f','#c8938d','#6b9fb8','#c39e83','#98a3cd','#8ac78e','#b39b61','#6eb9aa','#b4be79','#94a2cc','#80be79','#b48b64','#b9b26e','#83a0c3','#ada5d4','#e57fcf','#c0c246'];
+    private $colors = [
+    'Red' => 'var(--colorblind-friendly-pastel-red)',
+    'Green' => 'var(--colorblind-friendly-pastel-green)',
+    'Purple' => 'var(--colorblind-friendly-pastel-purple)',
+    'Blue' => 'var(--colorblind-friendly-pastel-blue)'
+    ];
 
     private $last_queue_details;
 
@@ -87,7 +92,7 @@ class OfficeHoursQueueModel extends AbstractModel {
 
     public function getIndexFromCode($code) {
         if (array_key_exists($code, $this->code_to_index)) {
-            return $this->code_to_index[$code];
+            return $this->all_queues[$this->code_to_index[$code]]['color'];
         }
         else {
             return "";
@@ -330,7 +335,7 @@ class OfficeHoursQueueModel extends AbstractModel {
     }
 
     public function getColorFromCode($code) {
-        return $this->colors[$this->getIndexFromCode($code)];
+        return $this->getIndexFromCode($code);
     }
 
     public function getQueueMessage() {

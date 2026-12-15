@@ -1,3 +1,17 @@
+{% import _self as self %}
+
+{% macro get_color(name) %}
+   {% if name == 'Red' %}
+       {{'var(--colorblind-friendly-pastel-red)'}}
+   {% elseif name == 'Green' %}
+       {{'var(--colorblind-friendly-pastel-green)'}}
+   {% elseif name == 'Blue' %}
+       {{'var(--colorblind-friendly-pastel-blue)'}}
+   {% else %}
+       {{'var(--colorblind-friendly-pastel-purple)'}}
+   {% endif %}
+{% endmacro %}
+
 <div id="current_queue">
   <table class="table table-striped" style="width:100%;">
     <thead>
@@ -14,7 +28,7 @@
     </thead>
     <tbody>
       {% for entry in viewer.getCurrentQueue() %}
-        <tr class="row_color_{{viewer.getIndexFromCode(entry['queue_code'])}} queue_current_{{viewer.cleanForId(entry['queue_code'])}} current_queue_row" style="display:none;">
+        <tr class="queue_current_{{viewer.cleanForId(entry['queue_code'])}} current_queue_row" style="display:none; background: {{self.get_color(viewer.getColorFromCode(entry['queue_code']))}}!important;">
           <th scope="row" class="row_number">{{entry['row_number'] }}</th>
           <td>
             <span class="full-name">
@@ -96,7 +110,7 @@
           </td>
         </tr>
         {% if entry['contact_info'] != '' %}
-            <tr class="contact_info row_color_{{viewer.getIndexFromCode(entry['queue_code'])}} queue_current_{{viewer.cleanForId(entry['queue_code'])}} current_queue_row" style="display:none;border-top:0px">
+            <tr class="contact_info queue_current_{{viewer.cleanForId(entry['queue_code'])}} current_queue_row" style="display:none;border-top:0px; background: {{self.get_color(viewer.getColorFromCode(entry['queue_code']))}}!important;">
                 <td colspan="8" style="border-top:0px; overflow-wrap:anywhere;">{{entry['contact_info']}}</td>
             </tr>
         {% endif %}

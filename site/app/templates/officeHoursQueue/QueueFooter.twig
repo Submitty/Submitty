@@ -362,6 +362,14 @@
       });
   }
 
+  function changequeuecolor(index, code, color){
+      $.post( `{{base_url}}/${encodeURIComponent(code)}/changequeuecolor`, {
+          csrf_token: '{{ csrf_token }}',
+          queue_code: code,
+          color: color
+      });
+  }
+
   function updateMessage(queue_code, alert) {
     {% if viewer.inQueue() %}
         let current_code = '{{ viewer.getCurrentQueueCode() }}'
