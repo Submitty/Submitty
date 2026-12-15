@@ -3,6 +3,7 @@
 namespace tests\app\controllers\admin;
 
 use app\controllers\admin\AutogradingConfigController;
+use app\exceptions\FileWriteException;
 use app\libraries\FileUtils;
 use app\libraries\Utils;
 use app\models\gradeable\Gradeable;
@@ -38,8 +39,9 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
 
     /**
      * @param array<string, string> $entries zip entry name => contents, a trailing slash marks a directory
+     * @return array<string, mixed> the JSON response
      */
-    private function uploadZip(array $entries): string {
+    private function postZip(array $entries): array {
         $zip_path = FileUtils::joinPaths($this->course_path, 'upload.zip');
         $zip = new \ZipArchive();
         $zip->open($zip_path, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
@@ -53,9 +55,16 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
         }
         $zip->close();
         $_FILES['config_upload'] = ['name' => 'upload.zip', 'tmp_name' => $zip_path];
-        $response = $this->controller->uploadConfig('hw1');
-        $this->assertSame('success', $response->json_response->json['status']);
-        return $response->json_response->json['data']['config_path'];
+        return $this->controller->uploadConfig('hw1')->json_response->json;
+    }
+
+    /**
+     * @param array<string, string> $entries zip entry name => contents, a trailing slash marks a directory
+     */
+    private function uploadZip(array $entries): string {
+        $json = $this->postZip($entries);
+        $this->assertSame('success', $json['status']);
+        return $json['data']['config_path'];
     }
 
     /**
@@ -123,6 +132,26 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
         $this->assertSame(['a', 'b'], $this->listDir($path));
     }
 
+    public function testZipWithOtherTopLevelFolderIsLeftAsIs(): void {
+        $path = $this->uploadZip([
+            'hw1/config.json' => '{}',
+            '.idea/workspace.xml' => '<project/>',
+        ]);
+        $this->assertSame(['.idea', 'hw1'], $this->listDir($path));
+    }
+
+    public function testZipThatFailsToExtractIsRejected(): void {
+        // hw1/a is a file, so hw1/a/b.txt cannot be written after hw1/config.json has been.
+        $json = $this->postZip([
+            'hw1/config.json' => '{}',
+            'hw1/a' => 'file',
+            'hw1/a/b.txt' => 'text',
+        ]);
+        $this->assertSame('error', $json['status']);
+        $this->assertSame('Upload failed: Could not extract the zip', $json['message']);
+        $this->assertSame([], $this->listDir($this->upload_dir));
+    }
+
     public function testUnwrapReportsFailedMove(): void {
         $dir = FileUtils::joinPaths($this->upload_dir, '1');
         $locked = FileUtils::joinPaths($dir, 'hw1', 'test_input');
@@ -160,6 +189,27 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
         $this->assertSame(FileUtils::joinPaths($this->upload_dir, '2'), $path);
         $this->assertSame([], $this->listDir($path));
         $this->assertSame(['config.json'], $this->listDir(dirname($other_upload)));
+    }
+
+    public function testCreateConfigDirectoryRetriesDirectoryRemovedAfterFailedMkdir(): void {
+        $calls = 0;
+        $mkdir = $this->getFunctionMock('app\\controllers\\admin', 'mkdir');
+        $mkdir->expects($this->exactly(2))->willReturnCallback(function (string $dir) use (&$calls): bool {
+            // The first attempt fails, but the directory is gone by the time the failure is checked.
+            return $calls++ > 0 && \mkdir($dir);
+        });
+
+        $path = $this->controller->createConfigDirectory();
+        $this->assertSame(FileUtils::joinPaths($this->upload_dir, '1'), $path);
+        $this->assertDirectoryExists($path);
+    }
+
+    public function testCreateConfigDirectoryThrowsWhenItCannotCreate(): void {
+        $mkdir = $this->getFunctionMock('app\\controllers\\admin', 'mkdir');
+        $mkdir->expects($this->exactly(3))->willReturn(false);
+
+        $this->expectException(FileWriteException::class);
+        $this->controller->createConfigDirectory();
     }
 
     public function testSingleConfigFileUpload(): void {

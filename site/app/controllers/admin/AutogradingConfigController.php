@@ -3,6 +3,7 @@
 namespace app\controllers\admin;
 
 use app\controllers\AbstractController;
+use app\exceptions\FileWriteException;
 use app\libraries\FileUtils;
 use app\libraries\Utils;
 use app\libraries\response\RedirectResponse;
@@ -94,8 +95,18 @@ class AutogradingConfigController extends AbstractController {
             $zip = new \ZipArchive();
             $res = $zip->open($upload['tmp_name']);
             if ($res === true) {
-                $zip->extractTo($target_dir);
+                $extracted = @$zip->extractTo($target_dir);
                 $zip->close();
+                if (!$extracted) {
+                    FileUtils::recursiveRmdir($target_dir);
+                    $msg = 'Upload failed: Could not extract the zip';
+                    $this->core->addErrorMessage($msg);
+                    return new MultiResponse(
+                        JsonResponse::getErrorResponse($msg),
+                        null,
+                        new RedirectResponse($redirect_url)
+                    );
+                }
                 if (!$this->unwrapSingleConfigFolder($target_dir)) {
                     FileUtils::recursiveRmdir($target_dir);
                     $msg = 'Upload failed: Could not move the files out of the folder in the zip';
@@ -153,7 +164,8 @@ class AutogradingConfigController extends AbstractController {
         if (in_array('config.json', $entries, true)) {
             return true;
         }
-        $ignored = array_merge(FileUtils::IGNORE_FOLDERS, FileUtils::IGNORE_FILES);
+        // Only the metadata macOS Finder adds, so no uploaded folder (such as .git) is deleted.
+        $ignored = ['__macosx', '.ds_store'];
         $ignored_entries = array_filter($entries, fn ($entry) => in_array(strtolower($entry), $ignored, true));
         $entries = array_values(array_diff($entries, $ignored_entries));
         if (count($entries) !== 1) {
@@ -193,15 +205,22 @@ class AutogradingConfigController extends AbstractController {
      * directory starts at '1' with additional created directories being named incrementally.
      *
      * @return string The absolute path to/including the new directory
+     * @throws FileWriteException if the directory cannot be created
      */
     public function createConfigDirectory(): string {
         $target_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "config_upload");
         $counter = count(scandir($target_dir)) - 1;
         $try_dir = FileUtils::joinPaths($target_dir, $counter);
         // mkdir fails if another upload created the directory first, so the one returned belongs to this request.
-        while (!@mkdir($try_dir) && file_exists($try_dir)) {
-            $counter++;
-            $try_dir = FileUtils::joinPaths($target_dir, $counter);
+        $failures = 0;
+        while (!@mkdir($try_dir)) {
+            if (file_exists($try_dir)) {
+                $counter++;
+                $try_dir = FileUtils::joinPaths($target_dir, $counter);
+            }
+            elseif (++$failures >= 3) {
+                throw new FileWriteException("Could not create a directory in {$target_dir}");
+            }
         }
         return $try_dir;
     }
