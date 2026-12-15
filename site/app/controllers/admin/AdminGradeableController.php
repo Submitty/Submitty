@@ -1674,6 +1674,10 @@ class AdminGradeableController extends AbstractController {
                 FileUtils::joinPaths($this->core->getConfig()->getSubmittyInstallPath(), 'more_autograding_examples/pdf_exam/config')
             );
         }
+        elseif ($gradeable_type === GradeableType::ELECTRONIC_FILE) {
+            // the constructor skips the config path check, so check the requested path the same way editing does
+            $gradeable->setAutogradingConfigPath($gradeable->getAutogradingConfigPath());
+        }
 
         // Generate a blank component to make the rubric UI work properly
         $this->genBlankComponent($gradeable);
@@ -2378,13 +2382,18 @@ class AdminGradeableController extends AbstractController {
             return;
         }
 
+        if (!$gradeable->isUsingUploadedConfig()) {
+            $this->core->getOutput()->renderJsonFail("You may only open uploaded autograding configurations for the current course and semester.");
+            return;
+        }
+
         if (!$this->core->getAccess()->canI("grading.electronic.load_config", ["gradeable" => $gradeable])) {
             $this->core->getOutput()->renderJsonFail("Insufficient permissions to load content.");
             return;
         }
 
         $file_path = $_POST['file_path'];
-        if (!FileUtils::validPath($file_path) || !str_starts_with($file_path, $gradeable->getAutogradingConfigPath())) {
+        if (!FileUtils::validPath($file_path) || !FileUtils::isInDirectory($file_path, $gradeable->getAutogradingConfigPath())) {
             $this->core->getOutput()->renderJsonFail("Invalid file path");
             return;
         }
@@ -2417,7 +2426,7 @@ class AdminGradeableController extends AbstractController {
         }
 
         $file_path = $_POST['file_path'];
-        if (!FileUtils::validPath($file_path) || !str_starts_with($file_path, $gradeable->getAutogradingConfigPath())) {
+        if (!FileUtils::validPath($file_path) || !FileUtils::isInDirectory($file_path, $gradeable->getAutogradingConfigPath())) {
             $this->core->getOutput()->renderJsonFail("Invalid file path");
             return;
         }
@@ -2445,7 +2454,20 @@ class AdminGradeableController extends AbstractController {
         $action        = $_POST['action'];
         $incoming_path = $_POST['path'] ?? '';
 
-        // Permissions checks omitted for brevity
+        if ($gradeable === false) {
+            $this->core->getOutput()->renderJsonFail("Invalid gradeable");
+            return;
+        }
+
+        if (!$gradeable->isUsingUploadedConfig()) {
+            $this->core->getOutput()->renderJsonFail("You may only save changes to uploaded autograding configurations for the current course and semester.");
+            return;
+        }
+
+        if (!$this->core->getAccess()->canI("grading.electronic.load_config", ["gradeable" => $gradeable])) {
+            $this->core->getOutput()->renderJsonFail("Insufficient permissions to save changes.");
+            return;
+        }
 
         $base_path = $gradeable->getAutogradingConfigPath();
 
@@ -2462,7 +2484,7 @@ class AdminGradeableController extends AbstractController {
             $full_path = FileUtils::joinPaths($base_path, $relative_path);
 
             // Validation
-            if (!FileUtils::validPath($full_path) || !str_starts_with($full_path, $base_path)) {
+            if (!FileUtils::validPath($full_path) || !FileUtils::isInDirectory($full_path, $base_path)) {
                 $this->core->getOutput()->renderJsonFail("Invalid path: $incoming_path");
                 return;
             }
@@ -2490,7 +2512,7 @@ class AdminGradeableController extends AbstractController {
         $full_path     = FileUtils::joinPaths($base_path, $relative_path);
 
         // Validation
-        if (!FileUtils::validPath($full_path) || !str_starts_with($full_path, $base_path)) {
+        if (!FileUtils::validPath($full_path) || !FileUtils::isInDirectory($full_path, $base_path)) {
             $this->core->getOutput()->renderJsonFail("Invalid path.");
             return;
         }

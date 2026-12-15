@@ -1228,6 +1228,10 @@ class Gradeable extends AbstractModel {
      * @return bool | string
      */
     private function checkPath(string $path) {
+        // the checks below compare path prefixes, so the path can't climb out of a folder
+        if (!str_starts_with($path, '/') || in_array('..', explode('/', $path), true)) {
+            return "Path provided must be absolute and must not contain \"..\".";
+        }
         if (!is_readable($path)) {
             return "Cannot read provided path.";
         }
@@ -1253,7 +1257,7 @@ class Gradeable extends AbstractModel {
                 // Instructor users can upload configs to this directory through the web UI
                 // and they can select and use these configs to autograding their assignments.
                 $config_upload_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "config_upload");
-                $is_in_config_upload_dir = str_starts_with($cur_path, $config_upload_dir);
+                $is_in_config_upload_dir = FileUtils::isInDirectory($cur_path, $config_upload_dir);
 
                 if (
                     !$is_in_config_upload_dir
@@ -2242,7 +2246,7 @@ class Gradeable extends AbstractModel {
             'config_upload'
         );
 
-        return !(strpos($this->getAutogradingConfigPath(), $config_upload_path) === false);
+        return FileUtils::isInDirectory($this->getAutogradingConfigPath(), $config_upload_path);
     }
 
     /**

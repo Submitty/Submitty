@@ -196,6 +196,9 @@ class NotebookBuilderController extends AbstractController {
     private function fileUpload(Gradeable $gradeable): JsonResponse {
         // Create directory if it doesn't exist
         $directory_path = FileUtils::joinPaths($gradeable->getAutogradingConfigPath(), $_POST['directory']);
+        if (!FileUtils::validPath($directory_path) || !FileUtils::isInDirectory($directory_path, $gradeable->getAutogradingConfigPath())) {
+            return JsonResponse::getErrorResponse('Invalid directory.');
+        }
         FileUtils::createDir($directory_path);
 
         $user = $this->core->getUser()->getId();
