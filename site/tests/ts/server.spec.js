@@ -24,7 +24,7 @@ function loadServerJsGlobals() {
         TypeError,
         RegExp,
     };
-    vm.runInNewContext(`${code}\nthis.__exported = { previewMarkdown, renderMarkdown };`, context);
+    vm.runInNewContext(`${code}\nthis.__exported = { renderMarkdown };`, context);
     return context;
 }
 
@@ -54,24 +54,11 @@ test('getCsrfToken', () => {
     expect(getCsrfToken()).toEqual('test-csrf-token');
 });
 
-describe('previewMarkdown and renderMarkdown', () => {
+describe('renderMarkdown', () => {
     let ctx;
 
     beforeEach(() => {
-        document.body.innerHTML = `
-            <div class="markdown-area">
-                <div class="markdown-area-header" data-mode="edit">
-                    <button class="markdown-mode-tab markdown-write-mode active">Write</button>
-                    <button class="markdown-mode-tab markdown-preview-mode">Preview</button>
-                </div>
-                <div class="markdown-area-toolbar"></div>
-                <textarea class="markdown-textarea">**Hello**</textarea>
-                <div class="accessibility-message">Help</div>
-                <div class="markdown-preview" style="display: none;"></div>
-                <div class="markdown-preview-load-spinner" style="display: none;"></div>
-            </div>
-            <div id="overall-comment">**Initial text**</div>
-        `;
+        document.body.innerHTML = '<div id="overall-comment">**Initial text**</div>';
         ctx = loadServerJsGlobals();
     });
 
@@ -79,70 +66,29 @@ describe('previewMarkdown and renderMarkdown', () => {
         jest.restoreAllMocks();
     });
 
-    test('renders valid markdown fragment into preview', () => {
+    test('renders valid markdown fragment into container', () => {
         const ajaxSpy = jest.spyOn($, 'ajax').mockImplementation((opts) => {
-            opts.success('<div id="vue-1">Rendered</div>', 'success', { responseURL: 'http://localhost/markdown' });
+            opts.success('<div id="vue-1">Rendered</div>', 'success', {});
         });
 
-        const btn = document.querySelector('.markdown-preview-mode');
-        ctx.__exported.previewMarkdown.call(btn, 'preview');
+        const container = $('#overall-comment');
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
 
         expect(ajaxSpy).toHaveBeenCalledTimes(1);
-        expect(document.querySelector('.markdown-preview').innerHTML).toBe('<div id="vue-1">Rendered</div>');
-        expect(document.querySelector('.markdown-area-header').getAttribute('data-mode')).toBe('preview');
-        expect(document.querySelector('.markdown-preview-load-spinner').style.display).toBe('none');
+        expect(container.html()).toBe('<div id="vue-1">Rendered</div>');
         expect(ctx.displayErrorMessage).not.toHaveBeenCalled();
     });
 
-    test('restores edit mode and shows session expired message when redirected to login page', () => {
+    test('detects login redirect via underlying XHR responseURL even when jqXHR lacks responseURL', () => {
+        const fakeXhr = {
+            responseURL: 'http://localhost/authentication/login?old=http%3A%2F%2Flocalhost%2Fmarkdown',
+        };
+        jest.spyOn($.ajaxSettings, 'xhr').mockReturnValue(fakeXhr);
         jest.spyOn($, 'ajax').mockImplementation((opts) => {
-            opts.success('<!DOCTYPE html><html><body><form id="login"></form></body></html>', 'success', {
-                responseURL: 'http://localhost/authentication/login?old=http%3A%2F%2Flocalhost%2Fmarkdown',
-            });
-        });
-
-        const btn = document.querySelector('.markdown-preview-mode');
-        ctx.__exported.previewMarkdown.call(btn, 'preview');
-
-        expect(document.querySelector('.markdown-preview').innerHTML).toBe('');
-        expect(document.querySelector('.markdown-preview').style.display).toBe('none');
-        expect(document.querySelector('.markdown-textarea').style.display).not.toBe('none');
-        expect(document.querySelector('.markdown-area-toolbar').style.display).not.toBe('none');
-        expect(document.querySelector('.markdown-preview-load-spinner').style.display).toBe('none');
-        expect(document.querySelector('.markdown-area-header').getAttribute('data-mode')).toBe('edit');
-        expect(document.querySelector('.markdown-write-mode').classList.contains('active')).toBe(true);
-        expect(document.querySelector('.markdown-preview-mode').classList.contains('active')).toBe(false);
-        expect(ctx.displayErrorMessage).toHaveBeenCalledWith(
-            'Your login session has expired. Please log in again to preview markdown.',
-        );
-    });
-
-    test('restores edit mode on JSON fail response and on AJAX HTTP 401/403 error', () => {
-        jest.spyOn($, 'ajax').mockImplementationOnce((opts) => {
-            opts.success('{"status":"fail","message":"Invalid CSRF token."}', 'success', {});
-        }).mockImplementationOnce((opts) => {
-            opts.error({ status: 403 });
-        });
-
-        const btn = document.querySelector('.markdown-preview-mode');
-        ctx.__exported.previewMarkdown.call(btn, 'preview');
-        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith('Invalid CSRF token.');
-        expect(document.querySelector('.markdown-area-header').getAttribute('data-mode')).toBe('edit');
-        expect(document.querySelector('.markdown-preview-load-spinner').style.display).toBe('none');
-
-        ctx.__exported.previewMarkdown.call(btn, 'preview');
-        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
-            'Your login session has expired. Please log in again to preview markdown.',
-        );
-        expect(document.querySelector('.markdown-area-header').getAttribute('data-mode')).toBe('edit');
-        expect(document.querySelector('.markdown-preview-load-spinner').style.display).toBe('none');
-    });
-
-    test('renderMarkdown preserves container and shows error when redirected to login HTML', () => {
-        jest.spyOn($, 'ajax').mockImplementation((opts) => {
-            opts.success('<html><body><form id="login"></form></body></html>', 'success', {
-                responseURL: 'http://localhost/authentication/login',
-            });
+            expect(typeof opts.xhr).toBe('function');
+            expect(opts.xhr()).toBe(fakeXhr);
+            // Simulate browser jQuery: jqXHR has no responseURL property
+            opts.success('<div>Unexpected body</div>', 'success', {});
         });
 
         const container = $('#overall-comment');
@@ -152,5 +98,99 @@ describe('previewMarkdown and renderMarkdown', () => {
         expect(ctx.displayErrorMessage).toHaveBeenCalledWith(
             'Your login session has expired. Please log in again to render markdown.',
         );
+    });
+
+    test('preserves container and shows error on login HTML, unexpected HTML, or JSON fail payload', () => {
+        jest.spyOn($, 'ajax')
+            .mockImplementationOnce((opts) => {
+                opts.success('<!DOCTYPE html><html><body><form id="login"></form></body></html>', 'success', {});
+            })
+            .mockImplementationOnce((opts) => {
+                opts.success('<html><body>Unexpected error page</body></html>', 'success', {});
+            })
+            .mockImplementationOnce((opts) => {
+                opts.success('{"status":"fail","message":"Invalid CSRF token."}', 'success', {});
+            })
+            .mockImplementationOnce((opts) => {
+                opts.success({ status: 'fail' }, 'success', {});
+            })
+            .mockImplementationOnce((opts) => {
+                opts.success({ status: 'unexpected' }, 'success', {});
+            })
+            .mockImplementationOnce((opts) => {
+                opts.success('{not valid json}', 'success', {});
+            })
+            .mockImplementationOnce((opts) => {
+                opts.success('<div>ok</div>', 'success', { responseURL: 'http://localhost/authentication/login' });
+            });
+
+        const container = $('#overall-comment');
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.text()).toBe('**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Your login session has expired. Please log in again to render markdown.',
+        );
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.text()).toBe('**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Something went wrong while trying to preview markdown. Please try again.',
+        );
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.text()).toBe('**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith('Invalid CSRF token.');
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.text()).toBe('**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Something went wrong while trying to preview markdown. Please try again.',
+        );
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.text()).toBe('**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Something went wrong while trying to preview markdown. Please try again.',
+        );
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.html()).toBe('{not valid json}');
+
+        container.text('**Initial text**');
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(container.text()).toBe('**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Your login session has expired. Please log in again to render markdown.',
+        );
+    });
+
+    test('preserves container and handles HTTP 401/403 and generic AJAX errors', () => {
+        jest.spyOn($, 'ajax')
+            .mockImplementationOnce((opts) => {
+                opts.error({ status: 401 });
+            })
+            .mockImplementationOnce((opts) => {
+                opts.error({ status: 403 });
+            })
+            .mockImplementationOnce((opts) => {
+                opts.error({ status: 500 });
+            });
+
+        const container = $('#overall-comment');
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Your login session has expired. Please log in again to render markdown.',
+        );
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Your login session has expired. Please log in again to render markdown.',
+        );
+
+        ctx.__exported.renderMarkdown(container, 'http://localhost/markdown', '**Initial text**');
+        expect(ctx.displayErrorMessage).toHaveBeenLastCalledWith(
+            'Something went wrong while trying to preview markdown. Please try again.',
+        );
+        expect(container.text()).toBe('**Initial text**');
     });
 });

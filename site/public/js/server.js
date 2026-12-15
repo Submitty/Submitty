@@ -1907,15 +1907,13 @@ function getFocusableElements() {
  * redirected to a login page, or returned an unexpected HTML/JSON payload.
  *
  * @param {unknown} responseData
- * @param {JQuery.jqXHR | { responseURL?: string, status?: number } | undefined} jqXHR
- * @param {string} defaultErrorMessage
- * @param {string} actionLabel
+ * @param {string} [responseUrl]
  * @returns {string | null}
  */
-function getMarkdownRequestError(responseData, jqXHR, defaultErrorMessage, actionLabel) {
-    const responseUrl = jqXHR && typeof jqXHR.responseURL === 'string' ? jqXHR.responseURL : '';
-    if (/\/authentication\/login(?:[?#]|$)/.test(responseUrl)) {
-        return `Your login session has expired. Please log in again to ${actionLabel}.`;
+function getMarkdownRequestError(responseData, responseUrl = '') {
+    const defaultErrorMessage = 'Something went wrong while trying to preview markdown. Please try again.';
+    if (typeof responseUrl === 'string' && /\/authentication\/login(?:[?#]|$)/.test(responseUrl)) {
+        return 'Your login session has expired. Please log in again to render markdown.';
     }
 
     if (responseData && typeof responseData === 'object') {
@@ -1940,7 +1938,7 @@ function getMarkdownRequestError(responseData, jqXHR, defaultErrorMessage, actio
         }
         if (/^(?:<!doctype\s+html|<html[\s>])/i.test(trimmed)) {
             if (/id=["']login["']|\/authentication\/login/i.test(trimmed)) {
-                return `Your login session has expired. Please log in again to ${actionLabel}.`;
+                return 'Your login session has expired. Please log in again to render markdown.';
             }
             return defaultErrorMessage;
         }
@@ -1992,18 +1990,6 @@ function previewMarkdown(mode) {
         throw new Error('Could not obtain accessibility_message');
     }
 
-    const restoreEditMode = () => {
-        markdown_preview_load_spinner.hide();
-        markdown_preview.empty();
-        markdown_preview.hide();
-        markdown_textarea.show();
-        markdown_toolbar.show();
-        markdown_header.attr('data-mode', 'edit');
-        accessibility_message.show();
-        markdown_area.find('.markdown-write-mode').addClass('active');
-        markdown_area.find('.markdown-preview-mode').removeClass('active');
-    };
-
     if (mode === 'preview') {
         if (markdown_header.attr('data-mode') === 'preview') {
             return;
@@ -2020,34 +2006,25 @@ function previewMarkdown(mode) {
                 ...data,
                 csrf_token: csrfToken,
             },
-            success: (markdown_data, _textStatus, jqXHR) => {
-                const errorMessage = getMarkdownRequestError(
-                    markdown_data,
-                    jqXHR,
-                    'Something went wrong while trying to preview markdown. Please try again.',
-                    'preview markdown',
-                );
-                if (errorMessage !== null) {
-                    restoreEditMode();
-                    displayErrorMessage(errorMessage);
-                    return;
-                }
+            success: function (markdown_data) {
                 markdown_preview_load_spinner.hide();
                 markdown_preview.html(markdown_data);
                 markdown_header.attr('data-mode', 'preview');
             },
-            error: (jqXHR) => {
-                restoreEditMode();
-                if (jqXHR && (jqXHR.status === 401 || jqXHR.status === 403)) {
-                    displayErrorMessage('Your login session has expired. Please log in again to preview markdown.');
-                    return;
-                }
+            error: function () {
                 displayErrorMessage('Something went wrong while trying to preview markdown. Please try again.');
             },
         });
     }
     else {
-        restoreEditMode();
+        markdown_preview.empty();
+        markdown_preview.hide();
+        markdown_textarea.show();
+        markdown_toolbar.show();
+        markdown_header.attr('data-mode', 'edit');
+        accessibility_message.show();
+        $('.markdown-write-mode').addClass('active');
+        $('.markdown-preview-mode').removeClass('active');
     }
 }
 
@@ -2059,7 +2036,10 @@ function previewMarkdown(mode) {
  * @param content Text content of the unrendered markdown
  */
 function renderMarkdown(markdownContainer, url, content) {
-    $.ajax({
+    // jQuery's jqXHR wrapper does not expose XMLHttpRequest.responseURL in browsers,
+    // so capture the underlying XHR instance via opts.xhr() when available.
+    let requestXhr = null;
+    const ajaxOptions = {
         url: url,
         type: 'POST',
         data: {
@@ -2068,12 +2048,10 @@ function renderMarkdown(markdownContainer, url, content) {
             csrf_token: csrfToken,
         },
         success: (data, _textStatus, jqXHR) => {
-            const errorMessage = getMarkdownRequestError(
-                data,
-                jqXHR,
-                'Something went wrong while trying to preview markdown. Please try again.',
-                'render markdown',
-            );
+            const responseUrl = (requestXhr && typeof requestXhr.responseURL === 'string' && requestXhr.responseURL)
+                || (jqXHR && typeof jqXHR.responseURL === 'string' && jqXHR.responseURL)
+                || '';
+            const errorMessage = getMarkdownRequestError(data, responseUrl);
             if (errorMessage !== null) {
                 displayErrorMessage(errorMessage);
                 return;
@@ -2088,7 +2066,14 @@ function renderMarkdown(markdownContainer, url, content) {
             }
             displayErrorMessage('Something went wrong while trying to preview markdown. Please try again.');
         },
-    });
+    };
+    if ($.ajaxSettings && typeof $.ajaxSettings.xhr === 'function') {
+        ajaxOptions.xhr = () => {
+            requestXhr = $.ajaxSettings.xhr();
+            return requestXhr;
+        };
+    }
+    $.ajax(ajaxOptions);
 }
 
 /**
