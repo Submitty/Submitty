@@ -63,9 +63,15 @@ class TestCli(unittest.TestCase):
             config_path = tempfile.mkdtemp()
             with self.assertRaises(ValueError) as cm:
                 migrator.cli.parse_args(["-e", "system", "bad"], Path(config_path))
-            self.assertEqual(
-                "argument command: invalid choice: 'bad' (choose from 'create', 'status', 'migrate', 'rollback', 'load_triggers', 'dump')",
+            # Python 3.12.8+ lists the choices without quotes, older versions quote them
+            choices = ["create", "status", "migrate", "rollback", "load_triggers", "dump"]
+            self.assertIn(
                 str(cm.exception),
+                [
+                    f"argument command: invalid choice: 'bad' (choose from {', '.join(choices)})",
+                    "argument command: invalid choice: 'bad' "
+                    f"(choose from {', '.join(map(repr, choices))})",
+                ],
             )
         finally:
             shutil.rmtree(config_path)
