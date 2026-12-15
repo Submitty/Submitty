@@ -146,8 +146,9 @@ class HomePageController extends AbstractController {
             }
             $original_config = clone $this->core->getConfig();
             try {
-                $this->core->loadCourseConfig($course->getTerm(), $course_title);
-                $this->core->loadCourseDatabase();
+                if (!$this->loadCourse($course->getTerm(), $course_title)) {
+                    return JsonResponse::getFailResponse("Unable to load course config.");
+                }
                 $this->core->getQueries()->markNotificationAsSeen($user_id, $notification_id);
             }
             finally {
@@ -190,24 +191,42 @@ class HomePageController extends AbstractController {
         return $results;
     }
 
+    private function loadCourse(string $term, string $course): bool {
+        $this->core->loadCourseConfig($term, $course);
+        $config = $this->core->getConfig();
+        if ($config->getTerm() !== $term || $config->getCourse() !== $course) {
+            return false;
+        }
+        $this->core->loadCourseDatabase();
+        return true;
+    }
+
     /**
      * Returns the counts of unseen notifications in each of the user's courses
      * @return JsonResponse
      */
     #[Route("/home/get_unseen_counts", methods: ["GET"])]
     public function getUnseenNotificationCounts(): JsonResponse {
-        return JsonResponse::getSuccessResponse($this->getCourseUnseenCounts());
+        $counts = $this->getCourseUnseenCounts();
+        if ($counts === null) {
+            return JsonResponse::getFailResponse("Unable to load course config.");
+        }
+        return JsonResponse::getSuccessResponse($counts);
     }
 
     private function remainingNotificationCount(): JsonResponse {
-        $total = array_sum(array_column($this->getCourseUnseenCounts(), 'count'));
+        $counts = $this->getCourseUnseenCounts();
+        if ($counts === null) {
+            return JsonResponse::getFailResponse("Unable to load course config.");
+        }
+        $total = array_sum(array_column($counts, 'count'));
         return JsonResponse::getSuccessResponse(['unseen_count' => (int) $total]);
     }
 
     /**
-     * @return array<array{term: string, title: string, name: string, count: int}>
+     * @return ?array<array{term: string, title: string, name: string, count: int}>
      */
-    private function getCourseUnseenCounts(): array {
+    private function getCourseUnseenCounts(): ?array {
         $user_id = $this->core->getUser()->getId();
         $courses = $this->courses;
         $results = [];
@@ -217,8 +236,9 @@ class HomePageController extends AbstractController {
             foreach ($courses as $course) {
                 $term = $course->getTerm();
                 $title = $course->getTitle();
-                $this->core->loadCourseConfig($term, $title);
-                $this->core->loadCourseDatabase();
+                if (!$this->loadCourse($term, $title)) {
+                    return null;
+                }
                 $count = $this->core->getQueries()->getUnreadNotificationsCount($user_id, null);
                 $results[] = [
                     "term" => $term,
@@ -252,10 +272,14 @@ class HomePageController extends AbstractController {
 
         try {
             foreach ($courses as $course) {
-                $term   = $course["term"];
-                $course = $course["course"];
-                $this->core->loadCourseConfig($term, $course);
-                $this->core->loadCourseDatabase();
+                if (!is_array($course) || !is_string($course['term'] ?? null) || !is_string($course['course'] ?? null)) {
+                    return JsonResponse::getFailResponse("Invalid course entry.");
+                }
+                $term = $course['term'];
+                $course_title = $course['course'];
+                if (!$this->loadCourse($term, $course_title)) {
+                    return JsonResponse::getFailResponse("Unable to load course config.");
+                }
                 $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
             }
         }

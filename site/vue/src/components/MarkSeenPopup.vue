@@ -34,6 +34,10 @@ function getUnseenCounts() {
                 csrf_token: window.csrfToken,
             },
             success(data: GetUnseenCountsResponse) {
+                if (data?.status !== 'success' || !Array.isArray(data?.data)) {
+                    reject(new Error('Failed to load unseen counts'));
+                    return;
+                }
                 notificationCounts.value = data.data;
                 selected.value = new Array<boolean>(data.data.length).fill(false);
                 resolve(true);
