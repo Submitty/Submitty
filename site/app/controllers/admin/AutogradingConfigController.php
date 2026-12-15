@@ -89,7 +89,18 @@ class AutogradingConfigController extends AbstractController {
             );
         }
 
-        $target_dir = $this->createConfigDirectory();
+        try {
+            $target_dir = $this->createConfigDirectory();
+        }
+        catch (FileWriteException $e) {
+            $msg = 'Upload failed: Could not create a directory for the upload';
+            $this->core->addErrorMessage($msg);
+            return new MultiResponse(
+                JsonResponse::getErrorResponse($msg),
+                null,
+                new RedirectResponse($redirect_url)
+            );
+        }
 
         if (mime_content_type($upload["tmp_name"]) == "application/zip") {
             $zip = new \ZipArchive();

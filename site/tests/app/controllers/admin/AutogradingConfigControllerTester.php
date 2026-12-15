@@ -212,6 +212,15 @@ class AutogradingConfigControllerTester extends BaseUnitTest {
         $this->controller->createConfigDirectory();
     }
 
+    public function testUploadReportsDirectoryThatCannotBeCreated(): void {
+        $mkdir = $this->getFunctionMock('app\\controllers\\admin', 'mkdir');
+        $mkdir->expects($this->exactly(3))->willReturn(false);
+
+        $json = $this->postZip(['config.json' => '{}']);
+        $this->assertSame('error', $json['status']);
+        $this->assertSame('Upload failed: Could not create a directory for the upload', $json['message']);
+    }
+
     public function testSingleConfigFileUpload(): void {
         $file = FileUtils::joinPaths($this->course_path, 'tmp_upload');
         file_put_contents($file, '{"testcases": []}');
