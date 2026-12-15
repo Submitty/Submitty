@@ -132,14 +132,9 @@ systemctl status docker | head -n 100
 
 apt-get -qqy autoremove
 
-# ------------------------------------------------------------------
-# upgrade git to 2.28.0 or greater
-# https://git-scm.com/docs/git-init/2.28.0
-# need the --initial-branch option
-# for creating student submission vcs git repositories
-add-apt-repository ppa:git-core/ppa -y
-apt-get install git -y
-# ------------------------------------------------------------------
+# git 2.28.0 or greater is needed for the --initial-branch option when creating
+# student submission vcs git repositories; Ubuntu 24.04 ships git 2.43
+apt-get install -qqy git
 
 # Install OpenLDAP for testing on Vagrant
 if [[ "${DEV_VM}" == 1 ]]; then
