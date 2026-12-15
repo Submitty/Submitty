@@ -58,7 +58,7 @@ class ReportController extends AbstractController {
     /**
      * Generates grade summary files for every user
      */
-    #[Route("/courses/{_semester}/{_course}/reports/summaries")]
+    #[Route("/courses/{_semester}/{_course}/reports/summaries", methods: ["POST"])]
     #[Route("/api/courses/{_semester}/{_course}/reports/summaries", methods: ["POST"])]
     public function generateGradeSummaries() {
         if (!$this->core->getUser()->accessAdmin()) {

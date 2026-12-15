@@ -567,6 +567,7 @@ class OfficeHoursQueueController extends AbstractController {
     /**
      * @return MultiResponse
      */
+    #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/office_hours_queue/current_queue", methods: ["GET"])]
     public function showCurrentQueue() {
         $this->core->getOutput()->useHeader(false);
