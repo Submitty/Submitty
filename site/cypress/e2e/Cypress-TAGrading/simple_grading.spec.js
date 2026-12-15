@@ -208,8 +208,11 @@ describe('Test cases for hiding withdrawn students from limited access graders',
         cy.get('[data-student="simple-grade-withdrawn"]').should('not.exist');
     });
 
-    it('still shows withdrawn students to instructor on numeric grading page', () => {
+    it('still shows withdrawn students to instructor on checkpoint and numeric grading pages', () => {
         cy.login('instructor');
+        cy.visit(['sample', 'gradeable', 'grading_lab', 'grading']);
+        cy.get(`tr[data-user="${withdrawnStudent}"]`).should('have.attr', 'data-student', 'simple-grade-withdrawn');
+
         cy.visit(['sample', 'gradeable', 'grading_test', 'grading']);
         cy.get(`tr[data-user="${withdrawnStudent}"]`).should('have.attr', 'data-student', 'simple-grade-withdrawn');
     });
