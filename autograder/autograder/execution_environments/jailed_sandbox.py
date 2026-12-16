@@ -93,7 +93,7 @@ class JailedSandbox(secure_execution_environment.SecureExecutionEnvironment):
         except Exception:
             self.log_stack_trace(traceback.format_exc())
             self.log_message("ERROR: Could not verify execution mode status.")
-            return
+            return -1
 
         script = os.path.join(cwd, script)
         # If we are in a test environment, don't bother with untrusted execute.

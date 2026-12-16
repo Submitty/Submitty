@@ -399,7 +399,7 @@ class ContainerNetwork(secure_execution_environment.SecureExecutionEnvironment):
         except Exception:
             self.log_stack_trace(traceback.format_exc())
             self.log_message("ERROR: Could not verify execution mode status.")
-            return
+            raise
 
         more_than_one = len(containers) > 1
         created_containers = []
@@ -819,6 +819,12 @@ class ContainerNetwork(secure_execution_environment.SecureExecutionEnvironment):
 
     def execute_random_input(self, untrusted_user, executable, arguments, logfile, cwd):
         """Generate random input for this container using its testcase specification."""
+        try:
+            self.verify_execution_status()
+        except Exception:
+            self.log_stack_trace(traceback.format_exc())
+            self.log_message("ERROR: Could not verify execution mode status.")
+            return -1
 
         container_spec = {
             "container_name": f"{untrusted_user}_temporary_container",
@@ -872,7 +878,7 @@ class ContainerNetwork(secure_execution_environment.SecureExecutionEnvironment):
         except Exception:
             self.log_stack_trace(traceback.format_exc())
             self.log_message("ERROR: Could not verify execution mode status.")
-            return
+            return -1
         finally:
             try:
                 autograding_utils.cleanup_stale_containers(self.untrusted_user, self.log_message)

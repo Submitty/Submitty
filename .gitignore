@@ -18,6 +18,9 @@ __pycache__/
 .coverage
 .nyc_output/
 coverage.xml
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
 
 
 /site/cache/

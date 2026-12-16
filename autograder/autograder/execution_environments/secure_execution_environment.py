@@ -1,4 +1,5 @@
 import os
+import pwd
 import shutil
 import stat
 import traceback
@@ -415,40 +416,70 @@ class SecureExecutionEnvironment:
 
     def verify_execution_status(self):
         """
-        A check to make certain this secure environment is being run in the
-        environment it says it is.
+        Verify that this secure environment is running in the environment
+        it claims (production vs. test).
         """
+        if not isinstance(self.is_test_environment, bool):
+            raise ValueError("ERROR: is_test_environment must be a boolean.")
 
-        # TODO: Restore this to working order or remove as this script is hooked into
-        # the new test suite. For now, let's just always say that we are running
-        # in the appropriate environment.
-        return
-        # is_production = not self.is_test_environment
+        installed_config_dir = os.path.realpath(
+            os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", "..", "config")
+        )
 
-        # config_exists = os.path.isdir(CONFIG_PATH)
+        if not self.is_test_environment:
+            if (
+                self.config is None
+                or not isinstance(self.config.submitty, dict)
+                or "submitty_install_dir" not in self.config.submitty
+            ):
+                raise RuntimeError("ERROR: cannot find the submitty configuration.")
 
-        # # If we are production but cannot access the config directory, throw an error
-        # if config_exists is False and is_production:
-        #     raise Exception("ERROR: cannot find the submitty configuration directory.")
+            config_dir = os.path.join(self.config.submitty["submitty_install_dir"], "config")
+            if not os.path.isdir(config_dir):
+                raise RuntimeError("ERROR: cannot find the submitty configuration directory.")
 
-        # # If we are in a test environment, there should NOT be a config directory
-        # if config_exists is True and self.is_test_environment:
-        #     raise Exception(
-        #         "ERROR: This script does not appear to truly "
-        #         "be running in a test environment"
-        #     )
+            if (
+                not isinstance(self.config.submitty_users, dict)
+                or "daemon_uid" not in self.config.submitty_users
+            ):
+                raise RuntimeError("ERROR: cannot find daemon_uid in submitty_users configuration.")
 
-        # if config_exists and is_production:
-        #     with open(os.path.join(CONFIG_PATH, 'submitty_users.json')) as open_file:
-        #         OPEN_JSON = json.load(open_file)
-        #     DAEMON_UID = OPEN_JSON['daemon_uid']
+            daemon_uid = self.config.submitty_users["daemon_uid"]
+            if int(os.getuid()) != int(daemon_uid):
+                raise RuntimeError(
+                    "ERROR: grade_item should be run by submitty_daemon in a production environment"
+                )
+        else:
+            # In a test environment, refuse to run if a live config directory exists
+            # alongside the installed autograder package.
+            if os.path.isdir(installed_config_dir):
+                raise RuntimeError(
+                    "ERROR: This script does not appear to truly be running in a test environment"
+                )
 
-        #     # If we are in production but we are not the daemon user, throw an error
-        #     if int(os.getuid()) != int(DAEMON_UID):
-        #         raise Exception(
-        #           "ERROR: grade_item should be run by submitty_daemon in a "
-        #           "production environment"
-        #         )
+            # Also refuse to run in test mode if configured against an existing config
+            # directory and running as its configured daemon user.
+            if (
+                self.config is not None
+                and isinstance(self.config.submitty, dict)
+                and "submitty_install_dir" in self.config.submitty
+                and os.path.isdir(
+                    os.path.join(self.config.submitty["submitty_install_dir"], "config")
+                )
+                and isinstance(self.config.submitty_users, dict)
+                and "daemon_uid" in self.config.submitty_users
+                and "daemon_user" in self.config.submitty_users
+                and int(os.getuid()) == int(self.config.submitty_users["daemon_uid"])
+            ):
+                try:
+                    current_user = pwd.getpwuid(os.getuid()).pw_name
+                except KeyError:
+                    current_user = None
+                if current_user == self.config.submitty_users["daemon_user"]:
+                    raise RuntimeError(
+                        "ERROR: This script does not appear to truly "
+                        "be running in a test environment"
+                    )
 
     def log_message(self, message):
         """A useful wrapper for the atuograding_utils.log_message function."""
