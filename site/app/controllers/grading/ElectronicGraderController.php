@@ -1085,7 +1085,7 @@ class ElectronicGraderController extends AbstractController {
             (!isset($_COOKIE['anon_mode']) && $gradeable->getInstructorBlind() === Gradeable::SINGLE_BLIND_GRADING)
         ));
 
-        $inquiry_status = isset($_COOKIE['inquiry_status']) && $_COOKIE['inquiry_status'] === 'on';
+        $inquiry_status = $current_user->accessFullGrading() && isset($_COOKIE['inquiry_status']) && $_COOKIE['inquiry_status'] === 'on';
 
         $sort = $_COOKIE['sort'] ?? 'id';
         $direction = $_COOKIE['direction'] ?? 'ASC';
