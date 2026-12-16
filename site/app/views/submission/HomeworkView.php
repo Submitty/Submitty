@@ -1,5 +1,11 @@
 <?php
 
+// NOTE ON FILE SIZE: this is a pre-existing size outlier (~1525 lines, far over
+// the 1000-line guideline).  The submission page render pipeline (layout, boxes,
+// testcases, incentives, notebook inputs) shares gradeable/version state
+// throughout; splitting it is a standalone refactor, so feature changes here
+// (surfacing autograding failure reasons in the results box) stay additive.
+
 namespace app\views\submission;
 
 use app\authentication\SamlAuthentication;
@@ -1014,7 +1020,9 @@ class HomeworkView extends AbstractView {
         $param = [
             'in_queue' => false,
             'in_progress_grading' => false,
-            'result_text' => ''
+            'result_text' => '',
+            'autograding_error' => null,
+            'autograding_error_detail' => null
         ];
 
         $show_testcases = false;
@@ -1043,7 +1051,14 @@ class HomeworkView extends AbstractView {
             $param = array_merge($param, [
                 'in_queue' => $version_instance->isQueued(),
                 'in_progress_grading' => $version_instance->isGrading(),
-                'result_text' => $this->core->getOutput()->renderTemplate('AutoGrading', 'showResults', $version_instance, $show_hidden)
+                'result_text' => $this->core->getOutput()->renderTemplate('AutoGrading', 'showResults', $version_instance, $show_hidden, false, false, $history !== null),
+                // Failure reason written by the autograder daemons (see
+                // autograder/autograder/error_report.py).  The technical detail
+                // only reaches users who may grade.
+                'autograding_error' => $version_instance->getAutogradingErrorMessage(),
+                'autograding_error_detail' => $this->core->getUser()->accessGrading()
+                    ? $version_instance->getAutogradingErrorDetail()
+                    : null
             ]);
 
             if ($history !== null) {

@@ -15,6 +15,24 @@
     </script>
 {% endif %}
 
+{# Failure reason from autograding_error.json (first-time failure in TA panel, or a
+   failed regrade that left previous results intact).  Gated on terminal state so a
+   queued/in-progress attempt is never contradicted, and suppressed when the parent
+   AutogradingResultsBox already renders the failure inline. #}
+{% if (show_autograding_error_banner ?? true) and autograding_error is defined and autograding_error and not in_queue and not in_progress_grading %}
+    <div style="background-color: var(--standard-light-red);">
+        <div class="error-container">
+            <p class="error-header">{{ autograding_error }}</p>
+            {% if autograding_error_detail is defined and autograding_error_detail %}
+                <p class="error-details">Error Details:</p>
+                <ul class="error-listing">
+                    <li class="error-content">{{ autograding_error_detail }}</li>
+                </ul>
+            {% endif %}
+        </div>
+    </div>
+{% endif %}
+
 {% if num_visible_testcases == 0 %}
    {% if incomplete_autograding %}
       <h4>Autograding Results Incomplete</h4>

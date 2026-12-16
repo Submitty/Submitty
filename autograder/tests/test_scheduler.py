@@ -70,10 +70,27 @@ AUTOGRADING_LOGS = os.path.join(LOG_PATH, "autograding")
 CONFIG = None
 
 
-def generate_queue_file(name: str, *, required_capabilities: str, queue_time: str):
+def generate_queue_file(name: str, *, required_capabilities: str, queue_time: str, extra=None):
     queue_obj = {"required_capabilities": required_capabilities, "queue_time": queue_time}
+    if extra is not None:
+        queue_obj.update(extra)
     with open(os.path.join(TO_BE_GRADED, name), "w") as f:
         json.dump(queue_obj, f)
+
+
+def error_file_path() -> str:
+    """autograding_error.json location for the test_term/test_course fixture job."""
+    return os.path.join(
+        SUBMITTY_DATA_DIR,
+        "courses",
+        "test_term",
+        "test_course",
+        "results",
+        "homework_01",
+        "test_student",
+        "11",
+        "autograding_error.json",
+    )
 
 
 class TestScheduler(unittest.TestCase):
@@ -317,3 +334,74 @@ class TestScheduler(unittest.TestCase):
 
         all_worker_files = sum([os.listdir(worker.folder) for worker in workers], [])
         self.assertNotIn("fourth", all_worker_files)
+
+    @mock.patch("multiprocessing.Process")
+    def test_incompatible_job_dropped_with_error_report(self, MockProcess: mock.Mock):
+        """A job no worker can run is dropped and explained via autograding_error.json."""
+        worker_proc = MockProcess()
+        worker_proc.is_alive = mock.MagicMock(return_value=True)
+        worker = Worker(CONFIG, "worker_0", WORKER_PROPERTIES["worker_0"], worker_proc)
+        scheduler = FCFSScheduler(CONFIG, [worker])
+
+        error_file = error_file_path()
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(error_file)
+
+        generate_queue_file(
+            "incompatible",
+            required_capabilities="notebook",
+            queue_time="2022-10-04 00:13:40+0000",
+            extra={
+                "term": "test_term",
+                "course": "test_course",
+                "gradeable": "homework_01",
+                "who": "test_student",
+                "version": 11,
+                "job_id": "m3job",
+            },
+        )
+
+        scheduler.update_and_schedule()
+
+        # The queue entry is gone...
+        self.assertNotIn("incompatible", os.listdir(TO_BE_GRADED))
+        # ...and the reason is on disk for the results UI.
+        with open(error_file) as infile:
+            payload = json.load(infile)
+        self.assertEqual(payload["schema_version"], 1)
+        self.assertEqual(payload["error_type"], "no_compatible_worker")
+        self.assertEqual(payload["source"], "scheduler")
+        self.assertIn("notebook", payload["message"])
+        self.assertIn("contact your instructor", payload["message"])
+        self.assertEqual(payload["job_id"], "m3job")
+
+    @mock.patch("multiprocessing.Process")
+    def test_waiting_for_compatible_busy_worker_not_dropped(self, MockProcess: mock.Mock):
+        """A job whose only compatible worker is busy waits instead of dropping."""
+        worker_0_proc = MockProcess()
+        worker_0_proc.is_alive = mock.MagicMock(return_value=True)
+        worker_1_proc = MockProcess()
+        worker_1_proc.is_alive = mock.MagicMock(return_value=True)
+        worker_0 = Worker(CONFIG, "worker_0", WORKER_PROPERTIES["worker_0"], worker_0_proc)
+        worker_1 = Worker(CONFIG, "worker_1", WORKER_PROPERTIES["worker_1"], worker_1_proc)
+        scheduler = FCFSScheduler(CONFIG, [worker_0, worker_1])
+
+        error_file = error_file_path()
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(error_file)
+
+        # worker_1 (the only worker with capability "one") is busy...
+        with open(os.path.join(worker_1.folder, "busy_marker"), "w") as marker:
+            marker.write("busy")
+        # ...so this job must wait for it rather than be dropped.
+        generate_queue_file(
+            "waits",
+            required_capabilities="one",
+            queue_time="2022-10-04 00:13:40+0000",
+            extra={"job_id": "m3wait"},
+        )
+
+        scheduler.update_and_schedule()
+
+        self.assertIn("waits", os.listdir(TO_BE_GRADED))
+        self.assertFalse(os.path.exists(error_file))

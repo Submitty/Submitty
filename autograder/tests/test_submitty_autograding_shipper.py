@@ -1,8 +1,10 @@
 import os
 import json
 import shutil
+import socket
 import tempfile
 import unittest
+import zipfile
 import contextlib
 import copy
 import subprocess
@@ -10,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import submitty_autograding_shipper as shipper
 from autograder import config
+from autograder import error_report
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 # Path any auxiliary test files (e.g. autograding configs)
@@ -174,15 +177,14 @@ class TestAutogradingShipper(unittest.TestCase):
                 open_file.write(form_file.read().replace("CONFIG_PATH", TEST_DATA_DIR))
 
         # Initialize git homework directory
-        create_git_repository = """
-        cd {}/homework_01;
-        git init --initial-branch "master";
-        git config user.email "test@email.com";
-        git config user.name "Test Shipper";
-        git add -A;
-        git commit -m "testing"
-        """
-        os.system(create_git_repository.format(TEST_DATA_DIR))
+        homework_repo = os.path.join(TEST_DATA_DIR, "homework_01")
+        git = ["git", "-c", "user.email=test@email.com", "-c", "user.name=Test Shipper"]
+        for command in [
+            ["init", "--initial-branch", "master"],
+            ["add", "-A"],
+            ["commit", "-m", "testing"],
+        ]:
+            subprocess.run(git + command, cwd=homework_repo, check=True)
 
     def test_can_short_no_testcases(self):
         """We should be able to short circuit configs with no testcases"""
@@ -435,6 +437,271 @@ class TestAutogradingShipper(unittest.TestCase):
             )
 
         self.assertEqual(self.checkout_entries(), ["failed_subdirectory_invalid_or_empty.txt"])
+
+    # --- Failure reporting: autograding_error.json -------------------------------
+
+    @staticmethod
+    def _remove_quietly(path):
+        """Remove path if it exists (test cleanup helper)."""
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+
+    def results_dir(self):
+        """Version results directory for the shipper_config.json fixture job."""
+        return get_paths()["homework"]["results"]
+
+    def error_file(self):
+        """Path of the error report the failure paths must write."""
+        return os.path.join(self.results_dir(), "autograding_error.json")
+
+    def clear_error_file(self):
+        """Start from a clean state: each test owns its error report."""
+        self._remove_quietly(self.error_file())
+
+    def read_error_payload(self):
+        """Read the autograding_error.json payload currently on disk."""
+        with open(self.error_file()) as infile:
+            return json.load(infile)
+
+    def write_queue_file(self, name="failure_reporting_queue.json"):
+        """Drop a copy of the fixture queue file into to_be_graded."""
+        with open(os.path.join(TEST_DATA_DIR, "shipper_config.json")) as infile:
+            queue_obj = json.load(infile)
+        queue_path = os.path.join(TO_BE_GRADED, name)
+        with open(queue_path, "w") as outfile:
+            json.dump(queue_obj, outfile)
+        self.addCleanup(self._remove_quietly, queue_path)
+        return queue_path
+
+    def unpack(self, queue_path, identifier):
+        """Run unpack_job for localhost, restoring cwd (unpack chdirs around)."""
+        cwd = os.getcwd()
+        try:
+            return shipper.unpack_job(
+                CONFIG, "localhost", "u99", TO_BE_GRADED, queue_path, identifier
+            )
+        finally:
+            os.chdir(cwd)
+
+    def test_unpack_job_reports_worker_crash(self):
+        """A worker 'fail' status is surfaced as a worker_crash error report."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+
+        identifier = "failure-reporting-test"
+        worker_name = f"{socket.getfqdn()}_localhost_u99"
+        done_queue_path = os.path.join(DONE_DIR, f"{worker_name}_queue.json")
+        done_zip_path = os.path.join(DONE_DIR, f"{worker_name}_results.zip")
+        self.addCleanup(self._remove_quietly, done_queue_path)
+        self.addCleanup(self._remove_quietly, done_zip_path)
+
+        done_queue = {
+            "errors": [],
+            "identifier": identifier,
+            "autograding_status": {
+                "status": "fail",
+                "message": (
+                    "Traceback (most recent call last):\n"
+                    '  File "submitty_autograding_worker.py", line 106, in run\n'
+                    "    raise ValueError(msg)\n"
+                    "ValueError: simulated crash"
+                ),
+            },
+        }
+        with open(done_queue_path, "w") as outfile:
+            json.dump(done_queue, outfile)
+        # On a crash the worker ships an empty results zip.
+        with zipfile.ZipFile(done_zip_path, "w"):
+            pass
+
+        status = self.unpack(queue_path, identifier)
+
+        self.assertEqual(status, shipper.GradingStatus.FAILURE)
+        payload = self.read_error_payload()
+        self.assertEqual(payload["schema_version"], 1)
+        self.assertEqual(payload["error_type"], "worker_crash")
+        self.assertEqual(payload["source"], "worker")
+        self.assertEqual(payload["message"], error_report.MSG_WORKER_CRASH)
+        self.assertEqual(payload["detail"], "ValueError: simulated crash")
+        self.assertEqual(payload["job_id"], "05mS4l")
+
+    def test_unpack_job_reports_fetch_failure(self):
+        """An unexpected copy error is surfaced as a fetch_failure report."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+
+        with patch.object(shipper, "copy_files", side_effect=RuntimeError("sftp exploded")):
+            status = self.unpack(queue_path, "fetch-failure-test")
+
+        self.assertEqual(status, shipper.GradingStatus.FAILURE)
+        payload = self.read_error_payload()
+        self.assertEqual(payload["error_type"], "fetch_failure")
+        self.assertEqual(payload["source"], "shipper")
+        self.assertEqual(payload["message"], error_report.MSG_FETCH_FAILURE)
+        self.assertIn("sftp exploded", payload["detail"])
+
+    def test_unpack_job_waiting_writes_no_error_report(self):
+        """Expected 'still grading' waits must not write an error report."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+
+        with patch.object(shipper, "copy_files", side_effect=FileNotFoundError):
+            status = self.unpack(queue_path, "waiting-test")
+
+        self.assertEqual(status, shipper.GradingStatus.WAITING)
+        self.assertFalse(os.path.exists(self.error_file()))
+
+    def test_report_queue_failure_writes_report(self):
+        """_report_queue_failure loads the queue file and reports the failure."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+
+        shipper._report_queue_failure(
+            CONFIG,
+            queue_path,
+            "shipper",
+            "grading_exception",
+            error_report.MSG_GRADING_EXCEPTION,
+            "KeyError: 'version'",
+        )
+
+        payload = self.read_error_payload()
+        self.assertEqual(payload["error_type"], "grading_exception")
+        self.assertEqual(payload["source"], "shipper")
+        self.assertEqual(payload["detail"], "KeyError: 'version'")
+        self.assertEqual(payload["job_id"], "05mS4l")
+
+    def test_report_queue_failure_unreadable_queue_file_does_not_raise(self):
+        """A corrupt queue file must not raise while reporting its failure."""
+        self.clear_error_file()
+        broken_path = os.path.join(TO_BE_GRADED, "broken_failure_queue.json")
+        with open(broken_path, "w") as outfile:
+            outfile.write("{not valid json")
+        self.addCleanup(self._remove_quietly, broken_path)
+
+        shipper._report_queue_failure(
+            CONFIG, broken_path, "shipper", "grading_exception", error_report.MSG_GRADING_EXCEPTION
+        )
+
+        self.assertFalse(os.path.exists(self.error_file()))
+
+    def _write_done_files(self, identifier: str, done_queue: dict, with_valid_zip: bool = True):
+        """Create matching done-queue JSON and results zip for localhost_u99."""
+        worker_name = f"{socket.getfqdn()}_localhost_u99"
+        done_queue_path = os.path.join(DONE_DIR, f"{worker_name}_queue.json")
+        done_zip_path = os.path.join(DONE_DIR, f"{worker_name}_results.zip")
+        self.addCleanup(self._remove_quietly, done_queue_path)
+        self.addCleanup(self._remove_quietly, done_zip_path)
+        with open(done_queue_path, "w") as outfile:
+            json.dump(done_queue, outfile)
+        if with_valid_zip:
+            with zipfile.ZipFile(done_zip_path, "w"):
+                pass
+        else:
+            with open(done_zip_path, "wb") as outfile:
+                outfile.write(b"not a zip")
+
+    def test_unpack_job_reports_bad_status(self):
+        """An unrecognized worker status is surfaced as bad_status."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+        identifier = "bad-status-test"
+        self._write_done_files(
+            identifier,
+            {
+                "errors": [],
+                "identifier": identifier,
+                "autograding_status": {"status": "weird", "message": ""},
+            },
+        )
+
+        with patch.object(
+            shipper.packer_unpacker, "unpack_grading_results_zip", return_value=False
+        ):
+            status = self.unpack(queue_path, identifier)
+
+        self.assertEqual(status, shipper.GradingStatus.FAILURE)
+        payload = self.read_error_payload()
+        self.assertEqual(payload["error_type"], "bad_status")
+        self.assertEqual(payload["source"], "worker")
+        self.assertEqual(payload["message"], error_report.MSG_BAD_STATUS)
+        self.assertIn("weird", payload["detail"])
+
+    def test_unpack_job_reports_unpack_failure(self):
+        """A False return from unpack_grading_results_zip surfaces unpack_failure."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+        identifier = "unpack-failure-test"
+        self._write_done_files(
+            identifier,
+            {
+                "errors": [],
+                "identifier": identifier,
+                "autograding_status": {"status": "success", "message": "ok"},
+            },
+        )
+
+        with patch.object(
+            shipper.packer_unpacker, "unpack_grading_results_zip", return_value=False
+        ):
+            status = self.unpack(queue_path, identifier)
+
+        self.assertEqual(status, shipper.GradingStatus.FAILURE)
+        payload = self.read_error_payload()
+        self.assertEqual(payload["error_type"], "unpack_failure")
+        self.assertEqual(payload["source"], "shipper")
+        self.assertEqual(payload["message"], error_report.MSG_UNPACK_FAILURE)
+
+    def test_unpack_job_reports_grading_exception_on_corrupt_done_queue(self):
+        """An exception unpacking done files surfaces grading_exception."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file()
+        worker_name = f"{socket.getfqdn()}_localhost_u99"
+        done_queue_path = os.path.join(DONE_DIR, f"{worker_name}_queue.json")
+        done_zip_path = os.path.join(DONE_DIR, f"{worker_name}_results.zip")
+        self.addCleanup(self._remove_quietly, done_queue_path)
+        self.addCleanup(self._remove_quietly, done_zip_path)
+        with open(done_queue_path, "w") as outfile:
+            outfile.write("{corrupt")
+        with zipfile.ZipFile(done_zip_path, "w"):
+            pass
+
+        status = self.unpack(queue_path, "corrupt-done-queue-test")
+
+        self.assertEqual(status, shipper.GradingStatus.FAILURE)
+        payload = self.read_error_payload()
+        self.assertEqual(payload["error_type"], "grading_exception")
+        self.assertEqual(payload["source"], "shipper")
+        self.assertEqual(payload["message"], error_report.MSG_GRADING_EXCEPTION)
+        self.assertIn("JSONDecodeError", payload["detail"])
+
+    def test_grade_queue_file_writes_error_before_cleanup(self):
+        """Failure report must be written before queue_file is removed."""
+        self.clear_error_file()
+        queue_path = self.write_queue_file("order_check_queue.json")
+        events = []
+
+        def fake_cleanup(cfg, my_name, q_file, g_file):
+            events.append(("cleanup", os.path.exists(self.error_file())))
+            self._remove_quietly(q_file)
+
+        with (
+            patch.object(shipper, "try_short_circuit", return_value=False),
+            patch.object(
+                shipper,
+                "prepare_job",
+                side_effect=RuntimeError(
+                    "ERROR: [packer_unpacker.py] the submission directory does not exist"
+                ),
+            ),
+            patch.object(shipper, "grading_cleanup", side_effect=fake_cleanup),
+        ):
+            shipper.grade_queue_file(CONFIG, "primary_0", "localhost", "u99", queue_path)
+
+        self.assertEqual(events, [("cleanup", True)])
+        payload = self.read_error_payload()
+        self.assertEqual(payload["error_type"], "submission_missing")
+        self.assertEqual(payload["message"], error_report.MSG_SUBMISSION_MISSING)
 
 
 class TestLoadAutogradingWorkersJson(unittest.TestCase):

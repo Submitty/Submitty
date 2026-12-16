@@ -1878,4 +1878,55 @@ class SubmissionControllerTester extends BaseUnitTest {
 
         $this->assertTrue($json['data']);
     }
+
+    public function testCheckRefreshTriggersReloadOnValidErrorReportWhenNotQueued(): void {
+        $tmp = FileUtils::joinPaths($this->config['course_path'], "results", "test", "testUser", "1");
+        FileUtils::createDir($tmp, true);
+        file_put_contents(
+            FileUtils::joinPaths($tmp, "autograding_error.json"),
+            json_encode([
+                'schema_version' => 1,
+                'source' => 'worker',
+                'error_type' => 'worker_crash',
+                'message' => 'The autograder crashed while processing this submission.',
+            ])
+        );
+
+        $controller = new SubmissionController($this->core);
+        $json = $controller->checkRefresh('test', 1)->json;
+
+        $this->assertTrue($json['data']);
+    }
+
+    public function testCheckRefreshIgnoresInvalidErrorReport(): void {
+        $tmp = FileUtils::joinPaths($this->config['course_path'], "results", "test", "testUser", "1");
+        FileUtils::createDir($tmp, true);
+        file_put_contents(FileUtils::joinPaths($tmp, "autograding_error.json"), "{invalid json");
+
+        $controller = new SubmissionController($this->core);
+        $json = $controller->checkRefresh('test', 1)->json;
+
+        $this->assertFalse($json['data']);
+    }
+
+    public function testCheckRefreshWaitsWhenErrorReportExistsButJobIsStillQueued(): void {
+        $tmp = FileUtils::joinPaths($this->config['course_path'], "results", "test", "testUser", "1");
+        FileUtils::createDir($tmp, true);
+        file_put_contents(
+            FileUtils::joinPaths($tmp, "autograding_error.json"),
+            json_encode([
+                'schema_version' => 1,
+                'source' => 'worker',
+                'error_type' => 'worker_crash',
+                'message' => 'Previous crash',
+            ])
+        );
+        $queue_file = FileUtils::joinPaths($this->config['tmp_path'], "to_be_graded_queue", "test__test__test__testUser__1");
+        file_put_contents($queue_file, json_encode(['term' => 'test', 'course' => 'test', 'gradeable' => 'test', 'who' => 'testUser', 'version' => 1]));
+
+        $controller = new SubmissionController($this->core);
+        $json = $controller->checkRefresh('test', 1)->json;
+
+        $this->assertFalse($json['data']);
+    }
 }

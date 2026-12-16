@@ -26,6 +26,7 @@ use Symfony\Component\Routing\Annotation\Route;
 use app\models\notebook\SubmissionCodeBox;
 use app\models\notebook\SubmissionMultipleChoice;
 use app\models\gradeable\AutoGradedTestcase;
+use app\models\gradeable\AutoGradedVersion;
 
 class SubmissionController extends AbstractController {
     private $upload_details = [
@@ -2551,29 +2552,36 @@ class SubmissionController extends AbstractController {
             }
         }
 
-        $filepath = FileUtils::joinPaths(
+        $results_dir = FileUtils::joinPaths(
             $this->core->getConfig()->getCoursePath(),
             "results",
             $gradeable_id,
             $submitter_id,
-            $gradeable_version,
-            "results.json"
+            $gradeable_version
         );
+        $filepath = FileUtils::joinPaths($results_dir, "results.json");
 
         $results_json_exists = file_exists($filepath);
-
-        // if the results json exists, check the database to make sure that the autograding results are there.
-        $has_results = $results_json_exists && ($this->core->getGradingQueue()->getQueueStatus(
+        $is_not_queued = $this->core->getGradingQueue()->getQueueStatus(
             $gradeable_id,
             $submitter_id,
             $gradeable_version
-        ) === GradingQueue::NOT_QUEUED) &&
-            $this->core->getQueries()->getGradeableVersionHasAutogradingResults(
-                $gradeable_id,
-                $gradeable_version,
-                $user_id,
-                $team_id
-            );
+        ) === GradingQueue::NOT_QUEUED;
+
+        // Reload the page once the job leaves the queue with either complete DB+disk
+        // results or a terminal autograding_error.json report.
+        $has_results = $is_not_queued && (
+            (
+                $results_json_exists
+                && $this->core->getQueries()->getGradeableVersionHasAutogradingResults(
+                    $gradeable_id,
+                    $gradeable_version,
+                    $user_id,
+                    $team_id
+                )
+            )
+            || AutoGradedVersion::readValidatedAutogradingError($results_dir) !== null
+        );
 
         return JsonResponse::getSuccessResponse($has_results);
     }

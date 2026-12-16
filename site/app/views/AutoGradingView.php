@@ -17,9 +17,11 @@ class AutoGradingView extends AbstractView {
      * @param AutoGradedVersion $version_instance
      * @param bool $show_hidden True to show the scores of hidden testcases
      * @param bool $show_hidden_details True to show the details of hidden testcases
+     * @param bool $ta_grading True when rendering inside TA grading context
+     * @param bool $show_error_banner False when caller already displays the failure box
      * @return string
      */
-    public function showResults(AutoGradedVersion $version_instance, bool $show_hidden = false, bool $show_hidden_details = false, bool $ta_grading = false) {
+    public function showResults(AutoGradedVersion $version_instance, bool $show_hidden = false, bool $show_hidden_details = false, bool $ta_grading = false, bool $show_error_banner = true) {
         $graded_gradeable = $version_instance->getGradedGradeable();
         $gradeable = $graded_gradeable->getGradeable();
         $autograding_config = $gradeable->getAutogradingConfig();
@@ -35,6 +37,14 @@ class AutoGradingView extends AbstractView {
 
         $docker_error = $version_instance->dockerErrorFileExists();
         $docker_error_data = $docker_error ? $version_instance->getDockerErrorFileData() : null;
+
+        // Failure reason persisted in the results directory by the autograder
+        // daemons (worker crash, dropped queue job, ...).  The technical detail
+        // is only for users who may grade; students see the message alone.
+        $autograding_error = $version_instance->getAutogradingErrorMessage();
+        $autograding_error_detail = $this->core->getUser()->accessGrading()
+            ? $version_instance->getAutogradingErrorDetail()
+            : null;
 
         // This variable should be false if autograding results
         // (files/database values) exist, but true if the assignment
@@ -127,6 +137,9 @@ class AutoGradingView extends AbstractView {
             'hide_test_details' => $gradeable->getAutogradingConfig()->getHideTestDetails(),
             'docker_error' => $docker_error,
             'docker_error_data' => $docker_error_data,
+            'autograding_error' => $autograding_error,
+            'autograding_error_detail' => $autograding_error_detail,
+            'show_autograding_error_banner' => $show_error_banner,
         ]));
     }
 

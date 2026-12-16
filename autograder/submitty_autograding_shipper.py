@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
 
+# NOTE ON FILE SIZE: this is a pre-existing size outlier (~2030 lines, far over
+# the 1000-line guideline).  The shipper's queue -> prepare -> unpack -> cleanup
+# lifecycle shares module-level state (INTERACTIVE_QUEUE, IN_PROGRESS_PATH,
+# JOB_ID) and helpers throughout; splitting it is a standalone refactor, so
+# feature changes here (autograding failure reporting) stay additive and minimal.
+
 import collections
 import os
 import time
@@ -30,6 +36,7 @@ from os import PathLike
 from typing import List, Tuple
 
 from autograder import autograding_utils
+from autograder import error_report
 from autograder import packer_unpacker
 from autograder import scheduler
 from autograder import config as submitty_config
@@ -465,6 +472,40 @@ def prepare_job(
 
 # ==================================================================================
 # ==================================================================================
+def _report_failure(config, queue_obj, source, error_type, message, detail=""):
+    """Best-effort: surface a terminal failure for queue_obj in its results dir.
+
+    Never raises (write_autograding_error logs and returns False on any
+    problem), so failure reporting can never mask the original error path.
+    """
+    error_report.write_autograding_error(
+        config,
+        queue_obj,
+        source=source,
+        error_type=error_type,
+        message=message,
+        detail=detail,
+        job_id=queue_obj.get("job_id") if isinstance(queue_obj, dict) else None,
+    )
+
+
+def _report_queue_failure(config, queue_file, source, error_type, message, detail=""):
+    """Best-effort: load queue_file and surface its terminal failure to the UI.
+
+    If the queue file itself is unreadable (a common root cause), log and
+    skip: without a queue object there is no results path to write to.
+    """
+    try:
+        with open(queue_file, "r") as fd:
+            queue_obj = json.load(fd)
+    except Exception as e:
+        config.logger.log_message(
+            f"NOTE: unable to report {error_type} for {queue_file}: {e}", job_id=JOB_ID
+        )
+        return
+    _report_failure(config, queue_obj, source, error_type, message, detail)
+
+
 def unpack_job(
     config, which_machine, which_untrusted, next_directory, next_to_grade, random_identifier
 ):
@@ -509,6 +550,10 @@ def unpack_job(
 
     # status will be set to a GradingStatus.
     status = None
+    # failure is a (source, error_type, message, detail) tuple for the first
+    # terminal failure; written to the results dir right before returning
+    # GradingStatus.FAILURE so the UI can show a specific reason.
+    failure = None
 
     try:
         # Try to pull in the finished files into temporary work files.
@@ -538,6 +583,8 @@ def unpack_job(
         )
         print(f"ERROR: Could not retrieve the file from the foreign machine.\nERROR: {e}")
         status = GradingStatus.FAILURE
+        if failure is None:
+            failure = ("shipper", "fetch_failure", error_report.MSG_FETCH_FAILURE, str(e))
     else:
         delete_files(
             config,
@@ -564,6 +611,8 @@ def unpack_job(
             os.remove(local_results_zip)
         with contextlib.suppress(FileNotFoundError):
             os.remove(local_results_zip + _COPY_SUFFIX)
+        if status == GradingStatus.FAILURE and failure is not None:
+            _report_failure(config, obj, *failure)
         return status
 
     try:
@@ -612,6 +661,15 @@ def unpack_job(
             )
             print(f"{worker_name} returned a failed job.")
             status = GradingStatus.FAILURE
+            if failure is None:
+                failure = (
+                    "worker",
+                    "worker_crash",
+                    error_report.MSG_WORKER_CRASH,
+                    error_report.summarize_traceback(
+                        local_done_queue_obj["autograding_status"].get("message", "")
+                    ),
+                )
         # If we hit this else statement, a bad status was returned.
         else:
             config.logger.log_message(
@@ -626,6 +684,13 @@ def unpack_job(
             )
             # Set the status to failure, as we don't know the state of the returned job.
             status = GradingStatus.FAILURE
+            if failure is None:
+                failure = (
+                    "worker",
+                    "bad_status",
+                    error_report.MSG_BAD_STATUS,
+                    f"unexpected status from {which_machine}: {status_str}",
+                )
 
         # Regardless of the status returned, try to copy the results zip.
         # TODO: make packer_unpacker.unpack_grading_results_zip more robust
@@ -640,6 +705,13 @@ def unpack_job(
                 f"ERROR: {worker_name} could not unpack {local_results_zip}"
             )
             print(f"ERROR: {worker_name} could not unpack {local_results_zip}")
+            if failure is None:
+                failure = (
+                    "shipper",
+                    "unpack_failure",
+                    error_report.MSG_UNPACK_FAILURE,
+                    f"could not unpack results returned by {which_machine}",
+                )
     # If we have thrown an exception, it was very likely either when we tried to load the
     # local_queue_obj or when we called unpack_grading_results_zip. Log the error, set status
     # to failure, and carry on.
@@ -651,6 +723,13 @@ def unpack_job(
         )
         print("ERROR: Exception when unpacking results zip.")
         status = GradingStatus.FAILURE
+        if failure is None:
+            failure = (
+                "shipper",
+                "grading_exception",
+                error_report.MSG_GRADING_EXCEPTION,
+                error_report.summarize_traceback(traceback.format_exc()),
+            )
     finally:
         # Whether we succeeded or failed, make sure that we've cleaned up after ourselves.
         with contextlib.suppress(FileNotFoundError):
@@ -664,6 +743,8 @@ def unpack_job(
 
     if status == GradingStatus.SUCCESS:
         config.logger.log_message(f"Unpacked job from {worker_name}", jobname=item_name)
+    elif status == GradingStatus.FAILURE and failure is not None:
+        _report_failure(config, obj, *failure)
     return status
 
 
@@ -699,6 +780,14 @@ def grade_queue_file(config, my_name, which_machine, which_untrusted, queue_file
             )
             config.logger.log_message(msg)
             config.logger.log_stack_trace(traceback.format_exc())
+            _report_queue_failure(
+                config,
+                queue_file,
+                "shipper",
+                "submission_missing",
+                error_report.MSG_SUBMISSION_MISSING,
+                str(e.args[0]),
+            )
 
             grading_cleanup(config, my_name, queue_file, grading_file)
             return
@@ -734,6 +823,14 @@ def grade_queue_file(config, my_name, which_machine, which_untrusted, queue_file
                 )
                 config.logger.log_message(msg)
                 config.logger.log_stack_trace(traceback.format_exc())
+                _report_failure(
+                    config,
+                    q,
+                    "shipper",
+                    "submission_missing",
+                    error_report.MSG_SUBMISSION_MISSING,
+                    f"submission directory missing: {submission_dir}",
+                )
 
                 grading_cleanup(config, my_name, queue_file, grading_file)
                 return
@@ -787,6 +884,24 @@ def grade_queue_file(config, my_name, which_machine, which_untrusted, queue_file
         config.logger.log_message(
             message=f"{my_name} ERROR attempting to grade item: {queue_file} exception={e}"
         )
+        if "the submission directory does not exist" in str(e):
+            _report_queue_failure(
+                config,
+                queue_file,
+                "shipper",
+                "submission_missing",
+                error_report.MSG_SUBMISSION_MISSING,
+                str(e.args[0]) if e.args else str(e),
+            )
+        else:
+            _report_queue_failure(
+                config,
+                queue_file,
+                "shipper",
+                "grading_exception",
+                error_report.MSG_GRADING_EXCEPTION,
+                error_report.summarize_traceback(traceback.format_exc()),
+            )
 
     grading_cleanup(config, my_name, queue_file, grading_file)
 

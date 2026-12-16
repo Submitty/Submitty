@@ -87,6 +87,12 @@ class AutoGradedVersion extends AbstractModel {
      */
     private $queue_position = null;
 
+    /** @var array<mixed>|null Cached validated autograding_error.json payload */
+    private ?array $autograding_error = null;
+
+    /** @var bool Whether autograding_error.json has been loaded from disk */
+    private bool $autograding_error_loaded = false;
+
     /**
      * AutoGradedVersion constructor.
      * @param Core $core
@@ -230,6 +236,92 @@ class AutoGradedVersion extends AbstractModel {
             return json_decode($json_content, true);
         }
         return null;
+    }
+
+    /**
+     * Read and validate autograding_error.json from a version results directory.
+     *
+     * The autograder daemons write this file when grading ends without results.json
+     * (worker crash, incompatible job removed from the queue, missing submission, ...).
+     * It is validated at this boundary: only a payload with the supported
+     * schema_version and a non-empty string `message` is trusted; missing/corrupt
+     * files and unknown (future) schemas yield null so callers fall back to the
+     * generic error UI.  Views must only ever render `message` (students) and, when
+     * the user may grade, `detail`.
+     *
+     * @return array<mixed>|null
+     */
+    public static function readValidatedAutogradingError(string $results_path): ?array {
+        $data = FileUtils::readJsonFile(
+            FileUtils::joinPaths($results_path, 'autograding_error.json')
+        );
+        if (!is_array($data)) {
+            return null;
+        }
+        if (!array_key_exists('schema_version', $data) || !is_int($data['schema_version'])) {
+            return null;
+        }
+        if ($data['schema_version'] !== 1) {
+            return null;
+        }
+        if (!array_key_exists('message', $data) || !is_string($data['message'])) {
+            return null;
+        }
+        if (trim($data['message']) === '') {
+            return null;
+        }
+        return $data;
+    }
+
+    /**
+     * Load and cache this version's autograding failure report, if any.
+     *
+     * @return array<mixed>|null
+     */
+    private function loadAutogradingError(): ?array {
+        if (!$this->autograding_error_loaded) {
+            $results_path = FileUtils::joinPaths(
+                $this->core->getConfig()->getCoursePath(),
+                'results',
+                $this->graded_gradeable->getGradeable()->getId(),
+                $this->graded_gradeable->getSubmitter()->getId(),
+                $this->version
+            );
+            $this->autograding_error = self::readValidatedAutogradingError($results_path);
+            $this->autograding_error_loaded = true;
+        }
+        return $this->autograding_error;
+    }
+
+    /**
+     * @return array<mixed>|null The validated autograding failure report for this
+     *                           version, or null when grading produced none
+     */
+    public function getAutogradingError(): ?array {
+        return $this->loadAutogradingError();
+    }
+
+    /**
+     * @return string|null Student-safe failure reason (single line), or null.  Views
+     *                     must HTML-escape this before rendering.
+     */
+    public function getAutogradingErrorMessage(): ?string {
+        $error = $this->loadAutogradingError();
+        $message = $error['message'] ?? null;
+        return is_string($message) ? $message : null;
+    }
+
+    /**
+     * @return string|null Grader-only failure detail (may name the exception raised
+     *                     on the worker).  Only for users with grading access; null
+     *                     when absent, blank, or not a string.
+     */
+    public function getAutogradingErrorDetail(): ?string {
+        $error = $this->loadAutogradingError();
+        if ($error === null || !isset($error['detail']) || !is_string($error['detail']) || trim($error['detail']) === '') {
+            return null;
+        }
+        return $error['detail'];
     }
 
     /**

@@ -11,6 +11,7 @@ import traceback
 from abc import ABC, abstractmethod
 from typing import List, Optional
 
+from . import error_report
 from .config import Config
 
 
@@ -235,16 +236,23 @@ class FCFSScheduler(BaseScheduler):
             matching_workers = [worker for worker in idle_workers if worker.can_run(job)]
             if len(matching_workers) == 0:
                 # If no registered worker can handle this job, then print a message to the log
-                # and remove the queue entry. This will trigger the "Something has gone wrong"
-                # message on the student's side.
-                #
-                # TODO: This should dump an error message to the `results` directory that
-                #       exposes the error message in the UI, but that's for a future PR.
+                # and remove the queue entry.  Before removal, surface the reason through
+                # autograding_error.json in the results directory so the UI can explain why
+                # this submission was never graded (write is best-effort and idempotent).
                 if not any(worker.can_run(job) for worker in self.workers):
                     if job.queue_obj is not None:
+                        required_capability = job.queue_obj.get("required_capabilities", "unknown")
                         self.config.logger.log_message(
                             f"ERROR: no worker compatible with job {job.path}: no worker has "
-                            f"capability {job.queue_obj['required_capabilities']}. Removing."
+                            f"capability {required_capability}. Removing."
+                        )
+                        error_report.write_autograding_error(
+                            self.config,
+                            job.queue_obj,
+                            source="scheduler",
+                            error_type="no_compatible_worker",
+                            message=error_report.msg_no_compatible_worker(required_capability),
+                            job_id=job.queue_obj.get("job_id"),
                         )
                     else:
                         self.config.logger.log_message(
