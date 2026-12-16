@@ -1937,7 +1937,7 @@ class ElectronicGraderController extends AbstractController {
             // For full access graders, pressing the single arrow should navigate to the next submission, regardless
             // of if that submission is in their assigned section
             // Limited access graders should only be able to navigate to submissions in their assigned sections
-            if ($filter === 'active-inquiry' && !$this->core->getUser()->accessFullGrading()) {
+            if (in_array($filter, ['inquiry', 'active-inquiry'], true) && !$this->core->getUser()->accessFullGrading()) {
                 $filter = 'default';
             }
             $skip_withdrawn = !$this->core->getUser()->accessFullGrading()
