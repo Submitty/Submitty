@@ -167,10 +167,19 @@ Please email your instructor with any questions or concerns.',
 
     public function testNonDefaultSubjectBody() {
         $_POST["room_seating_email_subject"] = 'Seating Assignment for {$gradeable_id}';
-        $_POST["room_seating_email_body"] = 'Blah {$gradeable_id} on {$exam_date} at {$exam_time} in {$exam_building} for {$course_name}.';
+        $_POST["room_seating_email_body"] = 'Blah {$gradeable_id} on {$exam_date} at {$exam_time} in {$exam_building} for {$course_name}. {$user_id} {$user_rin} {$user_display_first_name} {$user_display_last_name}';
         /** @var DatabaseQueries&\PHPUnit\Framework\MockObject\MockObject $queries */
         $queries = $this->createMock(DatabaseQueries::class);
-        $queries->method('getEmailListWithIds')->willReturn([['user_id' => 'user_1'], ['user_id' => 'user_2'], ['user_id' => 'user_3']]);
+        $queries->method('getEmailListWithIds')->willReturn([
+            ['user_id' => 'user_1'],
+            ['user_id' => 'user_2'],
+            [
+                'user_id' => 'user_3',
+                'user_numeric_id' => '123456789',
+                'user_display_first_name' => 'Ada',
+                'user_display_last_name' => '{$exam_room}',
+            ],
+        ]);
         $core = new Core();
         $core->setQueries($queries);
         $config = new Config($core);
@@ -188,12 +197,12 @@ Please email your instructor with any questions or concerns.',
         $factory->expects($this->once())->method('sendEmails')->with($this->equalTo([
             new Email($core, [
                 "subject" => "Seating Assignment for SEE INSTRUCTOR",
-                "body" => 'Blah SEE INSTRUCTOR on SEE INSTRUCTOR at SEE INSTRUCTOR in SEE INSTRUCTOR for csci1100.',
+                "body" => 'Blah SEE INSTRUCTOR on SEE INSTRUCTOR at SEE INSTRUCTOR in SEE INSTRUCTOR for csci1100. user_1 SEE INSTRUCTOR SEE INSTRUCTOR SEE INSTRUCTOR',
                 "to_user_id" => 'user_1'
             ]),
             new Email($core, [
                 "subject" => "Seating Assignment for test",
-                "body" => 'Blah test on 02/02/2020 at 08:00PM EST in DCC for csci1100.',
+                "body" => 'Blah test on 02/02/2020 at 08:00PM EST in DCC for csci1100. user_3 123456789 Ada {$exam_room}',
                 "to_user_id" => 'user_3'
             ]),
         ]));

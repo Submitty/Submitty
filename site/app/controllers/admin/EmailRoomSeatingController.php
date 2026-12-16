@@ -68,8 +68,8 @@ Please email your instructor with any questions or concerns.';
             }
 
             $email_data = [
-                "subject" => $this->replacePlaceholders($seating_assignment_subject, $room_seating_json),
-                "body" => $this->replacePlaceholders($seating_assignment_body, $room_seating_json),
+                "subject" => $this->replacePlaceholders($seating_assignment_subject, $room_seating_json, $user),
+                "body" => $this->replacePlaceholders($seating_assignment_body, $room_seating_json, $user),
                 "to_user_id" => $user_id
             ];
 
@@ -91,24 +91,35 @@ Please email your instructor with any questions or concerns.';
         return new RedirectResponse($this->core->buildCourseUrl());
     }
 
-    private function replacePlaceholders(string $message, array $data): string {
-        $replaces = [
-            'gradeable' => 'gradeable_id',
-            'date' => 'exam_date',
-            'time' => 'exam_time',
-            'building' => 'exam_building',
-            'room' => 'exam_room',
-            'zone' => 'exam_zone',
-            'row' => 'exam_row',
-            'seat' => 'exam_seat',
+    /**
+     * Fill in all placeholders in a single pass, so that text inside a substituted
+     * value (such as a student's name) is never expanded a second time.
+     *
+     * @param array<string, mixed> $seating_data
+     * @param array<string, mixed> $user
+     */
+    private function replacePlaceholders(string $message, array $seating_data, array $user): string {
+        $values = [
+            'gradeable_id' => $seating_data['gradeable'] ?? null,
+            'exam_date' => $seating_data['date'] ?? null,
+            'exam_time' => $seating_data['time'] ?? null,
+            'exam_building' => $seating_data['building'] ?? null,
+            'exam_room' => $seating_data['room'] ?? null,
+            'exam_zone' => $seating_data['zone'] ?? null,
+            'exam_row' => $seating_data['row'] ?? null,
+            'exam_seat' => $seating_data['seat'] ?? null,
+            'course_name' => $this->core->getConfig()->getCourse(),
+            'user_id' => $user['user_id'],
+            'user_rin' => $user['user_numeric_id'] ?? null,
+            'user_display_first_name' => $user['user_display_first_name'] ?? null,
+            'user_display_last_name' => $user['user_display_last_name'] ?? null,
         ];
 
-        foreach ($replaces as $key => $variable) {
-            $message = str_replace('{$' . $variable . '}', strval($data[$key] ?? 'SEE INSTRUCTOR'), $message);
+        $replacements = [];
+        foreach ($values as $variable => $value) {
+            $replacements['{$' . $variable . '}'] = strval($value ?? 'SEE INSTRUCTOR');
         }
 
-        $message = str_replace('{$course_name}', $this->core->getConfig()->getCourse(), $message);
-
-        return $message;
+        return strtr($message, $replacements);
     }
 }

@@ -4,6 +4,12 @@
 	<h1>Email Room Seating Assignments</h1>
 
  <p>Customize an email to be sent to each student detailing their seating assignment for the selected seating configuration. Placeholder variables will be replaced with actual respective seating data upon successful submission of this form.</p>
+ <p>You can use these variables in the subject and body. A variable with no data for a student is replaced with "SEE INSTRUCTOR".</p>
+ <ul>
+    <li><b>Exam:</b> <code>{{ '{$gradeable_id}' }}</code>, <code>{{ '{$exam_date}' }}</code>, <code>{{ '{$exam_time}' }}</code>, <code>{{ '{$course_name}' }}</code></li>
+    <li><b>Seat:</b> <code>{{ '{$exam_building}' }}</code>, <code>{{ '{$exam_room}' }}</code>, <code>{{ '{$exam_zone}' }}</code>, <code>{{ '{$exam_row}' }}</code>, <code>{{ '{$exam_seat}' }}</code></li>
+    <li><b>Student:</b> <code>{{ '{$user_id}' }}</code>, <code>{{ '{$user_rin}' }}</code>, <code>{{ '{$user_display_first_name}' }}</code>, <code>{{ '{$user_display_last_name}' }}</code></li>
+ </ul>
  <form method="post" id="form_seating_assignment_email" action="{{ send_email_url }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
 	<p style="margin-top:15px;"><b>Email Subject</b></p>

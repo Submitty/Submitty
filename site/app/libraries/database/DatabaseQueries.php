@@ -8328,7 +8328,10 @@ AND gc_id IN (
      */
     public function getEmailListWithIds() {
         $parameters = [];
-        $this->course_db->query('SELECT user_id, user_email, user_group, registration_section FROM users WHERE user_group != 4 OR registration_section IS NOT null', $parameters);
+        $this->course_db->query('SELECT user_id, user_email, user_group, registration_section, user_numeric_id,
+                COALESCE(NULLIF(user_preferred_givenname, \'\'), user_givenname) AS user_display_first_name,
+                COALESCE(NULLIF(user_preferred_familyname, \'\'), user_familyname) AS user_display_last_name
+            FROM users WHERE user_group != 4 OR registration_section IS NOT null', $parameters);
 
         return $this->course_db->rows();
     }
