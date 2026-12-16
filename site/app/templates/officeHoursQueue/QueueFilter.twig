@@ -1,9 +1,10 @@
 {% extends 'generic/Popup.twig' %}
 {% block popup_id %}filter-settings{% endblock %}
 {% block title %}Edit Queue{% endblock %}
+{% block close_click_action %}exitWithoutSaving();{% endblock %}
 {% block title_tag %}
   <h1>{{ block('title') }}</h1>
-  <button data-testid="close-button" onclick="exitWithoutSaving()" class="btn btn-default close-button" tabindex="-1" type="button">Exit without saving</button>
+  <button data-testid="close-button" onclick="{{ block('close_click_action') }}" class="btn btn-default close-button" tabindex="-1" type="button">Exit without saving</button>
 {% endblock %}
 
 {% block body %}
