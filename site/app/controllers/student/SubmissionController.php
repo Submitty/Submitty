@@ -1437,6 +1437,20 @@ class SubmissionController extends AbstractController {
             return JsonResponse::getFailResponse('Gradeable does not exist');
         }
 
+        // Students get the same access as on the gradeable page
+        $is_student = !$this->core->getUser()->accessGrading();
+        if (
+            $is_student
+            && (
+                !$gradeable->isSubmissionOpen()
+                || !$gradeable->isStudentView()
+                || $gradeable->isStudentViewAfterGrades()
+                && !$gradeable->isTaGradeReleased()
+            )
+        ) {
+            return JsonResponse::getFailResponse('Gradeable does not exist');
+        }
+
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable(
             $gradeable,
             $user_id,
@@ -1446,25 +1460,44 @@ class SubmissionController extends AbstractController {
             return JsonResponse::getFailResponse('Graded gradeable for user with id ' . $user_id . ' does not exist');
         }
 
+        // Students see hidden testcases only once grades for this version are released
+        $show_hidden = !$is_student || (
+            $gradeable->isTaGradeReleased()
+            && (
+                !$gradeable->isTaGrading()
+                || $graded_gradeable->getAutoGradedGradeable()->getActiveVersion() === $graded_gradeable->getOrCreateTaGradedGradeable()->getGradedVersion(false)
+            )
+        );
+
         $graded_gradeable = $graded_gradeable->getAutoGradedGradeable();
 
         $testcase_array = [];
+        $total_points = null;
+        $total_percent = null;
         if ($graded_gradeable->hasActiveVersion()) {
             $gradeable_version = $graded_gradeable->getAutoGradedVersions()[$graded_gradeable->getActiveVersion()] ?? null;
             if ($gradeable_version !== null) {
+                $total_points = $show_hidden ? $gradeable_version->getTotalPoints() : $gradeable_version->getNonHiddenPoints();
+                $total_percent = $show_hidden ? $gradeable_version->getTotalPercent() : $gradeable_version->getNonHiddenPercent();
+                // NAN (no points possible) can't be encoded as JSON
+                $total_percent = is_nan($total_percent) ? null : $total_percent;
+
                 // Gets arrays, and cleans empty arrays
-                $testcase_array = array_filter(array_map(function (AutoGradedTestcase $testcase) {
+                $testcase_array = array_values(array_filter(array_map(function (AutoGradedTestcase $testcase) use ($is_student, $show_hidden) {
                     $testcase_config = $testcase->getTestcase();
-                    if ($testcase->canView()) {
+                    if ($testcase->canView() && (!$testcase_config->isHidden() || $show_hidden)) {
                         $autochecks = [];
-                        foreach ($testcase->getAutochecks() as $autocheck) {
-                            $autochecks[] = [
-                                'description' => $autocheck->getDescription(),
-                                'messages' => $autocheck->getMessages(),
-                                'diff_viewer' => $autocheck->getDiffViewer(),
-                                'expected' => $autocheck->getDiffViewer()->getDisplayExpected(),
-                                'actual' => $autocheck->getDiffViewer()->getDisplayActual()
-                            ];
+                        // Students see a hidden testcase's details only if it releases them
+                        if (!$is_student || !$testcase_config->isHidden() || $testcase_config->isReleaseHiddenDetails()) {
+                            foreach ($testcase->getAutochecks() as $autocheck) {
+                                $autochecks[] = [
+                                    'description' => $autocheck->getDescription(),
+                                    'messages' => $autocheck->getMessages(),
+                                    'diff_viewer' => $autocheck->getDiffViewer(),
+                                    'expected' => $autocheck->getDiffViewer()->getDisplayExpected(),
+                                    'actual' => $autocheck->getDiffViewer()->getDisplayActual()
+                                ];
+                            }
                         }
                         return [
                             'name' => $testcase_config->getName(),
@@ -1480,7 +1513,7 @@ class SubmissionController extends AbstractController {
                     else {
                         return [];
                     }
-                }, $gradeable_version->getTestcases()));
+                }, $gradeable_version->getTestcases())));
             }
         }
 
@@ -1492,8 +1525,8 @@ class SubmissionController extends AbstractController {
             'autograding_complete' => $graded_gradeable->isAutoGradingComplete(),
             'has_active_version' => $graded_gradeable->hasActiveVersion(),
             'highest_version' => $graded_gradeable->getHighestVersion(),
-            'total_points' => ($graded_gradeable->hasActiveVersion() ? $graded_gradeable->getTotalPoints() : null),
-            'total_percent' => ($graded_gradeable->hasActiveVersion() ? $graded_gradeable->getTotalPercent() : null),
+            'total_points' => $total_points,
+            'total_percent' => $total_percent,
             'test_cases' => $testcase_array
         ]);
     }
