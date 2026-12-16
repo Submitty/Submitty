@@ -280,6 +280,12 @@ class HomePageController extends AbstractController {
             );
         }
 
+        $add_error_message = function (string $message): void {
+            if ($this->core->getOutput()->getRender()) {
+                $this->core->addErrorMessage($message);
+            }
+        };
+
         if (
             !isset($_POST['course_semester'])
             || !isset($_POST['course_title'])
@@ -288,7 +294,7 @@ class HomePageController extends AbstractController {
             || $_POST['group_name'] === ""
         ) {
             $error = "Semester, course title, head instructor, or group name not set.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
                 null,
@@ -301,7 +307,7 @@ class HomePageController extends AbstractController {
         // also check for "" (if only whitespace is input, it all gets trimmed)
         if (preg_match('/[^a-z0-9_]/', $course_title) || $course_title === "") {
             $error = "The course code must contain only lowercase letters (a-z), digits (0-9), and the underscore character.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
                 null,
@@ -314,7 +320,7 @@ class HomePageController extends AbstractController {
         // the term is part of the course's paths and database name, so it has the same rule as the course code
         if (preg_match('/[^a-z0-9_]/', $semester) || $semester === "") {
             $error = "The term must contain only lowercase letters (a-z), digits (0-9), and the underscore character.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
                 null,
@@ -326,7 +332,7 @@ class HomePageController extends AbstractController {
 
         if ($user->getAccessLevel() === User::LEVEL_FACULTY && $head_instructor !== $user->getId()) {
             $error = "You can only create course for yourself.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
                 null,
@@ -336,7 +342,7 @@ class HomePageController extends AbstractController {
 
         if (empty($this->core->getQueries()->getSubmittyUser($head_instructor))) {
             $error = "Head instructor doesn't exist.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
                 null,
@@ -346,7 +352,7 @@ class HomePageController extends AbstractController {
 
         if ($this->core->getQueries()->courseExists($_POST['course_semester'], $_POST['course_title'])) {
             $error = "Course with that semester/title already exists.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
                 null,
@@ -368,7 +374,7 @@ class HomePageController extends AbstractController {
 
             if (empty($group_check) || empty($group_name)) {
                 $error = "Invalid group name.";
-                $this->core->addErrorMessage($error);
+                $add_error_message($error);
                 return new MultiResponse(
                     JsonResponse::getFailResponse($error),
                     null,
@@ -378,7 +384,7 @@ class HomePageController extends AbstractController {
 
             if (json_decode($group_check, true)['status'] === 'fail') {
                 $error = "The instructor is not in the correct Linux group.\n Please contact sysadmin for more information.";
-                $this->core->addErrorMessage($error);
+                $add_error_message($error);
                 return new MultiResponse(
                     JsonResponse::getFailResponse($error),
                     null,
@@ -388,7 +394,7 @@ class HomePageController extends AbstractController {
 
             if (json_decode($group_check, true)['status'] === 'error') {
                 $error = "The Linux group does not have the correct members for submitty use";
-                $this->core->addErrorMessage($error);
+                $add_error_message($error);
                 return new MultiResponse(
                     JsonResponse::getFailResponse($error),
                     null,
@@ -398,7 +404,7 @@ class HomePageController extends AbstractController {
         }
         catch (\Exception $e) {
             $error = "Server error.";
-            $this->core->addErrorMessage($error);
+            $add_error_message($error);
             return new MultiResponse(
                 JsonResponse::getErrorResponse($error),
                 null,
@@ -415,15 +421,120 @@ class HomePageController extends AbstractController {
         ];
 
         $json = json_encode($json, JSON_PRETTY_PRINT);
-        $daemon_job_queue_path = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), "daemon_job_queue");
-        file_put_contents(FileUtils::joinPaths($daemon_job_queue_path, 'create_' . $semester . '_' . $course_title . '.json'), $json);
+        $daemon_job_queue_path = FileUtils::joinPaths(
+            $this->core->getConfig()->getSubmittyDataPath(),
+            'daemon_job_queue'
+        );
+        $job_path = FileUtils::joinPaths(
+            $daemon_job_queue_path,
+            'create_' . $semester . '_' . $course_title . '.json'
+        );
+        if (file_put_contents($job_path, $json, LOCK_EX) === false) {
+            $error = "Failed to queue course creation. Please contact your system administrator.";
+            $add_error_message($error);
+            return new MultiResponse(
+                JsonResponse::getErrorResponse($error),
+                null,
+                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
+            );
+        }
 
-        $this->core->addSuccessMessage("Course creation request successfully sent.\n Please refresh the page later.");
+        if ($this->core->getOutput()->getRender()) {
+            $this->core->addSuccessMessage("Course creation started.");
+        }
         return new MultiResponse(
             JsonResponse::getSuccessResponse(null),
             null,
             new RedirectResponse($this->core->buildUrl(['home']))
         );
+    }
+
+    #[Route("/api/courses/status", methods: ["GET"])]
+    public function getCourseCreationStatus(): JsonResponse {
+        $user = $this->core->getUser();
+        if (is_null($user) || !$user->accessFaculty()) {
+            return JsonResponse::getFailResponse("You don't have access to this endpoint.");
+        }
+
+        $parameters = [
+            'course_semester' => $_GET['course_semester'] ?? '',
+            'course_title' => $_GET['course_title'] ?? '',
+            'head_instructor' => $_GET['head_instructor'] ?? '',
+            'group_name' => $_GET['group_name'] ?? ''
+        ];
+        foreach ($parameters as $value) {
+            if (!is_string($value)) {
+                return JsonResponse::getFailResponse("Invalid course creation status request.");
+            }
+        }
+        $semester = trim($parameters['course_semester']);
+        $course = strtolower(trim($parameters['course_title']));
+        $head_instructor = trim($parameters['head_instructor']);
+        $group_name = trim($parameters['group_name']);
+        if (
+            !preg_match('/^[a-z0-9_]+$/', $semester)
+            || !preg_match('/^[a-z0-9_]+$/', $course)
+            || $head_instructor === ''
+            || $group_name === ''
+            || $head_instructor === '.'
+            || $head_instructor === '..'
+            || $group_name === '.'
+            || $group_name === '..'
+            || basename($head_instructor) !== $head_instructor
+            || basename($group_name) !== $group_name
+            || str_contains($head_instructor, '\\')
+            || str_contains($group_name, '\\')
+        ) {
+            return JsonResponse::getFailResponse("Invalid course creation status request.");
+        }
+
+        if ($user->getAccessLevel() === User::LEVEL_FACULTY && $head_instructor !== $user->getId()) {
+            return JsonResponse::getFailResponse("You don't have access to this course creation request.");
+        }
+
+        $data_path = $this->core->getConfig()->getSubmittyDataPath();
+        $job_name = 'create_' . $semester . '_' . $course . '.json';
+        $queue_path = FileUtils::joinPaths($data_path, 'daemon_job_queue');
+        if (
+            is_file(FileUtils::joinPaths($queue_path, $job_name))
+            || is_file(FileUtils::joinPaths($queue_path, 'PROCESSING_' . $job_name))
+        ) {
+            return JsonResponse::getSuccessResponse(['status' => 'pending']);
+        }
+
+        $log_path = FileUtils::joinPaths(
+            $data_path,
+            'logs',
+            'course_creation',
+            $semester . '_' . $course . '_' . $head_instructor . '_' . $group_name . '.txt'
+        );
+        if (!is_file($log_path)) {
+            return JsonResponse::getErrorResponse(
+                "Course creation status is unavailable. Please contact your system administrator."
+            );
+        }
+
+        $log_size = filesize($log_path);
+        $log_offset = $log_size === false ? 0 : max(0, $log_size - 65536);
+        $log = file_get_contents($log_path, false, null, $log_offset, 65536);
+        if ($log === false || !preg_match('/COURSE_CREATION_STATUS=(success|failed)\s*$/', $log, $matches)) {
+            return JsonResponse::getErrorResponse(
+                "Course creation finished without a status. Please contact your system administrator."
+            );
+        }
+
+        if ($matches[1] === 'success') {
+            return JsonResponse::getSuccessResponse(['status' => 'complete']);
+        }
+
+        $log = preg_replace('/^COURSE_CREATION_STATUS=failed\s*$/m', '', $log);
+        if ($log_offset > 0) {
+            $log = "Earlier log output omitted.\n" . $log;
+        }
+        return JsonResponse::getSuccessResponse([
+            'status' => 'failed',
+            'log' => trim($log)
+        ]);
     }
 
     #[Route("/home/courses/new", methods: ["GET"])]

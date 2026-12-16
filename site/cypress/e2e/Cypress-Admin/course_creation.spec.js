@@ -2,7 +2,7 @@ describe('Test cases revolving around course creation through UI', () => {
     let valid_course_code;
 
     function tryCreateCourse(course_code) {
-        cy.get('[data-testid="course-title-input"]').type(course_code);
+        cy.get('[data-testid="course-title-input"]').clear().type(course_code);
         cy.get('[data-testid="course-group-select"]').select('sample_tas_www');
         cy.get('[data-testid="create-course-submit"]').click();
     }
@@ -31,6 +31,8 @@ describe('Test cases revolving around course creation through UI', () => {
 
         // Should see course on home page once it is created
         tryCreateCourse(valid_course_code);
+        cy.get('[data-testid="course-creation-status"]').should('contain', 'Creating course');
+        cy.location('pathname').should('eq', '/home');
         // eslint-disable-next-line no-restricted-syntax
         cy.waitAndReloadUntil(() => {
             return cy.get('body').then(($body) => {
@@ -69,5 +71,30 @@ describe('Test cases revolving around course creation through UI', () => {
         // instructor shouldn't see the course on their homepage anymore
         cy.login();
         cy.get(`[data-testid="${valid_course_code}-button"]`).should('not.exist');
+    });
+
+    it('Shows the build log when course creation fails', () => {
+        cy.login();
+        cy.intercept('POST', '**/api/courses', {
+            statusCode: 200,
+            body: { status: 'success', data: null },
+        }).as('createCourse');
+        cy.intercept('GET', '**/api/courses/status*', {
+            statusCode: 200,
+            body: {
+                status: 'success',
+                data: { status: 'failed', log: 'create_course.sh exited with status 1' },
+            },
+        }).as('courseCreationStatus');
+
+        cy.visit('/home/courses/new');
+        tryCreateCourse('course_creation_failure');
+        cy.wait('@createCourse');
+        cy.wait('@courseCreationStatus');
+        cy.get('[data-testid="course-creation-status"]').should('contain', 'Course creation failed');
+        cy.get('[data-testid="course-creation-log"]')
+            .should('be.visible')
+            .and('contain', 'create_course.sh exited with status 1');
+        cy.logout();
     });
 });
