@@ -68,4 +68,23 @@ describe('Test cases involving the files panel', () => {
         cy.get('@rubricTitle').should('contain', studentName);
         cy.get('@rubricTitle').should('contain', submissionNumber);
     });
+
+    it('allows page scrolling over student information in single-panel mode', () => {
+        cy.get('.panels-container > #student_info')
+            .should('be.visible')
+            .and('have.css', 'overflow-y', 'visible');
+
+        cy.get('#student_info .inner-container').then(($container) => {
+            const content = $container[0].ownerDocument.createElement('div');
+            content.style.height = '200vh';
+            $container[0].append(content);
+        });
+
+        cy.window().then((win) => {
+            const pageScroller = win.document.scrollingElement;
+            expect(pageScroller.scrollHeight).to.be.greaterThan(pageScroller.clientHeight);
+            pageScroller.scrollTop = 100;
+            expect(pageScroller.scrollTop).to.be.greaterThan(0);
+        });
+    });
 });

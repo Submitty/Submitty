@@ -621,6 +621,13 @@ progress::-webkit-progress-value {
 }
 
 /* stylelint-disable-next-line selector-id-pattern, selector-class-pattern */
+.panels-container > #student_info.rubric_panel {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+}
+
+/* stylelint-disable-next-line selector-id-pattern, selector-class-pattern */
 #peer_info.rubric_panel {
     border: 5px solid var(--standard-mediumorchid);
 }
