@@ -504,6 +504,12 @@ class SimpleGraderController extends AbstractController {
 
         foreach ($this->core->getQueries()->getGradedGradeables([$gradeable], $users, null) as $graded_gradeable) {
             $username = $graded_gradeable->getSubmitter()->getId();
+
+            // Limited access graders cannot grade withdrawn students
+            if (!$grader->accessFullGrading() && $graded_gradeable->getSubmitter()->getRegistrationType() === 'withdrawn') {
+                continue;
+            }
+
             $matched_row = null;
             for ($j = 1; $j < $arr_length; $j++) {
                 if (($data_array[$j][$col_index['User ID']] ?? null) === $username) {

@@ -303,6 +303,9 @@ function updateCheckpointCells(elems, scores, no_cookie) {
             elem.data('grader', c.oldGrader);
             elem.data('unresolvedMessages', 0);
             elem.find('.fa-hourglass').css('visibility', 'hidden');
+            // Keep the failure indication visible so the grader knows the save
+            // was refused, even though the underlying data was restored.
+            elem.css('background-color', 'var(--simple-save-error-red) !important');
         });
     }
     submitAJAX(
