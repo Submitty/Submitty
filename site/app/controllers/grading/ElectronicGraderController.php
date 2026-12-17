@@ -2113,12 +2113,13 @@ class ElectronicGraderController extends AbstractController {
         }
 
         $late_status = null;  // Assume its good
-        $rollback_submission = PHP_INT_MAX;
+        $member_remaining_late_days = [];
 
         // Get the "worst" status from all users in the submission
         foreach ($late_days_users as $user) {
-            $ld = LateDays::fromUser($this->core, $user, $graded_gradeable);
+            $ld = LateDays::fromUser($this->core, $user, $graded_gradeable, false);
             $ldi = $ld->getLateDayInfoByGradeable($gradeable);
+            $member_remaining_late_days[$user->getId()] = $ld->getPrecedingLateDaysRemaining($graded_gradeable);
 
             // Skip null entries
             if ($ldi === null) {
@@ -2126,8 +2127,13 @@ class ElectronicGraderController extends AbstractController {
             }
 
             $late_status = max($ldi->getStatus(), $late_status ?? 0);
-            $rollback_submission = min($rollback_submission, $ld->getLatestValidVersion($graded_gradeable));
         }
+
+        $rollback_submission = $this->core->getQueries()->getLatestValidGradeableVersion(
+            $graded_gradeable,
+            $graded_gradeable->getSubmitter()->getId(),
+            $member_remaining_late_days
+        );
 
         if ($late_status === null) {
             $late_status = LateDayInfo::STATUS_GOOD;  // Assume its good

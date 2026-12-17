@@ -1707,11 +1707,24 @@ WHERE term=? AND course=? AND user_id=?",
      * Get the latest valid version for a gradeable (good or late status)
      * @param GradedGradeable $gg
      * @param string $submitter_id
-     * @param int $late_days_remaining
+     * @param array<string, int> $member_remaining_late_days Remaining late days keyed by user id
      * @return int
      */
-    public function getLatestValidGradeableVersion(GradedGradeable $gg, string $submitter_id, int $late_days_remaining): int {
-        $params = [$gg->getGradeableId(), $submitter_id, $late_days_remaining];
+    public function getLatestValidGradeableVersion(GradedGradeable $gg, string $submitter_id, array $member_remaining_late_days): int {
+        if ($member_remaining_late_days === []) {
+            return 0;
+        }
+
+        $member_balance_values = [];
+        $params = [];
+        foreach ($member_remaining_late_days as $user_id => $late_days_remaining) {
+            $member_balance_values[] = "(CAST(? AS VARCHAR), CAST(? AS INTEGER))";
+            $params[] = (string)$user_id;
+            $params[] = (int)$late_days_remaining;
+        }
+        $params[] = $gg->getGradeableId();
+        $params[] = $submitter_id;
+
         $query = "SELECT DISTINCT
                     egd.g_version,
                     u.user_id
@@ -1723,6 +1736,8 @@ WHERE term=? AND course=? AND user_id=?",
 				LEFT JOIN users u
 					ON u.user_id=t.user_id
 					OR u.user_id=egd.user_id
+                JOIN (VALUES " . implode(', ', $member_balance_values) . ") AS member_late_days(user_id, late_days_remaining)
+                    ON member_late_days.user_id=u.user_id
                 LEFT JOIN late_day_exceptions lde
                 ON lde.g_id=eg.g_id AND lde.user_id=u.user_id
                 WHERE eg.g_id=?
@@ -1735,7 +1750,7 @@ WHERE term=? AND course=? AND user_id=?",
                         calculate_submission_days_late(egd.submission_time, eg.eg_submission_due_date),
                         eg.eg_late_days,
                         COALESCE(lde.late_day_exceptions, 0),
-                        ?
+                        member_late_days.late_days_remaining
                     )
                 ) != 3
                 ORDER BY egd.g_version DESC";

@@ -198,7 +198,7 @@ class LateDaysTester extends BaseUnitTest {
         $this->assertEquals(LateDayInfo::STATUS_LATE, $late_days->getLateDayInfoByGradeable($this->mockGradeable('late1'))->getStatus(), 'Late day updates not applied correctly');
     }
 
-    public function testLatestValidVersionUsesLateDaysBeforeGradeable() {
+    public function testLatestValidVersionUsesLateDaysBeforeNumericGradeable() {
         $updates = [
             [
                 'since_timestamp' => new \DateTime('13-10-2010 11:59:59'),
@@ -218,7 +218,7 @@ class LateDaysTester extends BaseUnitTest {
             0
         );
         $current_gradeable = $this->mockGradedGradeable(
-            'current',
+            '123',
             '14-10-2010 11:59:59',
             5,
             '15-10-2010 11:59:59',
@@ -230,13 +230,49 @@ class LateDaysTester extends BaseUnitTest {
         $queries->method('getLateDayCacheForUser')->willReturn([]);
         $queries->expects($this->once())
             ->method('getLatestValidGradeableVersion')
-            ->with($current_gradeable, 'testuser', 4)
+            ->with($current_gradeable, 'testuser', ['testuser' => 4])
             ->willReturn(2);
         $core->method('getQueries')->willReturn($queries);
 
         $late_days = new LateDays($core, $this->mockUser('testuser'), [$current_gradeable, $previous_gradeable]);
 
         $this->assertSame(2, $late_days->getLatestValidVersion($current_gradeable));
+    }
+
+    public function testFromUserLoadsAccountingGradeablesOutsideDisplayFilter() {
+        $gradeable = $this->createMockModel(Gradeable::class);
+        $gradeable->method('getType')->willReturn(GradeableType::ELECTRONIC_FILE);
+        $gradeable->method('isStudentSubmit')->willReturn(true);
+        $gradeable->method('hasDueDate')->willReturn(true);
+        $gradeable->method('isLateSubmissionAllowed')->willReturn(true);
+        $gradeable->method('hasAutogradingConfig')->willReturn(false);
+        $gradeable->method('isStudentView')->willReturn(false);
+        $gradeable->method('isTaViewOpen')->willReturn(false);
+        $gradeable->method('isSubmissionOpen')->willReturn(false);
+
+        $user = $this->mockUser('testuser');
+        $config = $this->createMockModel(Config::class);
+        $config->method('getDefaultStudentLateDays')->willReturn(5);
+
+        $queries = $this->createMock(DatabaseQueries::class);
+        $queries->expects($this->once())
+            ->method('getGradeableConfigs')
+            ->with(null, ['submission_due_date', 'grade_released_date', 'g_id'])
+            ->willReturn([$gradeable]);
+        $queries->expects($this->once())
+            ->method('getGradedGradeables')
+            ->with([$gradeable], 'testuser')
+            ->willReturn([]);
+        $queries->method('getLateDayUpdates')->willReturn([]);
+        $queries->method('getLateDayCacheForUser')->willReturn([]);
+
+        $core = $this->createMock(Core::class);
+        $core->method('getConfig')->willReturn($config);
+        $core->method('getQueries')->willReturn($queries);
+
+        $late_days = LateDays::fromUser($core, $user, null, false);
+
+        $this->assertInstanceOf(LateDays::class, $late_days);
     }
 
     public function testFilterCanView() {
