@@ -410,6 +410,15 @@ function renderAnnotationsOnImage(): void {
             markerView.style.height = annotationManager.originalImg.style.height;
         }
 
+        // Guard against markerjs3 re-initializing layout/canvas when moved between panels
+        const originalConnectedCallback = markerView.connectedCallback?.bind(markerView);
+        markerView.connectedCallback = () => {
+            if (markerView.shadowRoot?.querySelector('.canvas-container')) {
+                return;
+            }
+            originalConnectedCallback?.();
+        };
+
         // Replace the image with MarkerView
         if (annotationManager.originalImg.parentElement) {
             annotationManager.originalImg.parentElement.replaceChild(markerView, annotationManager.originalImg);
