@@ -198,6 +198,10 @@ function updateCheckpointCells(elems, scores, no_cookie) {
     // keep track of changes
     const new_scores = {};
     const old_scores = {};
+    // Snapshot each cell's pre-edit state so the UI can be fully reverted if the
+    // server refuses the save (e.g. student withdrawn). Otherwise the editor is
+    // left showing an uncommitted score that was never stored.
+    const cells = [];
 
     elems = $(elems);
     elems.each((idx, el) => {
@@ -205,6 +209,17 @@ function updateCheckpointCells(elems, scores, no_cookie) {
         let set_new = false;
 
         old_scores[elem.data('id')] = parseFloat(elem.data('score')) || 0;
+        cells.push({
+            el: elem,
+            oldScore: parseFloat(elem.data('score')) || 0,
+            oldColor: elem.css('background-color'),
+            oldClasses: elem.attr('class'),
+            oldUnresolved: elem.data('unresolvedMessages') || 0,
+            oldHourglass: elem.find('.fa-hourglass').css('visibility'),
+            oldGraderText: elem.find('.simple-grade-grader').text(),
+            oldDateText: elem.find('.simple-grade-date').text(),
+            oldGrader: elem.data('grader'),
+        });
 
         // if one score passed, set all elems to it
         if (singleScore) {
@@ -275,11 +290,18 @@ function updateCheckpointCells(elems, scores, no_cookie) {
 
     // Update the buttons to reflect that they were clicked
     function errorCheckbox() {
-        elems.each((idx, elem) => {
-            elem = $(elem);
-            elem.css('background-color', 'var(--simple-save-error-red) !important');
-            elem.data('unresolvedMessages', 0);
-            elem.find('.fa-hourglass').css('visibility', 'hidden');
+        // Save refused: restore each cell to its last acknowledged state so the
+        // editor does not show an uncommitted score that was never stored.
+        cells.forEach((c) => {
+            const elem = c.el;
+            elem.data('score', c.oldScore);
+            elem.attr('class', c.oldClasses);
+            elem.css('background-color', c.oldColor);
+            elem.data('unresolvedMessages', c.oldUnresolved);
+            elem.find('.fa-hourglass').css('visibility', c.oldHourglass);
+            elem.find('.simple-grade-grader').text(c.oldGraderText);
+            elem.find('.simple-grade-date').text(c.oldDateText);
+            elem.data('grader', c.oldGrader);
         });
     }
     submitAJAX(
