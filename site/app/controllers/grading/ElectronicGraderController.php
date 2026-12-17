@@ -1594,6 +1594,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         foreach ($new_teams_members as $team_id => $members) {
+            $members = array_values(array_unique($members));
             $leader_id = $members[0];
 
             $leader = $users[$leader_id];
