@@ -716,6 +716,16 @@ class HomeworkView extends AbstractView {
             }
             $bulk_upload_data = FileUtils::readJsonFile($dir_files["decoded.json"]['path']);
 
+            // The splitter publishes decoded.json with ready=true only after the full
+            // PDF has been written. Skip uploads still being split so a grader cannot
+            // view/assign/copy an incomplete file. (A missing 'ready' key is treated
+            // as ready for non-QR splits and files produced before this check existed.)
+            if (is_array($bulk_upload_data)
+                && array_key_exists('ready', $bulk_upload_data)
+                && $bulk_upload_data['ready'] !== true) {
+                continue;
+            }
+
             foreach ($dir_files as $filename => $details) {
                 if ($filename === 'decoded.json') {
                     // later submissions should replace the previous ones

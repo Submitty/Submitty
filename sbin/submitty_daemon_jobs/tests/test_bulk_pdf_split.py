@@ -97,6 +97,7 @@ class TestBulkPdfSplit(BaseTestCase):
 
         with open("decoded.json", "r") as bulk_json:
             metadata = json.load(bulk_json)
+            self.assertTrue(metadata["ready"])
             for i_idx in range(0, tgt_num_pages * tgt_num_pages, tgt_num_pages):
                 split_filename = file_name + "_" + str(i_idx).zfill(3) + ".pdf"
 
@@ -135,6 +136,7 @@ class TestBulkPdfSplit(BaseTestCase):
 
         with open("decoded.json", "r") as bulk_json:
             metadata = json.load(bulk_json)
+            self.assertTrue(metadata["ready"])
             self.assertTrue("use_ocr" in metadata)
             self.assertEqual(metadata["use_ocr"], False)
 
@@ -179,6 +181,7 @@ class TestBulkPdfSplit(BaseTestCase):
         file_name = Path(tgt_filename).stem
         with open("decoded.json", "r") as bulk_json:
             metadata = json.load(bulk_json)
+            self.assertTrue(metadata["ready"])
             self.assertTrue("is_qr" in metadata)
             self.assertTrue("use_ocr" in metadata)
             self.assertTrue(metadata["is_qr"], True)
@@ -227,6 +230,7 @@ class TestBulkPdfSplit(BaseTestCase):
         self.assertTrue(Path("decoded.json").is_file())
         with open("decoded.json", "r") as bulk_json:
             metadata = json.load(bulk_json)
+            self.assertTrue(metadata["ready"])
             split_filename = "blank_no_qr_000.pdf"
             self.assertIn(split_filename, metadata)
             self.assertEqual(metadata[split_filename]["id"], "BLANK")

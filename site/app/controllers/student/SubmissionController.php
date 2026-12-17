@@ -1006,6 +1006,28 @@ class SubmissionController extends AbstractController {
         $current_time = $this->core->getDateTimeNow()->format("Y-m-d H:i:sO");
         $current_time_string_tz = $current_time . " " . $this->core->getConfig()->getTimezone()->getName();
 
+        // Enforce split readiness: decoded.json is marked ready=true only after the
+        // full PDF has been written by the splitter. Reject submissions staged on an
+        // incomplete split so a grader cannot copy or register partial bytes. (A
+        // missing 'ready' key is treated as ready for non-QR splits and older files.)
+        $split_timestamp = substr($path, 0, strpos($path, DIRECTORY_SEPARATOR));
+        $readiness_path = FileUtils::joinPaths(
+            $this->core->getConfig()->getCoursePath(),
+            "uploads",
+            "split_pdf",
+            $gradeable->getId(),
+            $split_timestamp,
+            "decoded.json"
+        );
+        if (file_exists($readiness_path)) {
+            $readiness_data = FileUtils::readJsonFile($readiness_path);
+            if (is_array($readiness_data)
+                && array_key_exists('ready', $readiness_data)
+                && $readiness_data['ready'] !== true) {
+                return $this->uploadResult("The PDF split is not yet complete. Please wait and try again.", false);
+            }
+        }
+
         $uploaded_file_base_name = "upload.pdf";
 
         //get any and all images associated with this PDF if they exist.

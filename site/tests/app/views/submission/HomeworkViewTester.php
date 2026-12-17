@@ -147,4 +147,129 @@ class HomeworkViewTester extends TestCase {
         $this->assertSame([], $captured_args['files'][1]['matches']);
         $this->assertSame(['9678'], $captured_args['files'][2]['matches']);
     }
+
+    public function testRenderBulkUploadBoxSkipsNotReadySplit(): void {
+        $decoded_path = FileUtils::joinPaths($this->temp_dir, 'decoded.json');
+        $decoded_data = [
+            'is_qr' => true,
+            'use_ocr' => true,
+            'ready' => false,
+            'scan_000.pdf' => [
+                'id' => '1234',
+                'confidences' => '[0.9, 0.9, 0.9, 0.9]',
+                'page_count' => 1,
+            ],
+        ];
+        file_put_contents($decoded_path, json_encode($decoded_data));
+
+        $split_files = [
+            '2026_12_11_12_00_00' => [
+                'files' => [
+                    'decoded.json' => ['path' => $decoded_path],
+                    'scan_000_cover.pdf' => ['path' => FileUtils::joinPaths($this->temp_dir, 'scan_000_cover.pdf')],
+                ],
+            ],
+        ];
+
+        $gradeable = $this->createMock(Gradeable::class);
+        $gradeable->method('getSplitPdfFiles')->willReturn($split_files);
+        $gradeable->method('getId')->willReturn('bulk_upload_test');
+        $gradeable->method('isTeamAssignment')->willReturn(false);
+        $gradeable->method('getTeamSizeMax')->willReturn(1);
+
+        $queries = $this->createMock(DatabaseQueries::class);
+        // The split is not ready, so the per-file OCR logic must never run.
+        $queries->expects($this->never())->method('getSimilarNumericIdMatches');
+
+        $core = $this->createMock(Core::class);
+        $config = new Config($core);
+        $captured_args = [];
+        $output = $this->createMock(Output::class);
+        $output->expects($this->once())
+            ->method('renderTwigTemplate')
+            ->with(
+                'submission/homework/BulkUploadBox.twig',
+                $this->callback(function (array $args) use (&$captured_args): bool {
+                    $captured_args = $args;
+                    return true;
+                })
+            )
+            ->willReturn('<div>rendered</div>');
+
+        $core->method('buildCourseUrl')->willReturn('/courses/f26/sample/display_file');
+        $core->method('getQueries')->willReturn($queries);
+        $core->method('getConfig')->willReturn($config);
+        $core->method('getOutput')->willReturn($output);
+        $core->method('getCsrfToken')->willReturn('csrf_token');
+
+        $view = new HomeworkView($core, $output);
+        $method = new ReflectionMethod(HomeworkView::class, 'renderBulkUploadBox');
+        $result = $method->invoke($view, $gradeable);
+
+        $this->assertSame('<div>rendered</div>', $result);
+        $this->assertSame([], $captured_args['files']);
+    }
+
+    public function testRenderBulkUploadBoxIncludesReadySplit(): void {
+        $decoded_path = FileUtils::joinPaths($this->temp_dir, 'decoded.json');
+        $decoded_data = [
+            'is_qr' => true,
+            'use_ocr' => true,
+            'ready' => true,
+            'scan_000.pdf' => [
+                'id' => '1234',
+                'confidences' => '[0.9, 0.9, 0.9, 0.9]',
+                'page_count' => 1,
+            ],
+        ];
+        file_put_contents($decoded_path, json_encode($decoded_data));
+
+        $split_files = [
+            '2026_12_11_12_00_00' => [
+                'files' => [
+                    'decoded.json' => ['path' => $decoded_path],
+                    'scan_000_cover.pdf' => ['path' => FileUtils::joinPaths($this->temp_dir, 'scan_000_cover.pdf')],
+                ],
+            ],
+        ];
+
+        $gradeable = $this->createMock(Gradeable::class);
+        $gradeable->method('getSplitPdfFiles')->willReturn($split_files);
+        $gradeable->method('getId')->willReturn('bulk_upload_test');
+        $gradeable->method('isTeamAssignment')->willReturn(false);
+        $gradeable->method('getTeamSizeMax')->willReturn(1);
+
+        $queries = $this->createMock(DatabaseQueries::class);
+        $queries->expects($this->never())->method('getSimilarNumericIdMatches');
+        $queries->method('getUserByNumericId')->willReturn(null);
+        $queries->method('getUserById')->willReturn(null);
+
+        $core = $this->createMock(Core::class);
+        $config = new Config($core);
+        $captured_args = [];
+        $output = $this->createMock(Output::class);
+        $output->expects($this->once())
+            ->method('renderTwigTemplate')
+            ->with(
+                'submission/homework/BulkUploadBox.twig',
+                $this->callback(function (array $args) use (&$captured_args): bool {
+                    $captured_args = $args;
+                    return true;
+                })
+            )
+            ->willReturn('<div>rendered</div>');
+
+        $core->method('buildCourseUrl')->willReturn('/courses/f26/sample/display_file');
+        $core->method('getQueries')->willReturn($queries);
+        $core->method('getConfig')->willReturn($config);
+        $core->method('getOutput')->willReturn($output);
+        $core->method('getCsrfToken')->willReturn('csrf_token');
+
+        $view = new HomeworkView($core, $output);
+        $method = new ReflectionMethod(HomeworkView::class, 'renderBulkUploadBox');
+        $result = $method->invoke($view, $gradeable);
+
+        $this->assertSame('<div>rendered</div>', $result);
+        $this->assertCount(1, $captured_args['files']);
+    }
 }

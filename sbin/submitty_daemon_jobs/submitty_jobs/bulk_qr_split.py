@@ -40,7 +40,8 @@ def main(args):
         page_count = 1
         prev_file = data = "BLANK"
         confidences = []
-        output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr}
+        # Not ready until the full PDF (and all metadata) has been written below.
+        output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr, "ready": False}
         json_file = os.path.join(split_path, "decoded.json")
 
         for page_number in range(len(pdfPages.pages)):
@@ -164,10 +165,13 @@ def main(args):
         if use_ocr:
             output[prev_file]["confidences"] = json.dumps(confidences)
 
-        logger.write_to_json(json_file, output)
-
+        # Write the final PDF before marking the split ready so that decoded.json
+        # never advertises a file that isn't fully written yet.
         with open(prev_file, "wb") as out:
             pdf_writer.write(out)
+
+        output["ready"] = True
+        logger.write_to_json(json_file, output)
         # write the buffer to the log file, so everything is on one line
         logger.write_to_log(log_file_path, buff)
     except Exception:
