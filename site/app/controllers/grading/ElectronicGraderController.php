@@ -2106,10 +2106,13 @@ class ElectronicGraderController extends AbstractController {
         $late_days_users = [];
         if ($gradeable->isTeamAssignment()) {
             // If its a team assignment, use the leader for late days...
-            $late_days_users = $graded_gradeable->getSubmitter()->getTeam()->getMemberUsers();
+            $late_days_users = $graded_gradeable->getSubmitter()->getTeam()?->getMemberUsers() ?? [];
         }
         else {
-            $late_days_users[] = $graded_gradeable->getSubmitter()->getUser();
+            $submitter_user = $graded_gradeable->getSubmitter()->getUser();
+            if ($submitter_user !== null) {
+                $late_days_users[] = $submitter_user;
+            }
         }
 
         $late_status = null;  // Assume its good
@@ -2117,7 +2120,7 @@ class ElectronicGraderController extends AbstractController {
 
         // Get the "worst" status from all users in the submission
         foreach ($late_days_users as $user) {
-            $ld = new LateDays($this->core, $user, [$graded_gradeable]);
+            $ld = LateDays::fromUser($this->core, $user);
             $ldi = $ld->getLateDayInfoByGradeable($gradeable);
 
             // Skip null entries
@@ -2131,6 +2134,9 @@ class ElectronicGraderController extends AbstractController {
 
         if ($late_status === null) {
             $late_status = LateDayInfo::STATUS_GOOD;  // Assume its good
+        }
+        if ($rollback_submission === PHP_INT_MAX) {
+            $rollback_submission = 0;
         }
 
         $logger_params = [
