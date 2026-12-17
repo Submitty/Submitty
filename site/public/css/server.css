@@ -684,6 +684,16 @@ tr.info th {
     background-color: var(--standard-light-gray);
 }
 
+.peer-total-incomplete .badge {
+    border: 3px solid var(--standard-medium-dark-gray);
+}
+
+.peer-not-yet-graded-badge {
+    /* Same width as the score pills, so "Not yet graded" wraps onto two lines */
+    width: 70px;
+    white-space: normal;
+}
+
 .results-box .box-block .red-message {
     margin-left: 5px;
 }
