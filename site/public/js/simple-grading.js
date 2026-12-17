@@ -246,6 +246,9 @@ function updateCheckpointCells(elems, scores, no_cookie) {
         }
 
         if (set_new) {
+            // Clear any prior failure indication so a successful retry shows
+            // the correct score color without an inline override.
+            elem.removeClass('simple-save-error');
             const score = elems.data('score');
             new_scores[elem.data('id')] = score;
 
@@ -297,15 +300,18 @@ function updateCheckpointCells(elems, scores, no_cookie) {
             const elem = c.el;
             elem.data('score', c.oldScore);
             elem.attr('class', c.oldClasses);
-            elem.css('background-color', c.oldColor);
             elem.find('.simple-grade-grader').text(c.oldGraderText);
             elem.find('.simple-grade-date').text(c.oldDateText);
             elem.data('grader', c.oldGrader);
             elem.data('unresolvedMessages', 0);
             elem.find('.fa-hourglass').css('visibility', 'hidden');
             // Keep the failure indication visible so the grader knows the save
-            // was refused, even though the underlying data was restored.
-            elem.css('background-color', 'var(--simple-save-error-red) !important');
+            // was refused, even though the underlying data was restored. Use a
+            // CSS class instead of an inline !important value (jQuery's .css()
+            // does not honor it), and clear the inline color so the score class
+            // controls the cell color on a later successful edit.
+            elem.css('background-color', '');
+            elem.addClass('simple-save-error');
         });
     }
     submitAJAX(
