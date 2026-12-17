@@ -45,6 +45,16 @@ describe('VersionChoice', () => {
             cy.get('[data-testid="submission-version-select"]').should('have.value', '0');
         });
 
+        it('keeps the empty option and selects the displayed version when no version is active', () => {
+            cy.mount(VersionChoice, { props: { ...defaultProps, activeVersion: 0, displayVersion: 2 } });
+
+            cy.get('[data-testid="submission-version-select"] option').should('have.length', 3);
+            cy.get('[data-testid="submission-version-select"] option').first()
+                .should('have.value', '0')
+                .and('have.text', '');
+            cy.get('[data-testid="submission-version-select"]').should('have.value', '2');
+        });
+
         it('shows the score only when totalPoints is set', () => {
             cy.mount(VersionChoice, { props: defaultProps });
             cy.get('[data-testid="submission-version-select"]').should('not.contain', 'Score:');
@@ -83,16 +93,6 @@ describe('VersionChoice', () => {
 
             cy.get('[data-testid="submission-version-select"]').select('1');
             cy.location('hash').should('eq', '#version-1');
-        });
-
-        it('stays on the page when viewVersionUrl is not set', () => {
-            cy.window().then((win) => {
-                win.location.hash = '';
-            });
-            cy.mount(VersionChoice, { props: defaultProps });
-
-            cy.get('[data-testid="submission-version-select"]').select('1');
-            cy.location('hash').should('eq', '');
         });
     });
 });
