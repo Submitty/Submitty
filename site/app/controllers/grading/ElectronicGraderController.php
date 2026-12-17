@@ -1532,6 +1532,8 @@ class ElectronicGraderController extends AbstractController {
         /** @var string[][] */
         $new_teams_members = [];
         $team_names = [];
+        $csv_team_rows = [];
+        $user_ids = [];
         foreach ($contents as $content) {
             $vals = str_getcsv($content);
             $vals = array_map('trim', $vals);
@@ -1551,15 +1553,33 @@ class ElectronicGraderController extends AbstractController {
                 $team_name = null;
             }
 
-            if ($this->core->getQueries()->getUserById($user_id) === null) {
-                $error_message .= "ERROR on row {$row_num}, user_id doesn't exists<br>";
+            $csv_team_rows[] = [
+                'row_num' => $row_num,
+                'team_id' => $team_id,
+                'user_id' => $user_id,
+                'team_name' => $team_name
+            ];
+            $user_ids[$user_id] = $user_id;
+        }
+
+        $users = $this->core->getQueries()->getUsersById(array_values($user_ids));
+
+        foreach ($csv_team_rows as $csv_row) {
+            $user_id = $csv_row['user_id'];
+
+            if (!isset($users[$user_id])) {
+                $error_message .= "ERROR on row {$csv_row['row_num']}, user_id doesn't exists<br>";
                 continue;
             }
+
+            $team_id = $csv_row['team_id'];
+
             if (!array_key_exists($team_id, $new_teams_members)) {
                 $new_teams_members[$team_id] = [];
             }
+
             $new_teams_members[$team_id][] = $user_id;
-            $team_names[$team_id] = $team_name;
+            $team_names[$team_id] = $csv_row['team_name'];
         }
 
         if ($error_message != "") {
@@ -1576,8 +1596,10 @@ class ElectronicGraderController extends AbstractController {
         foreach ($new_teams_members as $team_id => $members) {
             $leader_id = $members[0];
 
-            $leader = $this->core->getQueries()->getUserById($leader_id);
-            $members = $this->core->getQueries()->getUsersById(array_slice($members, 1));
+            $leader = $users[$leader_id];
+            $members = array_map(function ($member_id) use ($users) {
+                return $users[$member_id];
+            }, array_slice($members, 1));
             try {
                 $gradeable->createTeam($leader, $members, '', -1, $team_names[$team_id]);
             }
