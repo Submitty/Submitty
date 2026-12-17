@@ -148,6 +148,10 @@ function renderPDF(gradeable_id, user_id, grader_id, file_name, file_path, page_
                             }
                             e.preventDefault();
 
+                            if (zoomTimeout === null) {
+                                scale = RENDER_OPTIONS.scale;
+                            }
+
                             const k = 0.0065;
                             const factor = Math.exp(-k * e.deltaY);
                             const newScale = Math.min(RENDER_OPTIONS.maxScale, Math.max(RENDER_OPTIONS.minScale, scale * factor));
@@ -193,6 +197,7 @@ function renderPDF(gradeable_id, user_id, grader_id, file_name, file_path, page_
                         }
 
                         function rescale() {
+                            zoomTimeout = null;
                             rescalePDF(scale);
                         }
 
