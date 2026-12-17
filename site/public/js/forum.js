@@ -707,6 +707,7 @@ function initSocketClient() {
                 socketDeleteOrMergeThreadHandler(msg.thread_id, true, msg.merge_thread_id);
                 break;
             case 'new_post':
+                incrementThreadPostCounter(msg.thread_id);
                 // eslint-disable-next-line eqeqeq
                 if ($('data#current-thread').val() == msg.thread_id) {
                     socketNewOrEditPostHandler(msg.post_id, msg.reply_level, msg.post_box_id);
@@ -1311,6 +1312,17 @@ function updateThreadLikesDisplay(thread_id, data) {
     const likes = data['likesCount'];
     const likeCounterElement = document.getElementById(`Thread_likeCounter_${thread_id}`);
     likeCounterElement.innerText = likes;
+}
+
+function incrementThreadPostCounter(thread_id) {
+    const postCounterElement = document.getElementById(`Thread_postCounter_${thread_id}`);
+    if (!postCounterElement) {
+        return;
+    }
+    const currentCount = Number.parseInt(postCounterElement.textContent.trim(), 10);
+    if (!Number.isNaN(currentCount)) {
+        postCounterElement.textContent = String(currentCount + 1);
+    }
 }
 
 function displayHistoryAttachment(edit_id) {
