@@ -1519,9 +1519,10 @@ class ElectronicGraderController extends AbstractController {
                 unlink($csv_file);
             }
         );
-        ini_set("auto_detect_line_endings", '1');
-
-        $contents = file($csv_file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $csv_contents = file_get_contents($csv_file);
+        $contents = $csv_contents === false
+            ? false
+            : preg_split('/\r\n|\r|\n/', $csv_contents, -1, PREG_SPLIT_NO_EMPTY);
         if ($contents === false) {
             $this->core->addErrorMessage("File was not properly uploaded. Contact your sysadmin.");
             $this->core->redirect($return_url);
@@ -1532,26 +1533,40 @@ class ElectronicGraderController extends AbstractController {
         /** @var string[][] */
         $new_teams_members = [];
         $team_names = [];
+        $csv_rows = [];
+        $user_ids = [];
         foreach ($contents as $content) {
             $vals = str_getcsv($content);
             $vals = array_map('trim', $vals);
+            $csv_rows[] = [$row_num, $vals];
             if (count($vals) != 7) {
-                $error_message .= "ERROR on row {$row_num}, csv row do not follow specified format<br>";
                 continue;
             }
             if ($row_num == 1) {
                 $row_num += 1;
                 continue;
             }
+            $user_ids[] = $vals[2];
+        }
+
+        $users = $this->core->getQueries()->getUsersById(array_values(array_unique($user_ids)));
+        foreach ($csv_rows as [$row_num, $vals]) {
+            if (count($vals) != 7) {
+                $error_message .= "ERROR on row {$row_num}, csv row do not follow specified format<br>";
+                continue;
+            }
+            if ($row_num == 1) {
+                continue;
+            }
+
             $team_name = $vals[4];
             $team_id = $vals[3];
             $user_id = $vals[2];
-
             if ($team_name == '') {
                 $team_name = null;
             }
 
-            if ($this->core->getQueries()->getUserById($user_id) === null) {
+            if (!isset($users[$user_id])) {
                 $error_message .= "ERROR on row {$row_num}, user_id doesn't exists<br>";
                 continue;
             }
@@ -1576,8 +1591,8 @@ class ElectronicGraderController extends AbstractController {
         foreach ($new_teams_members as $team_id => $members) {
             $leader_id = $members[0];
 
-            $leader = $this->core->getQueries()->getUserById($leader_id);
-            $members = $this->core->getQueries()->getUsersById(array_slice($members, 1));
+            $leader = $users[$leader_id];
+            $members = array_map(static fn(string $member_id): User => $users[$member_id], array_slice($members, 1));
             try {
                 $gradeable->createTeam($leader, $members, '', -1, $team_names[$team_id]);
             }
