@@ -28,7 +28,8 @@ const GENERAL_INFORMATION = {
     let timeout = null;
     window.triggerPDFScale = (delta) => {
         clearTimeout(timeout);
-        timeout = setTimeout(() => rescalePDF(RENDER_OPTIONS.scale + delta), 100);
+        const newScale = Math.min(RENDER_OPTIONS.maxScale, Math.max(RENDER_OPTIONS.minScale, RENDER_OPTIONS.scale + delta));
+        timeout = setTimeout(() => rescalePDF(newScale), 100);
     };
 }
 
