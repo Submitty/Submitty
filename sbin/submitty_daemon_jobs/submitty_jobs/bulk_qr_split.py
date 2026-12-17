@@ -40,8 +40,7 @@ def main(args):
         page_count = 1
         prev_file = data = "BLANK"
         confidences = []
-        # Not ready until the full PDF (and all metadata) has been written below.
-        output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr, "ready": False}
+        output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr}
         json_file = os.path.join(split_path, "decoded.json")
 
         for page_number in range(len(pdfPages.pages)):
