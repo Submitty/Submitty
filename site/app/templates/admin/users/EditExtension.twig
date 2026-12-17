@@ -1,0 +1,56 @@
+{% extends 'generic/Popup.twig' %}
+{% block popup_id %}edit-extension-popup{% endblock %}
+{% block title %}Edit Extension{% endblock %}
+{% block body %}
+    <form id="edit-extension-form" data-testid="edit-extension-form" method="post" onsubmit="event.preventDefault(); submitEditExtension();">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="g_id" value="{{ current_gradeable is not null ? current_gradeable['g_id'] : '' }}" />
+        <input type="hidden" name="option" value="-1" />
+        <input type="hidden" name="user_id" id="edit-extension-user-id" value="" />
+        <div class="edit-extension-field">
+            <strong>Student:</strong>
+            <span id="edit-extension-student-display" data-testid="edit-extension-student-display"></span>
+        </div>
+        <div class="edit-extension-field">
+            <label for="edit-extension-late-days">
+                Number of Days of Extension:
+            </label>
+            <input
+                name="late_days"
+                id="edit-extension-late-days"
+                data-testid="edit-extension-late-days"
+                class="option-input"
+                type="number"
+                min="0"
+                required
+            />
+        </div>
+        <div class="edit-extension-field">
+            <label for="edit-reason-for-exception">
+                Reason for Extension:
+            </label>
+            <span id="edit-reason-drop-down">
+                <select name="reason_for_exception" id="edit-reason-for-exception" data-testid="edit-reason-for-exception">
+                    <option value="unspecified">{{ "unspecified" }}</option>
+                    {% for reason in reasons %}
+                        <option value="{{ reason }}">{{ reason }}</option>
+                    {% endfor %}
+                </select>
+            </span>
+        </div>
+    </form>
+{% endblock %}
+{% block close_button_id %}id="edit-extension-cancel"{% endblock %}
+{% block close_button_text %}Cancel{% endblock %}
+{% block buttons %}
+    {{ block('close_button') }}
+    <button
+        type="button"
+        class="btn btn-primary"
+        id="edit-extension-submit"
+        data-testid="edit-extension-submit"
+        onclick="submitEditExtension();"
+    >
+        Submit
+    </button>
+{% endblock %}

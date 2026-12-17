@@ -1,7 +1,8 @@
 /* global buildCourseUrl */
 /* global luxon */
-/* exported confirmExtension, clearDate, deleteHomeworkExtension, setLateDays */
+/* exported confirmExtension, clearDate, deleteHomeworkExtension, editHomeworkExtension, setLateDays, submitEditExtension */
 const DateTime = luxon.DateTime;
+let activeExtensionForm = '#extensions-form';
 
 $(document).ready(() => {
     $('#gradeable-select').change(() => {
@@ -14,8 +15,9 @@ $(document).ready(() => {
     });
 });
 
-function updateHomeworkExtension() {
-    const fd = new FormData($('#extensions-form').get(0));
+function updateHomeworkExtension(formSelector = '#extensions-form') {
+    activeExtensionForm = formSelector;
+    const fd = new FormData($(formSelector).get(0));
     const url = buildCourseUrl(['extensions', 'update']);
     $.ajax({
         url: url,
@@ -50,7 +52,35 @@ function deleteHomeworkExtension(user) {
     $('#user_id').val(user);
     $('#late-days').val(0);
     $('#reason-for-exception').val('');
-    updateHomeworkExtension();
+    updateHomeworkExtension('#extensions-form');
+}
+
+function editHomeworkExtension(button) {
+    const userId = button.dataset.userId || '';
+    const userName = button.dataset.userName || '';
+    const lateDays = button.dataset.lateDays || '0';
+    const reason = button.dataset.reason || 'unspecified';
+
+    $('#edit-extension-user-id').val(userId);
+    $('#edit-extension-student-display').text(`${userName} (${userId})`);
+    $('#edit-extension-late-days').val(lateDays);
+
+    const reasonSelect = document.getElementById('edit-reason-for-exception');
+    if (reasonSelect) {
+        const hasOption = Array.from(reasonSelect.options).some((opt) => opt.value === reason);
+        if (!hasOption) {
+            reasonSelect.append(new Option(reason, reason, true, true));
+        }
+        $('#edit-reason-for-exception').val(reason).trigger('change');
+    }
+
+    $('.popup-form').css('display', 'none');
+    $('#edit-extension-popup').css('display', 'block');
+    $('#edit-extension-late-days').focus();
+}
+
+function submitEditExtension() {
+    updateHomeworkExtension('#edit-extension-form');
 }
 
 function clearDate() {
@@ -68,9 +98,9 @@ function setLateDays() {
 
 function confirmExtension(option) {
     $('.popup-form').css('display', 'none');
-    $('input[name="option"]').val(option);
-    updateHomeworkExtension();
-    $('input[name="option"]').val(-1);
+    $(`${activeExtensionForm} input[name="option"]`).val(option);
+    updateHomeworkExtension(activeExtensionForm);
+    $(`${activeExtensionForm} input[name="option"]`).val(-1);
 }
 
 function extensionPopup(json) {

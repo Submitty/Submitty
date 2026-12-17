@@ -36,7 +36,24 @@ fieldset {
     content: "Number of Days of Extension";
 }
 #extensions-table td:nth-of-type(5)::before {
+    content: "Reason for Extension";
+}
+#extensions-table td:nth-of-type(6)::before {
+    content: "Edit";
+}
+#extensions-table td:nth-of-type(7)::before {
     content: "Delete";
+}
+
+.edit-extension-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4em;
+    margin-bottom: 1em;
+}
+
+#edit-reason-drop-down .select2-container {
+    min-width: 240px;
 }
 
 @media (min-width: 768px) {

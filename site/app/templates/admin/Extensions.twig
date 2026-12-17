@@ -86,6 +86,7 @@
                     <th>Family Name</th>
                     <th>Number of Days of Extension</th>
                     <th>Reason for Extension</th>
+                    <th>Edit</th>
                     <th>Delete</th>
                 </tr>
             </thead>
@@ -97,6 +98,21 @@
                         <td class="align-left">{{ user.user_familyname }}</td>
                         <td>{{ user.late_day_exceptions }}</td>
                         <td>{{ user.reason_for_exception }}</td>
+                        <td>
+                            <a
+                                class="edit-extension-btn"
+                                data-testid="edit-extension-{{ user.user_id }}"
+                                aria-label="Edit {{ user.user_id }}'s extension for {{ current_gradeable['g_id'] }}"
+                                href="javascript:void(0);"
+                                data-user-id="{{ user.user_id }}"
+                                data-user-name="{{ user.user_givenname }} {{ user.user_familyname }}"
+                                data-late-days="{{ user.late_day_exceptions }}"
+                                data-reason="{{ user.reason_for_exception }}"
+                                onclick="editHomeworkExtension(this);"
+                            >
+                                <i class="fas fa-pencil-alt"></i>
+                            </a>
+                        </td>
                         <td>
                             <a
                                 id="Delete"
@@ -112,8 +128,11 @@
         </table>
     {% endif %}
 </div>
+{% include('admin/users/MoreExtensions.twig') %}
+{% include('admin/users/EditExtension.twig') %}
 <script>
     registerSelect2Widget("reason-for-exception");
+    registerSelect2Widget("edit-reason-for-exception", "edit-extension-popup");
 
     $("#user_id").autocomplete({
         source: {{ student_full|raw }}
@@ -151,5 +170,3 @@
         }
     });
 </script>
-
-{% include('admin/users/MoreExtensions.twig') %}

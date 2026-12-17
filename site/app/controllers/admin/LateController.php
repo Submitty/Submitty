@@ -234,13 +234,17 @@ class LateController extends AbstractController {
                 foreach ($users_with_exceptions as $user) {
                     if ($user->getId() == $_POST['user_id']) {
                         $simple_late_user = $user;
-                        $no_change = $simple_late_user->getLateDayExceptions() == $late_days;
+                        $no_change = $simple_late_user->getLateDayExceptions() == $late_days
+                            && $simple_late_user->getReasonForException() === $reason_for_exception;
                         break;
                     }
                 }
             }
             if (($simple_late_user == null && intval($late_days) == 0) || $no_change) {
-                $this->core->addNoticeMessage("User already has " . $late_days . " extensions; no changes made");
+                $message = $no_change
+                    ? "User already has " . $late_days . " extensions with the same reason; no changes made"
+                    : "User already has " . $late_days . " extensions; no changes made";
+                $this->core->addNoticeMessage($message);
                 return MultiResponse::JsonOnlyResponse(JsonResponse::getSuccessResponse());
             }
 
