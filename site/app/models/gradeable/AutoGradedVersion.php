@@ -6,6 +6,7 @@ use app\libraries\Core;
 use app\libraries\DateUtils;
 use app\libraries\FileUtils;
 use app\libraries\GradingQueue;
+use app\libraries\PdfAnnotationFiles;
 use app\models\AbstractModel;
 
 /**
@@ -246,7 +247,9 @@ class AutoGradedVersion extends AbstractModel {
 
         $submissions_processed_files = FileUtils::getAllFiles($submissions_processed_path, [], true);
         foreach ($submissions_processed_files as $file => $details) {
-            $this->submissions_processed_files[$file] = $details;
+            if (!str_starts_with($file, PdfAnnotationFiles::DIRECTORY . '/')) {
+                $this->submissions_processed_files[$file] = $details;
+            }
         }
     }
 

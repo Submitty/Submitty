@@ -1,4 +1,4 @@
-<div id="submission_browser"  class="rubric_panel" data-gradeable-id="{{gradeable_id}}" data-anon-submitter-id="{{anon_submitter_id}}" data-testid="submission-browser">
+<div id="submission_browser"  class="rubric_panel" data-gradeable-id="{{gradeable_id}}" data-anon-submitter-id="{{anon_submitter_id}}" data-submission-version="{{ active_version }}" data-testid="submission-browser">
     <div class="submission-browser-body">
         <div id="directory_view">
             {% if user_assignment_settings_missing %}
@@ -58,7 +58,7 @@
             {% endif %}
             {# Files #}
             <div class="inner-container open" id="file-container" style="padding-top: 10px;">
-                {{ _self.display_files(submissions, "s", 0, "submissions", blind_grader) }}
+                {{ _self.display_files(submissions, "s", 0, "submissions", blind_grader, pdf_annotation_pages) }}
                 {{ _self.display_files(submissions_processed, "sp", 0, "submissions_processed", blind_grader) }}
                 {% if has_vcs_files %} {# if there are checkout files, then display folder, otherwise don't #}
                     {{ _self.display_files(checkout, "c", 0, "checkout") }}
@@ -85,19 +85,22 @@
     </div>
 </div>
 
-{% macro display_files(files, id, indent, title, blind_grader) %}
+{% macro display_files(files, id, indent, title, blind_grader, pdf_annotation_pages = {}, relative_dir = '') %}
     {# Files on top #}
     {% for dir, path in files|filter((path,dir) => path is not iterable) %}
-        {{ _self.display_file(dir, path, id ~ "f" ~ loop.index, indent, title, blind_grader) }}
+        {% set relative_path = relative_dir ~ dir %}
+        {{ _self.display_file(dir, path, id ~ "f" ~ loop.index, indent, title, blind_grader, relative_path, pdf_annotation_pages[relative_path] ?? null) }}
     {% endfor %}
 
     {# Directories underneath #}
     {% for dir, path in files|filter((path,dir) => path is iterable) %}
-        {{ _self.display_dir(dir, path, id ~ "d" ~ loop.index, indent, title, blind_grader) }}
+        {# The top-level folder labels the file group and is outside the submitted file path. #}
+        {% set child_dir = indent == 0 ? relative_dir : relative_dir ~ dir ~ '/' %}
+        {{ _self.display_dir(dir, path, id ~ "d" ~ loop.index, indent, title, blind_grader, pdf_annotation_pages, child_dir) }}
     {% endfor %}
 {% endmacro %}
 
-{% macro display_file(dir, path, id, indent, title, blind_grader) %}
+{% macro display_file(dir, path, id, indent, title, blind_grader, relative_path = '', annotation_pages = null) %}
     {% if not (blind_grader and (dir == 'queue_file.json' or dir == '.user_assignment_access.json')) %}
     {% set is_image = dir matches '/\\.(jpg|jpeg|png|gif|bmp|webp|tiff|tif)$/i' %}
     <div data-testid="submission-browser-file" data-file-name="{{ dir }}">
@@ -118,13 +121,24 @@
             <a onclick='downloadFile("{{ path|url_encode }}", "{{ dir == "user_assignment_settings.json" ? "submission_versions" : title }}")' aria-label="Download the file" class="key_to_click" tabindex="0">
                 <i class="fas fa-download" title="Download the file"></i>
             </a>
+            {% if annotation_pages is not null %}
+                <button type="button" class="btn btn-link btn-sm" data-testid="split-submission-pdf" data-relative-path="{{ relative_path }}" aria-controls="pdf-annotation-pages-{{ id }}">Split into images</button>
+            {% endif %}
         </div>
+        {% if annotation_pages is not null %}
+            <span role="status" class="pdf-annotation-status"></span>
+            <ul id="pdf-annotation-pages-{{ id }}" data-testid="pdf-annotation-pages"{% if annotation_pages is empty %} hidden{% endif %}>
+                {% for page in annotation_pages %}
+                    <li><button type="button" class="btn btn-link btn-sm" data-pdf-page-name="{{ page.name }}" data-pdf-page-path="{{ page.path }}">{{ page.label }}</button></li>
+                {% endfor %}
+            </ul>
+        {% endif %}
         <div id="file_viewer_{{ id }}" style="margin-left:{{ indent * -15 }}px" data-file_name="{{ dir }}" data-file_url="{{ path }}"></div>
     </div>
     {% endif %}
 {% endmacro %}
 
-{% macro display_dir(dir, contents, id, indent, title, blind_grader) %}
+{% macro display_dir(dir, contents, id, indent, title, blind_grader, pdf_annotation_pages, relative_dir) %}
     <div data-testid="submission-browser-folder" data-folder-name="{{ dir }}">
         <div class="div-viewer">
             <a data-testid="folders" class='openAllDiv openAllDiv{{ title }} openable-element-{{ title }} key_to_click' id='{{ dir }}' onclick='openDiv("{{ id }}"); updateCookies();' data-viewer_id="{{ id }}">
@@ -136,7 +150,7 @@
         <div id='div_viewer_{{ id }}' style='margin-left:15px; display: none' data-file_name="{{ dir }}">
 
             {# Recurse #}
-            {{ _self.display_files(contents, id, indent + 1, title, blind_grader) }}
+            {{ _self.display_files(contents, id, indent + 1, title, blind_grader, pdf_annotation_pages, relative_dir) }}
 
         </div>
     </div>
