@@ -10,6 +10,16 @@ changeSecondaryEmail, previewUserLastInitialFormat, clearPronounsBox
 let pronounsLastVal = null;
 let displayNameOrderLast = 'GIVEN_F';
 
+function updateProfileFieldDisplay(selector, value) {
+    const icon = document.createElement('i');
+    icon.classList.add('fas', 'fa-pencil-alt');
+
+    const valueElement = document.createElement('span');
+    $(valueElement).text(value);
+
+    $(selector).empty().append(icon, ' ', valueElement);
+}
+
 function showUpdatePrefNameForm() {
     $('.popup-form').css('display', 'none');
     const form = $('#edit-username-form');
@@ -442,9 +452,7 @@ function updateUserLinkedin() {
             if (response.status === 'success') {
                 const { data } = response;
                 displaySuccessMessage(data.message);
-                const icon = '<i class="fas fa-pencil-alt"></i>';
-                // eslint-disable-next-line no-restricted-syntax
-                $('#linkedin-username-row .icon').html(`${icon} ${data.linkedin_username}`);
+                updateProfileFieldDisplay('#linkedin-username-row .icon', data.linkedin_username);
                 $('#user-linkedin-username-change').data('default', data.linkedin_username);
             }
             else {
@@ -456,7 +464,7 @@ function updateUserLinkedin() {
         },
     });
     // hide the form form view
-    $('.popup-form').css('display', 'none');
+    $('.popup-form').hide();
     return false;
 }
 
@@ -477,9 +485,7 @@ function updateUserGithub() {
             if (response.status === 'success') {
                 const { data } = response;
                 displaySuccessMessage(data.message);
-                const icon = '<i class="fas fa-pencil-alt"></i>';
-                // eslint-disable-next-line no-restricted-syntax
-                $('#github-username-row .icon').html(`${icon} ${data.github_username}`);
+                updateProfileFieldDisplay('#github-username-row .icon', data.github_username);
                 $('#user-github-username-change').data('default', data.github_username);
             }
             else {
@@ -491,7 +497,7 @@ function updateUserGithub() {
         },
     });
     // hide the form form view
-    $('.popup-form').css('display', 'none');
+    $('.popup-form').hide();
     return false;
 }
 
@@ -512,9 +518,7 @@ function updateUserWebpage() {
             if (response.status === 'success') {
                 const { data } = response;
                 displaySuccessMessage(data.message);
-                const icon = '<i class="fas fa-pencil-alt"></i>';
-                // eslint-disable-next-line no-restricted-syntax
-                $('#personal-webpage-row .icon').html(`${icon} ${data.personal_webpage}`);
+                updateProfileFieldDisplay('#personal-webpage-row .icon', data.personal_webpage);
                 $('#user-personal-webpage-change').data('default', data.personal_webpage);
             }
             else {
@@ -526,7 +530,7 @@ function updateUserWebpage() {
         },
     });
     // hide the form form view
-    $('.popup-form').css('display', 'none');
+    $('.popup-form').hide();
     return false;
 }
 

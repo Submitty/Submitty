@@ -334,67 +334,55 @@ class UserProfileController extends AbstractController {
             return JsonResponse::getErrorResponse("Secondary email and secondary email notify must both be set");
         }
     }
+
     #[Route("/user_profile/change_github_username", methods: ["POST"])]
     public function changeGithubUsername(): JsonResponse {
-        $user = $this->core->getUser();
-        if (isset($_POST['github_username'])) {
-            $newGithubUsername = trim($_POST['github_username']);
-            if (User::validateUserData('user_github_username', $newGithubUsername) === true) {
-                $user->setGithubUsername($newGithubUsername);
-                $this->core->getQueries()->updateUser($user);
-                return JsonResponse::getSuccessResponse([
-                    'message' => "GitHub username updated successfully",
-                    'github_username' => $newGithubUsername,
-                ]);
-            }
-            else {
-                return JsonResponse::getErrorResponse("GitHub username is not valid");
-            }
-        }
-        else {
-            return JsonResponse::getErrorResponse("GitHub username does not exist");
-        }
+        return $this->updateUserProfileField(
+            'github_username',
+            'user_github_username',
+            'setGithubUsername',
+            'GitHub username'
+        );
     }
+
     #[Route("/user_profile/change_linkedin_username", methods: ["POST"])]
     public function changeLinkedinUsername(): JsonResponse {
-        $user = $this->core->getUser();
-        if (isset($_POST['linkedin_username'])) {
-            $newLinkedinUsername = trim($_POST['linkedin_username']);
-            if (User::validateUserData('user_linkedin_username', $newLinkedinUsername) === true) {
-                $user->setLinkedinUsername($newLinkedinUsername);
-                $this->core->getQueries()->updateUser($user);
-                return JsonResponse::getSuccessResponse([
-                    'message' => "LinkedIn username updated successfully",
-                    'linkedin_username' => $newLinkedinUsername,
-                ]);
-            }
-            else {
-                return JsonResponse::getErrorResponse("LinkedIn username is not valid");
-            }
-        }
-        else {
-            return JsonResponse::getErrorResponse("LinkedIn username does not exist");
-        }
+        return $this->updateUserProfileField(
+            'linkedin_username',
+            'user_linkedin_username',
+            'setLinkedinUsername',
+            'LinkedIn username'
+        );
     }
+
     #[Route("/user_profile/change_personal_webpage", methods: ["POST"])]
     public function changePersonalWebpage(): JsonResponse {
+        return $this->updateUserProfileField(
+            'personal_webpage',
+            'user_personal_webpage',
+            'setPersonalWebpage',
+            'Personal webpage'
+        );
+    }
+
+    private function updateUserProfileField(string $field, string $validationField, string $setter, string $label): JsonResponse {
         $user = $this->core->getUser();
-        if (isset($_POST['personal_webpage'])) {
-            $newPersonalWebpage = trim($_POST['personal_webpage']);
-            if (User::validateUserData('user_personal_webpage', $newPersonalWebpage) === true) {
-                $user->setPersonalWebpage($newPersonalWebpage);
+        if (isset($_POST[$field])) {
+            $newValue = trim($_POST[$field]);
+            if (User::validateUserData($validationField, $newValue) === true) {
+                $user->$setter($newValue);
                 $this->core->getQueries()->updateUser($user);
                 return JsonResponse::getSuccessResponse([
-                    'message' => "Personal webpage updated successfully",
-                    'personal_webpage' => $newPersonalWebpage,
+                    'message' => "$label updated successfully",
+                    $field => $newValue,
                 ]);
             }
             else {
-                return JsonResponse::getErrorResponse("Personal webpage is not valid");
+                return JsonResponse::getErrorResponse("$label is not valid");
             }
         }
         else {
-            return JsonResponse::getErrorResponse("Personal webpage does not exist");
+            return JsonResponse::getErrorResponse("$label does not exist");
         }
     }
 }
