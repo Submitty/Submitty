@@ -318,9 +318,10 @@ function restoreOriginalImage(): void {
     }
 }
 
-// Matches minScale/maxScale for PDFs in PDFEmbedded.js, which shares the zoom controls
-const MIN_IMAGE_ZOOM = 1;
+// Keep in sync with PDFEmbedded.js: both use the same 10%-500% range.
+const MIN_IMAGE_ZOOM = 0.1;
 const MAX_IMAGE_ZOOM = 5;
+const DEFAULT_IMAGE_ZOOM = 1;
 
 // The original <img> holds the zoom state because it survives swaps with the MarkerView.
 // Only the submission panel has zoom controls, so lookups are scoped to its #file-content.
@@ -348,7 +349,7 @@ function getSavedImageZoom(): number {
     catch {
         // Use the default when browser storage is unavailable.
     }
-    return MIN_IMAGE_ZOOM;
+    return DEFAULT_IMAGE_ZOOM;
 }
 
 // The stylesheet only fits the plain image to the panel, so the MarkerView and a zoomed

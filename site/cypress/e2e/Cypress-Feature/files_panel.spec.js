@@ -381,14 +381,19 @@ describe('Test cases involving zooming images in the full panel view', () => {
             cy.get('#file-zoom-display').should('have.text', '120%');
             imageSize('width').should('be.closeTo', fitWidth * 1.2, 2);
 
-            // zoom never goes below the size that fits the panel
+            // Zoom can go below the fitted size, down to the shared 10% minimum.
             cy.get('[aria-label="Zoom Out"]').click();
             cy.get('[aria-label="Zoom Out"]').click();
             cy.get('[aria-label="Zoom Out"]').click();
-            cy.get('#file-zoom-display').should('have.text', '100%');
-            imageSize('width').should('be.closeTo', fitWidth, 2);
+            cy.get('#file-zoom-display').should('have.text', '90%');
+            imageSize('width').should('be.closeTo', fitWidth * 0.9, 2);
+            for (let i = 0; i < 8; i++) {
+                cy.get('[aria-label="Zoom Out"]').click();
+            }
+            cy.get('#file-zoom-display').should('have.text', '10%');
+            imageSize('width').should('be.closeTo', fitWidth * 0.1, 2);
 
-            for (let i = 0; i < 41; i++) {
+            for (let i = 0; i < 49; i++) {
                 cy.get('[aria-label="Zoom In"]').click();
             }
             cy.get('#file-zoom-display').should('have.text', '500%');
@@ -438,7 +443,7 @@ describe('Test cases involving zooming images in the full panel view', () => {
 
     it('defaults to fitted size for invalid saved zoom levels', () => {
         imageSize('width').then((fitWidth) => {
-            for (const value of ['', 'invalid', '1.3junk', 'NaN', 'Infinity', '0.9', '5.1']) {
+            for (const value of ['', 'invalid', '1.3junk', 'NaN', 'Infinity', '0.09', '5.1']) {
                 cy.window().then((win) => win.localStorage.setItem('image-scale', value));
                 openImage();
                 cy.get('#file-zoom-display').should('have.text', '100%');
@@ -457,11 +462,16 @@ describe('Test cases involving zooming images in the full panel view', () => {
         cy.get('#file-zoom-display').should('have.text', '150%');
         cy.get('[aria-label="Zoom In"]').click();
         cy.get('#file-zoom-display').should('have.text', '160%');
+        for (let i = 0; i < 15; i++) {
+            cy.get('[aria-label="Zoom Out"]').click();
+            cy.get('#file-zoom-display').should('have.text', `${160 - (i + 1) * 10}%`);
+        }
+        cy.get('#file-zoom-display').should('have.text', '10%');
         openImage();
         cy.get('#file-zoom-display').should('have.text', '110%');
         cy.window().then((win) => {
             expect(win.localStorage.getItem('image-scale')).to.equal('1.1');
-            expect(win.localStorage.getItem('pdf-scale')).to.equal('1.6');
+            expect(Number(win.localStorage.getItem('pdf-scale'))).to.be.closeTo(0.1, 0.0001);
         });
     });
 

@@ -12,7 +12,7 @@ const RENDER_OPTIONS = {
     scale: parseFloat(localStorage.getItem('pdf-scale')) || 1,
     rotate: parseInt(localStorage.getItem('pdf-rotate')) || 0,
     studentPopup: false,
-    minScale: 1,
+    minScale: 0.1,
     maxScale: 5,
 };
 

@@ -41,7 +41,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', '0.9', '5.1'])('defaults to 100%% for saved preference %s', (saved) => {
+test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', '0.09', '5.1'])('defaults to 100%% for saved preference %s', (saved) => {
     if (saved !== null) {
         localStorage.setItem('image-scale', saved);
     }
@@ -51,6 +51,16 @@ test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', 
     expect(img.dataset.zoom).toBe('1');
     expect(img.style.width).toBe('');
     expect(document.getElementById('file-zoom-display').textContent).toBe('100%');
+});
+
+test('restores a saved zoom below the fitted size', () => {
+    localStorage.setItem('image-scale', '0.5');
+    const img = addImage();
+    window.initImageZoom();
+
+    expect(img.dataset.zoom).toBe('0.5');
+    expect(img.style.width).toBe('100px');
+    expect(document.getElementById('file-zoom-display').textContent).toBe('50%');
 });
 
 test('restores cached images from their fitted dimensions, independently of PDF zoom', () => {
@@ -111,11 +121,18 @@ test('keeps the minimum, maximum, and ten percent button increments', () => {
     const img = addImage();
     window.initImageZoom();
     window.zoomImage(-0.1);
-    expect(img.dataset.zoom).toBe('1');
+    expect(img.dataset.zoom).toBe('0.9');
+    for (let i = 0; i < 8; i++) {
+        window.zoomImage(-0.1);
+    }
+    expect(img.dataset.zoom).toBe('0.1');
+    expect(img.style.width).toBe('20px');
+    window.zoomImage(-0.1);
+    expect(img.dataset.zoom).toBe('0.1');
     window.zoomImage(0.1);
-    expect(img.dataset.zoom).toBe('1.1');
-    expect(parseFloat(img.style.width)).toBeCloseTo(220);
-    for (let i = 0; i < 40; i++) {
+    expect(img.dataset.zoom).toBe('0.2');
+    expect(parseFloat(img.style.width)).toBeCloseTo(40);
+    for (let i = 0; i < 48; i++) {
         window.zoomImage(0.1);
     }
     expect(img.dataset.zoom).toBe('5');
