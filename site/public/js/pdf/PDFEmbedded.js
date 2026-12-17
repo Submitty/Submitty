@@ -28,8 +28,10 @@ const GENERAL_INFORMATION = {
     let timeout = null;
     window.triggerPDFScale = (delta) => {
         clearTimeout(timeout);
-        const newScale = Math.min(RENDER_OPTIONS.maxScale, Math.max(RENDER_OPTIONS.minScale, RENDER_OPTIONS.scale + delta));
-        timeout = setTimeout(() => rescalePDF(newScale), 100);
+        timeout = setTimeout(() => {
+            const newScale = Math.min(RENDER_OPTIONS.maxScale, Math.max(RENDER_OPTIONS.minScale, RENDER_OPTIONS.scale + delta));
+            rescalePDF(newScale);
+        }, 100);
     };
 }
 
@@ -214,7 +216,7 @@ function renderPDF(gradeable_id, user_id, grader_id, file_name, file_path, page_
 }
 
 function rescalePDF(scale) {
-    if (scale < RENDER_OPTIONS.minScale || scale > RENDER_OPTIONS.maxScale) {
+    if (scale < RENDER_OPTIONS.minScale || scale > RENDER_OPTIONS.maxScale || scale === RENDER_OPTIONS.scale) {
         return;
     }
 
