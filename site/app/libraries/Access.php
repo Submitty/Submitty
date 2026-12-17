@@ -546,6 +546,20 @@ class Access {
                 }
             }
 
+            // Peer graders and blind limited access graders can't open metadata files that can record who submitted
+            if (
+                $grading_checks
+                && isset($args['path'])
+                && in_array(basename($args['path']), FileUtils::BLIND_GRADER_HIDDEN_FILES, true)
+                && (
+                    $group === User::GROUP_STUDENT
+                    || $peer_only_staff_grader
+                    || ($group === User::GROUP_LIMITED_ACCESS_GRADER && $gradeable->getLimitedAccessBlind() === Gradeable::SINGLE_BLIND_GRADING)
+                )
+            ) {
+                $grading_checks = false;
+            }
+
             //Sometimes they're allowed to view their own even if the other checks fail
             if (!$grading_checks && self::checkBits($checks, self::ALLOW_SELF_GRADEABLE) && $this->isGradedGradeableByUser($graded_gradeable, $user)) {
                 $grading_checks = true;
@@ -799,6 +813,11 @@ class Access {
                         return true;
                     }
                 }
+                return false;
+            }
+            // Peer assignments outlive enrollment, so don't allow access to withdrawn or dropped students
+            $submitter_user = $submitter->getUser();
+            if ($submitter_user->getRegistrationType() === 'withdrawn' || $submitter_user->getRegistrationSection() === null) {
                 return false;
             }
             return in_array($graded_gradeable->getSubmitter()->getId(), $user_ids_to_grade);
