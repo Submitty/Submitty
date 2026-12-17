@@ -3,8 +3,10 @@
 namespace tests\app\models\gradeable;
 
 use app\libraries\Core;
+use app\libraries\database\DatabaseQueries;
 use app\libraries\DateUtils;
 use app\libraries\GradeableType;
+use app\models\Config;
 use app\models\gradeable\AutoGradedGradeable;
 use app\models\gradeable\AutoGradedVersion;
 use app\models\gradeable\Gradeable;
@@ -39,6 +41,7 @@ class LateDaysTester extends BaseUnitTest {
 
         $submitter = $this->createMock(Submitter::class);
         $submitter->method('hasUser')->willReturn(true);
+        $submitter->method('getId')->willReturn('testuser');
 
         $graded_gradeable = $this->createMockModel(GradedGradeable::class);
         $graded_gradeable->method('getGradeable')->willReturn($gradeable);
@@ -193,6 +196,47 @@ class LateDaysTester extends BaseUnitTest {
 
         // Since we got an extra late day as of due date, we should not be late status
         $this->assertEquals(LateDayInfo::STATUS_LATE, $late_days->getLateDayInfoByGradeable($this->mockGradeable('late1'))->getStatus(), 'Late day updates not applied correctly');
+    }
+
+    public function testLatestValidVersionUsesLateDaysBeforeGradeable() {
+        $updates = [
+            [
+                'since_timestamp' => new \DateTime('13-10-2010 11:59:59'),
+                'allowed_late_days' => 6
+            ]
+        ];
+        $core = $this->createMock(Core::class);
+        $config = $this->createMockModel(Config::class);
+        $config->method('getDefaultStudentLateDays')->willReturn(5);
+        $core->method('getConfig')->willReturn($config);
+
+        $previous_gradeable = $this->mockGradedGradeable(
+            'previous',
+            '10-10-2010 11:59:59',
+            5,
+            '12-10-2010 11:59:59',
+            0
+        );
+        $current_gradeable = $this->mockGradedGradeable(
+            'current',
+            '14-10-2010 11:59:59',
+            5,
+            '15-10-2010 11:59:59',
+            0
+        );
+
+        $queries = $this->createMock(DatabaseQueries::class);
+        $queries->method('getLateDayUpdates')->willReturn($updates);
+        $queries->method('getLateDayCacheForUser')->willReturn([]);
+        $queries->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($current_gradeable, 'testuser', 4)
+            ->willReturn(2);
+        $core->method('getQueries')->willReturn($queries);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$current_gradeable, $previous_gradeable]);
+
+        $this->assertSame(2, $late_days->getLatestValidVersion($current_gradeable));
     }
 
     public function testFilterCanView() {

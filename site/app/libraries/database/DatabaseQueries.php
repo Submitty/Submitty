@@ -1704,14 +1704,17 @@ WHERE term=? AND course=? AND user_id=?",
     }
 
     /**
-     * Get the latest valid versrion for a gradeable (good or late status)
+     * Get the latest valid version for a gradeable (good or late status)
      * @param GradedGradeable $gg
      * @param string $submitter_id
+     * @param int $late_days_remaining
+     * @return int
      */
     public function getLatestValidGradeableVersion(GradedGradeable $gg, string $submitter_id, int $late_days_remaining): int {
         $params = [$gg->getGradeableId(), $submitter_id, $late_days_remaining];
-        $query = "SELECT
-                    egd.g_version
+        $query = "SELECT DISTINCT
+                    egd.g_version,
+                    u.user_id
                 FROM electronic_gradeable eg
                 JOIN electronic_gradeable_data egd
                 ON eg.g_id=egd.g_id
@@ -1734,23 +1737,28 @@ WHERE term=? AND course=? AND user_id=?",
                         COALESCE(lde.late_day_exceptions, 0),
                         ?
                     )
-                ) != 3";
+                ) != 3
+                ORDER BY egd.g_version DESC";
         $this->course_db->query($query, $params);
 
 
         $version = 0;
-// Get gradeable version where all submitters have a good status
         if ($gg->getGradeable()->isTeamAssignment()) {
-            // Check if all members have a valid instance
-            if ($this->course_db->getRowCount() === count($gg->getSubmitter()->getTeam()->getMemberUsers())) {
-                foreach ($this->course_db->rows() as $row) {
-                    // minimum between the current $version and the current row's g_version, ensuring that $version will hold the minimum value after the loop is completed.
-                    $version = ($version === 0) ? $row['g_version'] : min($version, $row['g_version']);
+            $team_member_ids = array_fill_keys($gg->getSubmitter()->getTeam()->getMembers(), true);
+            $team_member_count = count($team_member_ids);
+            $valid_members_by_version = [];
+            foreach ($this->course_db->rows() as $row) {
+                $valid_members_by_version[(int)$row['g_version']][(string)$row['user_id']] = true;
+            }
+
+            foreach ($valid_members_by_version as $candidate_version => $valid_members) {
+                if ($team_member_count > 0 && count(array_intersect_key($team_member_ids, $valid_members)) === $team_member_count) {
+                    $version = max($version, $candidate_version);
                 }
             }
         }
         else {
-            $version = $this->course_db->row()['g_version'] ?? 0;
+            $version = (int)($this->course_db->row()['g_version'] ?? 0);
         }
 
         return $version;

@@ -2117,7 +2117,7 @@ class ElectronicGraderController extends AbstractController {
 
         // Get the "worst" status from all users in the submission
         foreach ($late_days_users as $user) {
-            $ld = new LateDays($this->core, $user, [$graded_gradeable]);
+            $ld = LateDays::fromUser($this->core, $user, $graded_gradeable);
             $ldi = $ld->getLateDayInfoByGradeable($gradeable);
 
             // Skip null entries

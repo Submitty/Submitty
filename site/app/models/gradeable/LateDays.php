@@ -193,9 +193,10 @@ class LateDays extends AbstractModel {
      * Create a new LateDay instance for a given user
      * @param Core $core
      * @param User $user
+     * @param GradedGradeable|null $include_gradeable
      * @return LateDays
      */
-    public static function fromUser(Core $core, User $user) {
+    public static function fromUser(Core $core, User $user, ?GradedGradeable $include_gradeable = null) {
         $gradeables = [];
         $graded_gradeables = [];
         // TODO: filter out the gradeable at the QUERY level if possible
@@ -208,6 +209,19 @@ class LateDays extends AbstractModel {
         }
         foreach ($core->getQueries()->getGradedGradeables($gradeables, $user->getId()) as $gg) {
             $graded_gradeables[] = $gg;
+        }
+        if ($include_gradeable !== null) {
+            $include_missing = true;
+            foreach ($graded_gradeables as $graded_gradeable) {
+                /** @var GradedGradeable $graded_gradeable */
+                if ($graded_gradeable->getGradeableId() === $include_gradeable->getGradeableId()) {
+                    $include_missing = false;
+                    break;
+                }
+            }
+            if ($include_missing) {
+                $graded_gradeables[] = $include_gradeable;
+            }
         }
         return new LateDays($core, $user, $graded_gradeables);
     }
@@ -356,16 +370,17 @@ class LateDays extends AbstractModel {
      * @return int
      */
     public function getLatestValidVersion(GradedGradeable $gg): int {
-        $ldi = $this->getLateDayInfoByGradeable($gg->getGradeable());
-
         // Get index of this gradeable within chronological ordering
         $g_ids = array_keys($this->late_day_info);
-        $found_index = array_search($gg->getGradeableId(), $g_ids);
+        $found_index = array_search($gg->getGradeableId(), $g_ids, true);
 
-        // If there was a previous late day event, use those late days remaining
-        // else use the default student late days
         $default_late_days = $this->core->getConfig()->getDefaultStudentLateDays();
-        $remaining_late_days = $found_index > 0 ? $ldi->getLateDaysRemaining() : $default_late_days;
+        $remaining_late_days = $default_late_days;
+        if ($found_index !== false && $found_index > 0) {
+            // The current gradeable's balance is post-charge, so use the preceding event.
+            $late_day_info = array_values($this->late_day_info);
+            $remaining_late_days = $late_day_info[$found_index - 1]->getLateDaysRemaining();
+        }
 
         return $this->core->getQueries()->getLatestValidGradeableVersion($gg, $gg->getSubmitter()->getId(), $remaining_late_days);
     }
