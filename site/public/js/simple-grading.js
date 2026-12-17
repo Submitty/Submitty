@@ -369,13 +369,21 @@ function setupCheckboxCells() {
         const row_el = $(`tr#row-${split_id[2]}-${split_id[3]}`);
         const scores = {};
         const old_scores = {};
+        // Track each edited cell so we can confirm or revert its baseline once the
+        // server responds. Do not optimistically adopt the draft as the new baseline:
+        // if the save is refused (e.g. student withdrawn), the next save must still
+        // compare against the last acknowledged score, not a draft that was never stored.
+        const cells = [];
         row_el.find('.cell-grade').each(function () {
             elem = $(this);
             if (this.tagName.toLowerCase() === 'textarea') {
                 old_scores[elem.data('id')] = `${elem.data('origval')}`;
                 scores[elem.data('id')] = elem.val();
-                elem.data('origval', elem.val());
-                elem.attr('data-origval', elem.val());
+                cells.push({
+                    el: elem,
+                    oldBaseline: `${elem.data('origval')}`,
+                    newValue: elem.val(),
+                });
             }
         });
         submitAJAX(
@@ -387,8 +395,20 @@ function setupCheckboxCells() {
                 old_scores: old_scores,
                 scores: scores,
             },
-            () => {}, // Empty function for success callback, null causing error.
             () => {
+                // Save acknowledged: each cell's baseline becomes its new value.
+                cells.forEach((c) => {
+                    c.el.data('origval', c.newValue);
+                    c.el.attr('data-origval', c.newValue);
+                });
+            },
+            () => {
+                // Save refused: restore each cell's baseline to the last acknowledged score
+                // so a later retry does not fail on stale data.
+                cells.forEach((c) => {
+                    c.el.data('origval', c.oldBaseline);
+                    c.el.attr('data-origval', c.oldBaseline);
+                });
                 console.error('Failed to save data for gradeable:', row_el.data('gradeable'),
                     'user:', row_el.data('user'));
             },
