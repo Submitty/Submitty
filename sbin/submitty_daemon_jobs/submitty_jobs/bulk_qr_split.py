@@ -104,14 +104,6 @@ def main(args):
                     # update json file only after the PDF is fully written
                     logger.write_to_json(json_file, output)
 
-                if id_index == 1:
-                    # correct first pdf's page count and print file
-                    output[prev_file]["page_count"] = page_count
-                    with open(prev_file, "wb") as out:
-                        pdf_writer.write(out)
-                    output[prev_file]["ready"] = True
-                    logger.write_to_json(json_file, output)
-
                 # start a new pdf and grab the cover
                 cover_writer = PdfWriter()
                 pdf_writer = PdfWriter()
@@ -151,6 +143,11 @@ def main(args):
                     page.save(
                         "{}.jpg".format(cover_filename[:-4]), "JPEG", quality=20, optimize=True
                     )
+
+                    # First page has no QR code: page_count starts at 1 globally
+                    # and is incremented below. Reset to 0 so a single-page
+                    # no-QR split reports page_count 1 instead of 2.
+                    page_count = 0
 
                 # add pages to current split_pdf
                 page_count += 1

@@ -234,5 +234,6 @@ class TestBulkPdfSplit(BaseTestCase):
             self.assertTrue(split_filename in metadata)
             self.assertTrue(metadata[split_filename]["ready"])
             self.assertEqual(metadata[split_filename]["id"], "BLANK")
+            self.assertEqual(metadata[split_filename]["page_count"], 1)
             self.assertIn("confidences", metadata[split_filename])
             self.assertEqual(json.loads(metadata[split_filename]["confidences"]), [])
