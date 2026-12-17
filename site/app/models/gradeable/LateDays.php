@@ -208,8 +208,19 @@ class LateDays extends AbstractModel {
                     continue;
                 }
             }
-            elseif ($g->getType() !== GradeableType::ELECTRONIC_FILE || !$g->isStudentSubmit() || !$g->hasDueDate() || !$g->isLateSubmissionAllowed()) {
-                continue;
+            else {
+                $submission_open_date = $g->getSubmissionOpenDate();
+                if (
+                    $g->getType() !== GradeableType::ELECTRONIC_FILE
+                    || !$g->isStudentSubmit()
+                    || !$g->hasDueDate()
+                    || !$g->isStudentView()
+                    || !$g->isLateSubmissionAllowed()
+                    || $submission_open_date === null
+                    || $submission_open_date > $core->getDateTimeNow()
+                ) {
+                    continue;
+                }
             }
             $gradeables[] = $g;
         }
