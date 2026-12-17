@@ -22,17 +22,17 @@ describe('VersionChoice', () => {
             cy.get('[data-testid="submission-version-select"] option').eq(1).should('contain', 'Version #2');
         });
 
-        it('selects the display version', () => {
-            cy.mount(VersionChoice, { props: { ...defaultProps, displayVersion: 1 } });
+        it('selects the display version even when a different version is active', () => {
+            cy.mount(VersionChoice, { props: { ...defaultProps, activeVersion: 1 } });
 
-            cy.get('[data-testid="submission-version-select"]').should('have.value', '1');
+            cy.get('[data-testid="submission-version-select"]').should('have.value', '2');
         });
 
-        it('marks the active version with GRADE THIS VERSION', () => {
-            cy.mount(VersionChoice, { props: defaultProps });
+        it('marks only the active version with GRADE THIS VERSION', () => {
+            cy.mount(VersionChoice, { props: { ...defaultProps, activeVersion: 1 } });
 
-            cy.get('[data-testid="submission-version-select"] option').eq(1).should('contain', 'GRADE THIS VERSION');
-            cy.get('[data-testid="submission-version-select"] option').eq(0).should('not.contain', 'GRADE THIS VERSION');
+            cy.get('[data-testid="submission-version-select"] option[value="1"]').should('contain', 'GRADE THIS VERSION');
+            cy.get('[data-testid="submission-version-select"] option[value="2"]').should('not.contain', 'GRADE THIS VERSION');
         });
 
         it('adds an empty first option when there is no active version', () => {
