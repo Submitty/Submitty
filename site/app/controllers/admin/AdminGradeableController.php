@@ -1778,7 +1778,8 @@ class AdminGradeableController extends AbstractController {
             'precision',
             'grader_assignment_method',
             'depends_on_points',
-            'score_notifications_sent'
+            'score_notifications_sent',
+            'team_size_max'
         ];
 
         $array_properties = [
@@ -1844,6 +1845,10 @@ class AdminGradeableController extends AbstractController {
             if (in_array($prop, $numeric_properties, true) && !is_numeric($post_val)) {
                 $errors[$prop] = "{$prop} must be a number";
                 continue;
+            }
+
+            if(in_array($prop, $numeric_properties, true) && $prop == 'team_size_max' && is_numeric($post_val)){
+                $post_val = (int) $post_val;
             }
 
             if (in_array($prop, $array_properties, true)) {
