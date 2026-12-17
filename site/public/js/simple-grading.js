@@ -214,8 +214,6 @@ function updateCheckpointCells(elems, scores, no_cookie) {
             oldScore: parseFloat(elem.data('score')) || 0,
             oldColor: elem.css('background-color'),
             oldClasses: elem.attr('class'),
-            oldUnresolved: elem.data('unresolvedMessages') || 0,
-            oldHourglass: elem.find('.fa-hourglass').css('visibility'),
             oldGraderText: elem.find('.simple-grade-grader').text(),
             oldDateText: elem.find('.simple-grade-date').text(),
             oldGrader: elem.data('grader'),
@@ -290,18 +288,21 @@ function updateCheckpointCells(elems, scores, no_cookie) {
 
     // Update the buttons to reflect that they were clicked
     function errorCheckbox() {
-        // Save refused: restore each cell to its last acknowledged state so the
-        // editor does not show an uncommitted score that was never stored.
+        // Save refused: restore each cell's score and cosmetic state to its
+        // last acknowledged value so the editor does not show uncommitted data.
+        // Do not restore unresolvedMessages or hourglass visibility from this
+        // request's snapshot — those may reflect pending edits from another
+        // in-flight request. Instead reset them to a clean state.
         cells.forEach((c) => {
             const elem = c.el;
             elem.data('score', c.oldScore);
             elem.attr('class', c.oldClasses);
             elem.css('background-color', c.oldColor);
-            elem.data('unresolvedMessages', c.oldUnresolved);
-            elem.find('.fa-hourglass').css('visibility', c.oldHourglass);
             elem.find('.simple-grade-grader').text(c.oldGraderText);
             elem.find('.simple-grade-date').text(c.oldDateText);
             elem.data('grader', c.oldGrader);
+            elem.data('unresolvedMessages', 0);
+            elem.find('.fa-hourglass').css('visibility', 'hidden');
         });
     }
     submitAJAX(
