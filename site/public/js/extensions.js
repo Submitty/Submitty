@@ -2,7 +2,7 @@
 /* global luxon */
 /* exported confirmExtension, clearDate, deleteHomeworkExtension, editHomeworkExtension, setLateDays, submitEditExtension */
 const DateTime = luxon.DateTime;
-let activeExtensionForm = '#extensions-form';
+let pendingExtensionFormData = null;
 
 $(document).ready(() => {
     $('#gradeable-select').change(() => {
@@ -15,9 +15,10 @@ $(document).ready(() => {
     });
 });
 
-function updateHomeworkExtension(formSelector = '#extensions-form') {
-    activeExtensionForm = formSelector;
-    const fd = new FormData($(formSelector).get(0));
+function updateHomeworkExtension(formSelectorOrData = '#extensions-form') {
+    const fd = formSelectorOrData instanceof FormData
+        ? formSelectorOrData
+        : new FormData($(formSelectorOrData).get(0));
     const url = buildCourseUrl(['extensions', 'update']);
     $.ajax({
         url: url,
@@ -35,6 +36,7 @@ function updateHomeworkExtension(formSelector = '#extensions-form') {
                 window.alert('Error parsing data. Please try again.');
             }
             if (json['data'] && json['data']['is_team']) {
+                pendingExtensionFormData = fd;
                 extensionPopup(json);
             }
             else {
@@ -59,7 +61,7 @@ function editHomeworkExtension(button) {
     const userId = button.dataset.userId || '';
     const userName = button.dataset.userName || '';
     const lateDays = button.dataset.lateDays || '0';
-    const reason = button.dataset.reason || 'unspecified';
+    const reason = button.dataset.reason ?? 'unspecified';
 
     $('#edit-extension-user-id').val(userId);
     $('#edit-extension-student-display').text(`${userName} (${userId})`);
@@ -80,6 +82,10 @@ function editHomeworkExtension(button) {
 }
 
 function submitEditExtension() {
+    const form = document.getElementById('edit-extension-form');
+    if (form && !form.reportValidity()) {
+        return;
+    }
     updateHomeworkExtension('#edit-extension-form');
 }
 
@@ -98,9 +104,10 @@ function setLateDays() {
 
 function confirmExtension(option) {
     $('.popup-form').css('display', 'none');
-    $(`${activeExtensionForm} input[name="option"]`).val(option);
-    updateHomeworkExtension(activeExtensionForm);
-    $(`${activeExtensionForm} input[name="option"]`).val(-1);
+    const fd = pendingExtensionFormData || new FormData($('#extensions-form').get(0));
+    pendingExtensionFormData = null;
+    fd.set('option', String(option));
+    updateHomeworkExtension(fd);
 }
 
 function extensionPopup(json) {
