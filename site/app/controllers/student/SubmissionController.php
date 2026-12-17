@@ -908,6 +908,35 @@ class SubmissionController extends AbstractController {
             return $this->uploadResult("Invalid path", false);
         }
 
+        // Enforce split readiness before any team creation or version staging.
+        // decoded.json is marked ready=true per split only after its PDF is fully
+        // written by the splitter. Reject submissions staged on an incomplete split
+        // so a grader cannot copy or register partial bytes. A missing 'ready' key
+        // is treated as ready for non-QR splits and legacy decoded.json files.
+        $split_readiness_path = FileUtils::joinPaths(
+            $this->core->getConfig()->getCoursePath(),
+            "uploads",
+            "split_pdf",
+            $gradeable->getId(),
+            substr($path, 0, strpos($path, DIRECTORY_SEPARATOR)),
+            "decoded.json"
+        );
+        if (file_exists($split_readiness_path)) {
+            $split_readiness_data = FileUtils::readJsonFile($split_readiness_path);
+            if ($split_readiness_data === false) {
+                // Failed to read metadata - do not skip the readiness check
+                return $this->uploadResult("The PDF split metadata could not be read. Please wait and try again.", false);
+            }
+            $split_filename = basename($path);
+            if (is_array($split_readiness_data)
+                && array_key_exists($split_filename, $split_readiness_data)
+                && is_array($split_readiness_data[$split_filename])
+                && array_key_exists('ready', $split_readiness_data[$split_filename])
+                && $split_readiness_data[$split_filename]['ready'] !== true) {
+                return $this->uploadResult("The PDF split is not yet complete. Please wait and try again.", false);
+            }
+        }
+
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable($gradeable, $user_id, null);
 
         $gradeable_path = FileUtils::joinPaths(

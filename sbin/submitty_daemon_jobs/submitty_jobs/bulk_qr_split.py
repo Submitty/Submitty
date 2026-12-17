@@ -99,16 +99,19 @@ def main(args):
                 # save pdf
                 if i != 0 and prev_file != "":
                     output[prev_file]["page_count"] = page_count
-                    # update json file
-                    logger.write_to_json(json_file, output)
                     with open(prev_file, "wb") as out:
                         pdf_writer.write(out)
+                    output[prev_file]["ready"] = True
+                    # update json file only after the PDF is fully written
+                    logger.write_to_json(json_file, output)
 
                 if id_index == 1:
                     # correct first pdf's page count and print file
                     output[prev_file]["page_count"] = page_count
                     with open(prev_file, "wb") as out:
                         pdf_writer.write(out)
+                    output[prev_file]["ready"] = True
+                    logger.write_to_json(json_file, output)
 
                 # start a new pdf and grab the cover
                 cover_writer = PdfWriter()
@@ -169,8 +172,7 @@ def main(args):
         # never advertises a file that isn't fully written yet.
         with open(prev_file, "wb") as out:
             pdf_writer.write(out)
-
-        output["ready"] = True
+        output[prev_file]["ready"] = True
         logger.write_to_json(json_file, output)
         # write the buffer to the log file, so everything is on one line
         logger.write_to_log(log_file_path, buff)

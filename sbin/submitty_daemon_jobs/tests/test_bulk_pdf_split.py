@@ -102,6 +102,7 @@ class TestBulkPdfSplit(BaseTestCase):
                 split_filename = file_name + "_" + str(i_idx).zfill(3) + ".pdf"
 
                 self.assertTrue(split_filename in metadata)
+                self.assertTrue(metadata[split_filename]["ready"])
                 self.assertEqual(metadata[split_filename]["page_count"], tgt_num_pages)
 
                 split_tgt = Path(split_filename)
@@ -144,6 +145,7 @@ class TestBulkPdfSplit(BaseTestCase):
                 split_filename = file_name + "_" + str(i_idx).zfill(3) + ".pdf"
 
                 self.assertTrue(split_filename in metadata)
+                self.assertTrue(metadata[split_filename]["ready"])
 
                 # 03_qr_stress_test_colorscan.pdf does not start with a QR code, so index = 0's id will be 'BLANK'
                 if i_idx > 0:
@@ -190,6 +192,7 @@ class TestBulkPdfSplit(BaseTestCase):
             for i_idx in range(31):
                 split_filename = file_name + "_" + str(i_idx).zfill(3) + ".pdf"
                 self.assertTrue(split_filename in metadata)
+                self.assertTrue(metadata[split_filename]["ready"])
 
                 scan = metadata[split_filename]
 
@@ -230,9 +233,9 @@ class TestBulkPdfSplit(BaseTestCase):
         self.assertTrue(Path("decoded.json").is_file())
         with open("decoded.json", "r") as bulk_json:
             metadata = json.load(bulk_json)
-            self.assertTrue(metadata["ready"])
             split_filename = "blank_no_qr_000.pdf"
-            self.assertIn(split_filename, metadata)
+            self.assertTrue(split_filename in metadata)
+            self.assertTrue(metadata[split_filename]["ready"])
             self.assertEqual(metadata[split_filename]["id"], "BLANK")
             self.assertIn("confidences", metadata[split_filename])
             self.assertEqual(json.loads(metadata[split_filename]["confidences"]), [])

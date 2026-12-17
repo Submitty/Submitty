@@ -794,6 +794,12 @@ class HomeworkView extends AbstractView {
                 }
                 elseif (array_key_exists('is_qr', $bulk_upload_data) && $bulk_upload_data['is_qr']) {
                     $data = $bulk_upload_data[$file['filename_full']];
+
+                    // Skip splits that haven't finished being written. A missing 'ready' key
+                    // is treated as ready for backward compatibility with legacy decoded.json files.
+                    if (array_key_exists('ready', $data) && $data['ready'] !== true) {
+                        continue;
+                    }
                 }
 
                 $page_count = 0;
