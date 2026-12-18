@@ -309,7 +309,12 @@ class ForumController extends AbstractController {
             }
             else {
                 $category_visible_date = DateUtils::parseDateTime($_POST['visibleDate'], $this->core->getUser()->getUsableTimeZone());
-                //ASSUME NO ISSUE
+                // An unreleased category is hidden from the edit form, so posts that use it could no longer be edited
+                $is_future = $category_visible_date->format('Y-m-d') > $this->core->getDateTimeNow()->format('Y-m-d');
+                $category = $this->core->getCourseEntityManager()->find(Category::class, (int) $category_id);
+                if ($is_future && $category !== null && !$category->getThreads()->isEmpty()) {
+                    return $this->core->getOutput()->renderJsonFail("This category is used by a thread, so its release date cannot be in the future.");
+                }
             }
         }
         else {
