@@ -37,7 +37,8 @@
                     <td>{{ session.getPlatform }}</td>
                     <td>
                     {% if session.isCurrent(current_session_id) %}
-                        <form action="authentication/logout">
+                        <form method='POST' action="authentication/logout">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                             <input type="submit" class="btn btn-danger" value="Logout">
                         </form>
                     {% else %}
