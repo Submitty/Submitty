@@ -135,22 +135,29 @@ class HomePageController extends AbstractController {
     }
 
     #[Route("/home/mark_seen", methods: ["POST"])]
-    public function markNotificationAsSeen(): void {
-        $courses = $this->courses;
+    public function markNotificationAsSeen(): JsonResponse {
         $user_id = $this->core->getUser()->getId();
-        $original_config = clone $this->core->getConfig();
         $course_title = $_POST['course'];
+        $term = $_POST['term'] ?? null;
         $notification_id = $_POST['notification_id'];
-        foreach ($courses as $course) {
-            if ($course->getTitle() === $course_title) {
-                $term = $course->getTerm();
-                $this->core->loadCourseConfig($term, $course_title);
-                $this->core->loadCourseDatabase();
-                $this->core->getQueries()->markNotificationAsSeen($user_id, $notification_id);
-                break;
+        foreach ($this->courses as $course) {
+            if ($course->getTitle() !== $course_title || ($term !== null && $course->getTerm() !== $term)) {
+                continue;
             }
+            $original_config = clone $this->core->getConfig();
+            try {
+                if (!$this->loadCourse($course->getTerm(), $course_title)) {
+                    return JsonResponse::getFailResponse("Unable to load course config.");
+                }
+                $this->core->getQueries()->markNotificationAsSeen($user_id, $notification_id);
+            }
+            finally {
+                $this->core->setConfig($original_config);
+                $this->core->loadCourseDatabase();
+            }
+            return $this->remainingNotificationCount();
         }
-        $this->core->setConfig($original_config);
+        return JsonResponse::getFailResponse("Course not found.");
     }
 
     /**
@@ -184,35 +191,69 @@ class HomePageController extends AbstractController {
         return $results;
     }
 
+    private function loadCourse(string $term, string $course): bool {
+        $this->core->loadCourseConfig($term, $course);
+        $config = $this->core->getConfig();
+        if ($config->getTerm() !== $term || $config->getCourse() !== $course) {
+            return false;
+        }
+        $this->core->loadCourseDatabase();
+        return true;
+    }
+
     /**
      * Returns the counts of unseen notifications in each of the user's courses
      * @return JsonResponse
      */
     #[Route("/home/get_unseen_counts", methods: ["GET"])]
     public function getUnseenNotificationCounts(): JsonResponse {
+        $counts = $this->getCourseUnseenCounts();
+        if ($counts === null) {
+            return JsonResponse::getFailResponse("Unable to load course config.");
+        }
+        return JsonResponse::getSuccessResponse($counts);
+    }
+
+    private function remainingNotificationCount(): JsonResponse {
+        $counts = $this->getCourseUnseenCounts();
+        if ($counts === null) {
+            return JsonResponse::getFailResponse("Unable to load course config.");
+        }
+        $total = array_sum(array_column($counts, 'count'));
+        return JsonResponse::getSuccessResponse(['unseen_count' => (int) $total]);
+    }
+
+    /**
+     * @return ?array<array{term: string, title: string, name: string, count: int}>
+     */
+    private function getCourseUnseenCounts(): ?array {
         $user_id = $this->core->getUser()->getId();
         $courses = $this->courses;
         $results = [];
         $original_config = clone $this->core->getConfig();
 
-        foreach ($courses as $course) {
-            $term = $course->getTerm();
-            $title = $course->getTitle();
-            $this->core->loadCourseConfig($term, $title);
+        try {
+            foreach ($courses as $course) {
+                $term = $course->getTerm();
+                $title = $course->getTitle();
+                if (!$this->loadCourse($term, $title)) {
+                    return null;
+                }
+                $count = $this->core->getQueries()->getUnreadNotificationsCount($user_id, null);
+                $results[] = [
+                    "term" => $term,
+                    "title" => $title,
+                    "name" => $course->getDisplayName(),
+                    "count" => (int) $count,
+                ];
+            }
+        }
+        finally {
+            $this->core->setConfig($original_config);
             $this->core->loadCourseDatabase();
-            $count = $this->core->getQueries()->getUnreadNotificationsCount($user_id, null);
-            $results[] = [
-                "term" => $term,
-                "title" => $title,
-                "name" => $course->getDisplayName(),
-                "count" => $count,
-            ];
         }
 
-        $this->core->setConfig($original_config);
-        $this->core->loadCourseDatabase();
-
-        return JsonResponse::getSuccessResponse($results);
+        return $results;
     }
 
     /**
@@ -229,18 +270,25 @@ class HomePageController extends AbstractController {
         }
         $original_config = clone $this->core->getConfig();
 
-        foreach ($courses as $course) {
-            $term   = $course["term"];
-            $course = $course["course"];
-            $this->core->loadCourseConfig($term, $course);
+        try {
+            foreach ($courses as $course) {
+                if (!is_array($course) || !is_string($course['term'] ?? null) || !is_string($course['course'] ?? null)) {
+                    return JsonResponse::getFailResponse("Invalid course entry.");
+                }
+                $term = $course['term'];
+                $course_title = $course['course'];
+                if (!$this->loadCourse($term, $course_title)) {
+                    return JsonResponse::getFailResponse("Unable to load course config.");
+                }
+                $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
+            }
+        }
+        finally {
+            $this->core->setConfig($original_config);
             $this->core->loadCourseDatabase();
-            $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
         }
 
-        $this->core->setConfig($original_config);
-        $this->core->loadCourseDatabase();
-
-        return JsonResponse::getSuccessResponse("Marked seen");
+        return $this->remainingNotificationCount();
     }
 
     /**

@@ -4,8 +4,11 @@ import Popup from './Popup.vue';
 import type { UnseenNotificationCount, GetUnseenCountsResponse } from '@/types/UnseenNotificationCount';
 import { buildUrl } from '../../../ts/utils/server';
 
+const props = defineProps<{ pending?: boolean }>();
+
 const emit = defineEmits<{
-    'mark-all': [payload: { courses: Record<string, unknown>[] }];
+    'pending-change': [pending: boolean];
+    'mark-all': [payload: { courses: { term: string; course: string }[]; unseenCount: number }];
 }>();
 const visible = ref(false);
 const notificationCounts = ref<UnseenNotificationCount[]>([]);
@@ -31,6 +34,10 @@ function getUnseenCounts() {
                 csrf_token: window.csrfToken,
             },
             success(data: GetUnseenCountsResponse) {
+                if (data?.status !== 'success' || !Array.isArray(data?.data)) {
+                    reject(new Error('Failed to load unseen counts'));
+                    return;
+                }
                 notificationCounts.value = data.data;
                 selected.value = new Array<boolean>(data.data.length).fill(false);
                 resolve(true);
@@ -52,12 +59,14 @@ function clearAll() {
 }
 
 function markSeen() {
+    if (props.pending) {
+        return;
+    }
     const selectedCourses = notificationCounts.value
         .filter((_, idx) => selected.value[idx])
         .map((item) => ({
             term: item.term,
             course: item.title,
-            count: item.count,
         }));
 
     if (selectedCourses.length === 0) {
@@ -65,6 +74,7 @@ function markSeen() {
         return;
     }
 
+    emit('pending-change', true);
     $.ajax({
         url: buildUrl(['home', 'mark_all_seen']),
         type: 'POST',
@@ -73,12 +83,26 @@ function markSeen() {
             csrf_token: window.csrfToken,
             courses: selectedCourses,
         },
-        success() {
-            emit('mark-all', { courses: selectedCourses });
-            void toggle();
+        success(response: { status: string; data: { unseen_count: number } }) {
+            const remaining = response?.data?.unseen_count;
+            if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
+                window.location.reload();
+                return;
+            }
+            emit('mark-all', { courses: selectedCourses, unseenCount: remaining });
+            visible.value = false;
+            selected.value = [];
         },
-        error(err) {
-            console.error('Failed to mark seen:', err);
+        error(xhr, status) {
+            if (xhr.status >= 500 || status === 'parsererror') {
+                window.location.reload();
+            }
+            else {
+                console.error('Failed to mark seen:', xhr);
+            }
+        },
+        complete() {
+            emit('pending-change', false);
         },
     });
 }
@@ -89,7 +113,7 @@ function markSeen() {
   <Popup
     title="Mark Seen"
     :visible="visible"
-    :savable="true"
+    :savable="!pending"
     dismiss-text="Cancel"
     save-text="Mark Seen"
     @toggle="toggle"
@@ -98,6 +122,8 @@ function markSeen() {
     <template #trigger>
       <button
         class="btn btn-primary"
+        data-testid="mark-seen-trigger-button"
+        :disabled="pending"
         @click="toggle"
       >
         Mark as seen
@@ -110,29 +136,39 @@ function markSeen() {
         :key="idx"
         class="course-count-container"
         :class="{ 'selected-row': selected[idx] }"
+        data-testid="course-count-row"
         @click="selected[idx] = !selected[idx]"
       >
-        <div class="course-count-grid">
+        <div
+          class="course-count-grid"
+          data-testid="course-count-grid"
+        >
           <input
             v-model="selected[idx]"
             type="checkbox"
+            data-testid="course-count-checkbox"
             @click.stop
           />
-          <span>{{ n.title }}</span>
-          <span>{{ n.name }}</span>
-          <span><b>{{ n.count }}</b></span>
+          <span data-testid="course-title">{{ n.title }}</span>
+          <span data-testid="course-name">{{ n.name }}</span>
+          <span data-testid="course-count"><b>{{ n.count }}</b></span>
         </div>
         <hr />
       </div>
-      <div class="select-buttons">
+      <div
+        class="select-buttons"
+        data-testid="select-buttons"
+      >
         <a
           class="btn btn-primary"
+          data-testid="select-all-button"
           @click="selectAll"
         >
           Select All
         </a>
         <a
           class="btn btn-primary"
+          data-testid="clear-all-button"
           @click="clearAll"
         >
           Clear Selection

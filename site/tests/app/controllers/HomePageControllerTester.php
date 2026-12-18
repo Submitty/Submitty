@@ -223,4 +223,98 @@ class HomePageControllerTester extends BaseUnitTest {
         $this->assertEquals($terms, $args[2]);
         $this->assertFalse($args[3]);
     }
+
+    /**
+     * @param array<string, int> $loadable_counts Map of "term/course" => unread count; omitted courses fail to load config.
+     */
+    private function createHomeNotificationCore(array $course_names, array $loadable_counts): Core {
+        $core = $this->createCore([], 'student');
+        $courses = array_map(fn(string $name) => $this->createCourse($core, $name), $course_names);
+
+        $loaded_term = '';
+        $loaded_course = '';
+        $config = $core->getConfig();
+        $config->method('getTerm')->willReturnCallback(function () use (&$loaded_term) {
+            return $loaded_term;
+        });
+        $config->method('getCourse')->willReturnCallback(function () use (&$loaded_course) {
+            return $loaded_course;
+        });
+
+        $core->method('loadCourseConfig')->willReturnCallback(
+            function (string $term, string $course) use ($loadable_counts, &$loaded_term, &$loaded_course) {
+                // Simulate Core::loadCourseConfig() leaving prior config active when config.json cannot be read
+                if (array_key_exists("{$term}/{$course}", $loadable_counts)) {
+                    $loaded_term = $term;
+                    $loaded_course = $course;
+                }
+            }
+        );
+
+        $queries = $core->getQueries();
+        $queries->method('getCourseForUserId')->willReturn($courses);
+        $queries->method('getUnreadNotificationsCount')->willReturnCallback(
+            function () use ($loadable_counts, &$loaded_term, &$loaded_course) {
+                return $loadable_counts["{$loaded_term}/{$loaded_course}"] ?? 0;
+            }
+        );
+
+        return $core;
+    }
+
+    public function testNotificationEndpointsFailWhenCourseConfigFailsToLoad(): void {
+        $original_post = $_POST;
+        try {
+            // Course c1 succeeds, c2 fails config load leaving c1 active in config
+            $core = $this->createHomeNotificationCore(['c1', 'c2'], ['f24/c1' => 0]);
+            $core->getQueries()->expects($this->exactly(3))->method('getUnreadNotificationsCount');
+            $controller = new HomePageController($core);
+
+            $counts_response = $controller->getUnseenNotificationCounts();
+            $this->assertSame('fail', $counts_response->json['status']);
+
+            $_POST = ['course' => 'c1', 'term' => 'f24', 'notification_id' => 1];
+            $individual_response = $controller->markNotificationAsSeen();
+            $this->assertSame('fail', $individual_response->json['status']);
+
+            $_POST = ['courses' => [['term' => 'f24', 'course' => 'c1']]];
+            $bulk_response = $controller->markSeen();
+            $this->assertSame('fail', $bulk_response->json['status']);
+
+            // Target course itself failing to load must fail before writing markNotificationAsSeen
+            $target_fail_core = $this->createHomeNotificationCore(['c1', 'c2'], ['f24/c1' => 0]);
+            $target_fail_core->getQueries()->expects($this->never())->method('markNotificationAsSeen');
+            $target_fail_controller = new HomePageController($target_fail_core);
+
+            $_POST = ['course' => 'c2', 'term' => 'f24', 'notification_id' => 1];
+            $this->assertSame('fail', $target_fail_controller->markNotificationAsSeen()->json['status']);
+
+            $_POST = ['courses' => [['term' => 'f24', 'course' => 'c2']]];
+            $this->assertSame('fail', $target_fail_controller->markSeen()->json['status']);
+        }
+        finally {
+            $_POST = $original_post;
+        }
+    }
+
+    public function testNotificationEndpointsSumAcrossLoadedCourses(): void {
+        $original_post = $_POST;
+        try {
+            $core = $this->createHomeNotificationCore(['c1', 'c2'], ['f24/c1' => 0, 'f24/c2' => 3]);
+            $controller = new HomePageController($core);
+
+            $_POST = ['course' => 'c1', 'term' => 'f24', 'notification_id' => 1];
+            $individual_response = $controller->markNotificationAsSeen();
+            $this->assertSame('success', $individual_response->json['status']);
+            $this->assertSame(3, $individual_response->json['data']['unseen_count']);
+
+            $_POST = ['courses' => [['term' => 'f24', 'course' => 'c1']]];
+            $bulk_response = $controller->markSeen();
+            $this->assertSame('success', $bulk_response->json['status']);
+            $this->assertSame(3, $bulk_response->json['data']['unseen_count']);
+        }
+        finally {
+            $_POST = $original_post;
+        }
+    }
 }
