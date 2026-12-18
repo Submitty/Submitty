@@ -355,7 +355,7 @@
   }
 
   // Open/close changes are remembered here and only saved on "Exit and save"
-  let pendingQueueToggles = {};
+  let pendingQueueToggles = Object.create(null);
 
   function toggleQueue(index, code){
       const checkbox = $(`#toggle-queue-${index}`)[0];
@@ -369,14 +369,28 @@
   }
 
   function exitAndSave() {
-      const requests = Object.entries(pendingQueueToggles).map(([code, state]) =>
+      const entries = Object.entries(pendingQueueToggles);
+      const requests = entries.map(([code, state]) =>
           $.post(`{{base_url}}/${encodeURIComponent(code)}/toggle`, {
               csrf_token: '{{ csrf_token }}',
               queue_code: code,
               queue_state: state
           })
       );
-      Promise.allSettled(requests).then(() => window.location.reload());
+      Promise.allSettled(requests).then((results) => {
+          // Forget the changes that were saved, keep the failed ones for a retry
+          results.forEach((result, i) => {
+              if (result.status === 'fulfilled') {
+                  delete pendingQueueToggles[entries[i][0]];
+              }
+          });
+          if (Object.keys(pendingQueueToggles).length === 0) {
+              window.location.reload();
+          }
+          else {
+              alert('Some changes could not be saved. Please click "Exit and save" again.');
+          }
+      });
   }
 
   function exitWithoutSaving() {
