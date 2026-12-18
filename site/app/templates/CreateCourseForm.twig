@@ -104,6 +104,10 @@
         <div class="row">
             <button class="btn btn-primary" type="submit" data-testid="create-course-submit" style="margin-left:10px;">Create New Course</button>
         </div>
+        <div class="row">
+            <div class="col-12" id="course-creation-status" role="status" aria-live="polite" data-testid="course-creation-status"></div>
+            <pre id="course-creation-log" data-testid="course-creation-log" hidden></pre>
+        </div>
     </form>
 </div>
 
@@ -163,5 +167,88 @@
     $(document).ready(function() {
         onHeadInstructorChange();
         $('[name="head_instructor"]').change(onHeadInstructorChange);
+
+        const courseCreationForm = document.getElementById('course-creation-form');
+        const courseCreationStatus = document.getElementById('course-creation-status');
+        const courseCreationLog = document.getElementById('course-creation-log');
+        const courseCreationApiUrl = {{ course_creation_api_url|json_encode|raw }};
+        const courseCreationStatusUrl = {{ course_creation_status_url|json_encode|raw }};
+        const homepageUrl = {{ home_url|json_encode|raw }};
+
+        courseCreationForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const submitButton = courseCreationForm.querySelector('[data-testid="create-course-submit"]');
+            const formData = new FormData(courseCreationForm);
+            const statusParams = new URLSearchParams();
+            ['course_semester', 'course_title', 'head_instructor', 'group_name'].forEach((name) => {
+                statusParams.set(name, formData.get(name) || '');
+            });
+            let requestQueued = false;
+            submitButton.disabled = true;
+            courseCreationLog.hidden = true;
+            courseCreationLog.textContent = '';
+            courseCreationStatus.textContent = 'Creating course…';
+
+            try {
+                const response = await fetch(courseCreationApiUrl, {
+                    method: 'POST',
+                    body: formData,
+                });
+                const result = await response.json();
+                if (!response.ok || result.status !== 'success') {
+                    throw new Error(result.message || 'Course creation request failed.');
+                }
+                requestQueued = true;
+
+                const statusUrl = new URL(courseCreationStatusUrl, window.location.origin);
+                statusParams.forEach((value, name) => statusUrl.searchParams.set(name, value));
+                while (true) {
+                    await new Promise((resolve) => setTimeout(resolve, 1000));
+                    let statusResponse;
+                    let statusResult;
+                    try {
+                        statusResponse = await fetch(statusUrl, { cache: 'no-store' });
+                        statusResult = await statusResponse.json();
+                    }
+                    catch {
+                        courseCreationStatus.textContent = 'Unable to check status. Retrying…';
+                        await new Promise((resolve) => setTimeout(resolve, 3000));
+                        continue;
+                    }
+                    if (!statusResponse.ok || statusResult.status !== 'success') {
+                        throw new Error(statusResult.message || 'Unable to check course creation status.');
+                    }
+
+                    if (statusResult.data.status === 'pending') {
+                        courseCreationStatus.textContent = 'Creating course…';
+                    }
+                    else if (statusResult.data.status === 'complete') {
+                        courseCreationStatus.textContent = 'Course created. Redirecting…';
+                        window.location.assign(homepageUrl);
+                        return;
+                    }
+                    else if (statusResult.data.status === 'failed') {
+                        courseCreationStatus.textContent = 'Course creation failed. See build log below.';
+                        courseCreationLog.textContent = statusResult.data.log;
+                        courseCreationLog.hidden = false;
+                        if (typeof displayErrorMessage === 'function') {
+                            displayErrorMessage(courseCreationStatus.textContent);
+                        }
+                        submitButton.disabled = false;
+                        return;
+                    }
+                    else {
+                        throw new Error('Unexpected course creation status.');
+                    }
+                }
+            }
+            catch (error) {
+                courseCreationStatus.textContent = error.message;
+                if (typeof displayErrorMessage === 'function') {
+                    displayErrorMessage(error.message);
+                }
+                submitButton.disabled = requestQueued;
+            }
+        });
     });
 </script>

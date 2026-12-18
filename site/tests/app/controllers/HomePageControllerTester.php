@@ -223,4 +223,47 @@ class HomePageControllerTester extends BaseUnitTest {
         $this->assertEquals($terms, $args[2]);
         $this->assertFalse($args[3]);
     }
+
+    public function testCourseCreationStatusReportsPendingAndFailureLog() {
+        $original_get = $_GET;
+        $data_path = sys_get_temp_dir() . '/course_creation_' . uniqid();
+        $queue_path = $data_path . '/daemon_job_queue';
+        $log_directory = $data_path . '/logs/course_creation';
+        mkdir($queue_path, 0777, true);
+        mkdir($log_directory, 0777, true);
+        $_GET = [
+            'course_semester' => 'f24',
+            'course_title' => 'example',
+            'head_instructor' => 'testUser',
+            'group_name' => 'sample_tas_www'
+        ];
+
+        try {
+            $core = $this->createMockCore([], ['access_faculty' => true]);
+            $core->getConfig()->method('getSubmittyDataPath')->willReturn($data_path);
+            $controller = new HomePageController($core);
+            $job_path = $queue_path . '/create_f24_example.json';
+            file_put_contents($job_path, '{}');
+
+            $response = $controller->getCourseCreationStatus()->json['data'];
+            $this->assertSame('pending', $response['status']);
+
+            unlink($job_path);
+            $log_path = $log_directory . '/f24_example_testUser_sample_tas_www.txt';
+            file_put_contents($log_path, "create_course.sh failed\nCOURSE_CREATION_STATUS=failed\n");
+            $response = $controller->getCourseCreationStatus()->json['data'];
+            $this->assertSame('failed', $response['status']);
+            $this->assertStringContainsString('create_course.sh failed', $response['log']);
+        }
+        finally {
+            $_GET = $original_get;
+            foreach (glob($log_directory . '/*') as $path) {
+                unlink($path);
+            }
+            rmdir($log_directory);
+            rmdir($data_path . '/logs');
+            rmdir($queue_path);
+            rmdir($data_path);
+        }
+    }
 }

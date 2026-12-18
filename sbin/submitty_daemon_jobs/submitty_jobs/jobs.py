@@ -435,42 +435,52 @@ class CreateCourse(AbstractJob):
             "{}_{}_{}_{}.txt".format(semester, course, head_instructor, base_group),
         )
 
-        with log_file_path.open("w") as output_file:
-            subprocess.run(
-                [
-                    "sudo",
-                    "/usr/local/submitty/sbin/create_course.sh",
-                    semester,
-                    course,
-                    head_instructor,
-                    base_group,
-                ],
-                stdout=output_file,
-                stderr=output_file,
-            )
-            subprocess.run(
+        commands = [
+            [
+                "sudo",
+                "/usr/local/submitty/sbin/create_course.sh",
+                semester,
+                course,
+                head_instructor,
+                base_group,
+            ],
+            [
+                "sudo",
+                "/usr/local/submitty/sbin/adduser_course.py",
+                head_instructor,
+                semester,
+                course,
+            ],
+        ]
+        if VERIFIED_ADMIN_USER != "":
+            commands.append(
                 [
                     "sudo",
                     "/usr/local/submitty/sbin/adduser_course.py",
-                    head_instructor,
+                    VERIFIED_ADMIN_USER,
                     semester,
                     course,
-                ],
-                stdout=output_file,
-                stderr=output_file,
+                ]
             )
-            if VERIFIED_ADMIN_USER != "":
-                subprocess.run(
-                    [
-                        "sudo",
-                        "/usr/local/submitty/sbin/adduser_course.py",
-                        VERIFIED_ADMIN_USER,
-                        semester,
-                        course,
-                    ],
-                    stdout=output_file,
-                    stderr=output_file,
-                )
+
+        with log_file_path.open("w") as output_file:
+            status = "failed"
+            try:
+                for command in commands:
+                    result = subprocess.run(command, stdout=output_file, stderr=output_file)
+                    if result.returncode != 0:
+                        output_file.write(
+                            "\nCourse creation failed: command exited with status {}.\n".format(
+                                result.returncode
+                            )
+                        )
+                        break
+                else:
+                    status = "success"
+            except OSError as error:
+                output_file.write("\nCourse creation failed: {}\n".format(error))
+            finally:
+                output_file.write("\nCOURSE_CREATION_STATUS={}\n".format(status))
 
     def cleanup_job(self):
         pass
