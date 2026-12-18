@@ -2,6 +2,10 @@
 # Shrink the image before export.
 export DEBIAN_FRONTEND=noninteractive
 
+# Background updates on first boot hold the dpkg lock and make provisioning's apt-get calls fail.
+systemctl disable --now apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service
+apt-get -y purge unattended-upgrades
+
 apt-get -y autoremove --purge
 apt-get -y clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
