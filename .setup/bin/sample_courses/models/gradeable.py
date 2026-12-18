@@ -193,10 +193,12 @@ class Gradeable(object):
                 if "eg_grade_inquiry_due_date" in gradeable
                 else time_end
             )
+            # Match the student permissions for scanned exams created through the site.
+            is_bulk_upload = gradeable.get("eg_bulk_test") is True
             self.student_view = True
-            self.student_view_after_grades = False
-            self.student_download = True
-            self.student_submit = True
+            self.student_view_after_grades = is_bulk_upload
+            self.student_download = not is_bulk_upload
+            self.student_submit = not is_bulk_upload
             if "eg_is_repository" in gradeable:
                 self.is_repository = gradeable["eg_is_repository"] is True
             if self.is_repository and "eg_vcs_subdirectory" in gradeable:
@@ -209,6 +211,8 @@ class Gradeable(object):
                 self.use_ta_grading = gradeable["eg_use_ta_grading"] is True
             if "eg_student_view" in gradeable:
                 self.student_view = gradeable["eg_student_view"] is True
+            if "eg_student_view_after_grades" in gradeable:
+                self.student_view_after_grades = gradeable["eg_student_view_after_grades"] is True
             if "eg_student_download" in gradeable:
                 self.student_download = gradeable["eg_student_download"] is True
             if "eg_student_submit" in gradeable:
@@ -232,10 +236,6 @@ class Gradeable(object):
                 self.annotation_path = os.path.join(
                     MORE_EXAMPLES_DIR, self.gradeable_config, "annotation"
                 )
-            if "eg_bulk_test" in gradeable:
-                self.student_view = gradeable["eg_bulk_test"] is True
-                self.student_view_after_grades = gradeable["eg_bulk_test"] is True
-
             if "eg_has_due_date" in gradeable:
                 self.has_due_date = gradeable["eg_has_due_date"]
             else:
