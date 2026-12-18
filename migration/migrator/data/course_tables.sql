@@ -2132,6 +2132,33 @@ ALTER TABLE public.ta_grading_clusters_members ALTER COLUMN id ADD GENERATED ALW
 
 
 --
+-- Name: ta_grading_time; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ta_grading_time (
+    session_id character varying(64) NOT NULL,
+    g_id character varying(255) NOT NULL,
+    submitter_id character varying(255) NOT NULL,
+    grader_id character varying(255) NOT NULL,
+    opened_at timestamp with time zone NOT NULL,
+    last_activity_at timestamp with time zone NOT NULL,
+    activity_confirmed boolean DEFAULT true NOT NULL
+);
+
+
+--
+-- Name: ta_grading_time_totals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ta_grading_time_totals (
+    g_id character varying(255) NOT NULL,
+    submitter_id character varying(255) NOT NULL,
+    grader_id character varying(255) NOT NULL,
+    total_seconds numeric DEFAULT 0 NOT NULL
+);
+
+
+--
 -- Name: teams; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3002,6 +3029,38 @@ ALTER TABLE ONLY public.ta_grading_clusters
 
 
 --
+-- Name: ta_grading_time ta_grading_time_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_pkey PRIMARY KEY (session_id);
+
+
+--
+-- Name: ta_grading_time ta_grading_time_grader_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_grader_id_key UNIQUE (grader_id);
+
+
+--
+-- Name: ta_grading_time_totals ta_grading_time_totals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time_totals
+    ADD CONSTRAINT ta_grading_time_totals_pkey PRIMARY KEY (g_id, submitter_id, grader_id);
+
+
+--
+-- Name: ta_grading_time_totals ta_grading_time_totals_total_seconds_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time_totals
+    ADD CONSTRAINT ta_grading_time_totals_total_seconds_check CHECK ((total_seconds >= (0)::numeric));
+
+
+--
 -- Name: teams teams_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3244,6 +3303,13 @@ CREATE INDEX ta_grading_clusters_members_team_id_idx ON public.ta_grading_cluste
 --
 
 CREATE INDEX ta_grading_clusters_members_user_id_idx ON public.ta_grading_clusters_members USING btree (user_id);
+
+
+--
+-- Name: ta_grading_time_totals_g_id_grader_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ta_grading_time_totals_g_id_grader_id_idx ON public.ta_grading_time_totals USING btree (g_id, grader_id);
 
 
 --
@@ -4164,6 +4230,38 @@ ALTER TABLE ONLY public.ta_grading_clusters_members
 
 ALTER TABLE ONLY public.ta_grading_clusters_members
     ADD CONSTRAINT ta_grading_clusters_members_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(user_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ta_grading_time ta_grading_time_g_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_g_id_fkey FOREIGN KEY (g_id) REFERENCES public.gradeable(g_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ta_grading_time ta_grading_time_grader_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time
+    ADD CONSTRAINT ta_grading_time_grader_id_fkey FOREIGN KEY (grader_id) REFERENCES public.users(user_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ta_grading_time_totals ta_grading_time_totals_g_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time_totals
+    ADD CONSTRAINT ta_grading_time_totals_g_id_fkey FOREIGN KEY (g_id) REFERENCES public.gradeable(g_id) ON DELETE CASCADE;
+
+
+--
+-- Name: ta_grading_time_totals ta_grading_time_totals_grader_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ta_grading_time_totals
+    ADD CONSTRAINT ta_grading_time_totals_grader_id_fkey FOREIGN KEY (grader_id) REFERENCES public.users(user_id) ON DELETE CASCADE;
 
 
 --
