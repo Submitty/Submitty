@@ -20,7 +20,7 @@ env:
 
 jobs:
   amd64:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
       - uses: actions/checkout@v7
@@ -33,10 +33,8 @@ jobs:
       - name: Install VirtualBox
         env:
           VBOX_VERSION: 7.1.18
-          VBOX_BUILD: 173720
+          VBOX_DEB: virtualbox-7.1_7.1.18-173720~Ubuntu~noble_amd64.deb
         run: |
-          # Oracle builds a separate .deb per Ubuntu release; use the one matching this runner.
-          VBOX_DEB="virtualbox-${VBOX_VERSION%.*}_${VBOX_VERSION}-${VBOX_BUILD}~Ubuntu~$(lsb_release -cs)_amd64.deb"
           cd "$RUNNER_TEMP"
           BASE=https://download.virtualbox.org/virtualbox/$VBOX_VERSION
           curl -fsSLO "$BASE/$VBOX_DEB"
