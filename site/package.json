@@ -58,7 +58,7 @@
     "@cypress/vite-dev-server": "^8.0.0",
     "@cypress/vue": "^7.0.1",
     "@eslint/js": "^10.0.1",
-    "@stylistic/eslint-plugin": "^5.10.0",
+    "@stylistic/eslint-plugin": "^6.0.1",
     "@tsconfig/node20": "^20.1.11",
     "@types/jest": "^30.0.0",
     "@types/jquery": "^3.5.33",
