@@ -340,7 +340,6 @@ class UserProfileController extends AbstractController {
         return $this->updateUserProfileField(
             'github_username',
             'user_github_username',
-            'setGithubUsername',
             'GitHub username'
         );
     }
@@ -350,7 +349,6 @@ class UserProfileController extends AbstractController {
         return $this->updateUserProfileField(
             'linkedin_username',
             'user_linkedin_username',
-            'setLinkedinUsername',
             'LinkedIn username'
         );
     }
@@ -360,17 +358,29 @@ class UserProfileController extends AbstractController {
         return $this->updateUserProfileField(
             'personal_webpage',
             'user_personal_webpage',
-            'setPersonalWebpage',
             'Personal webpage'
         );
     }
 
-    private function updateUserProfileField(string $field, string $validationField, string $setter, string $label): JsonResponse {
+    private function updateUserProfileField(string $field, string $validationField, string $label): JsonResponse {
         $user = $this->core->getUser();
         if (isset($_POST[$field])) {
             $newValue = trim($_POST[$field]);
             if (User::validateUserData($validationField, $newValue) === true) {
-                $user->$setter($newValue);
+                // Set the user profile field based on the request
+                switch ($field) {
+                    case 'github_username':
+                        $user->setGithubUsername($newValue);
+                        break;
+                    case 'linkedin_username':
+                        $user->setLinkedinUsername($newValue);
+                        break;
+                    case 'personal_webpage':
+                        $user->setPersonalWebpage($newValue);
+                        break;
+                    default:
+                        return JsonResponse::getErrorResponse("$label is not valid");
+                }
                 $this->core->getQueries()->updateUser($user);
                 return JsonResponse::getSuccessResponse([
                     'message' => "$label updated successfully",
