@@ -39,6 +39,7 @@ class LateDaysTester extends BaseUnitTest {
 
         $submitter = $this->createMock(Submitter::class);
         $submitter->method('hasUser')->willReturn(true);
+        $submitter->method('getId')->willReturn('testuser');
 
         $graded_gradeable = $this->createMockModel(GradedGradeable::class);
         $graded_gradeable->method('getGradeable')->willReturn($gradeable);
@@ -285,5 +286,83 @@ class LateDaysTester extends BaseUnitTest {
         $this->assertEquals(['on_time', 'on_time_exception', 'on_time1'], $late_days->getGradeableIdsByStatus(\app\models\gradeable\LateDayInfo::STATUS_GOOD));
         $this->assertEquals(['late_exception', 'late', 'late1'], $late_days->getGradeableIdsByStatus(\app\models\gradeable\LateDayInfo::STATUS_LATE));
         $this->assertEquals(['bad_for_gradeable', 'bad_for_term'], $late_days->getGradeableIdsByStatus(\app\models\gradeable\LateDayInfo::STATUS_BAD));
+    }
+
+    public function testGetLatestValidVersionFirstGradeableUsesPreChargeBalance(): void {
+        $hw1 = $this->mockGradedGradeable('hw1', '10-10-2010 11:59:59', 3, '11-10-2010 11:59:59', 0);
+        $core = $this->mockCore(3, []);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($hw1, 'testuser', 3, 'testuser')
+            ->willReturn(2);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw1]);
+        $this->assertSame(2, $late_days->getLatestValidVersion($hw1));
+    }
+
+    public function testGetLatestValidVersionUsesPreviousEventBalance(): void {
+        $hw1 = $this->mockGradedGradeable('hw1', '10-10-2010 11:59:59', 3, '12-10-2010 11:59:59', 0);
+        $hw2 = $this->mockGradedGradeable('hw2', '20-10-2010 11:59:59', 3, '25-10-2010 11:59:59', 0);
+        $core = $this->mockCore(5, []);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($hw2, 'testuser', 3, 'testuser')
+            ->willReturn(1);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw2, $hw1]);
+        $this->assertSame(1, $late_days->getLatestValidVersion($hw2));
+    }
+
+    public function testGetLatestValidVersionWithPriorLateDayUpdate(): void {
+        $hw1 = $this->mockGradedGradeable('hw1', '10-10-2010 11:59:59', 5, '13-10-2010 11:59:59', 0);
+        $updates = [
+            [
+                'since_timestamp' => new \DateTime('09-10-2010 11:59:59'),
+                'allowed_late_days' => 4
+            ]
+        ];
+        $core = $this->mockCore(1, $updates);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($hw1, 'testuser', 4, 'testuser')
+            ->willReturn(3);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw1]);
+        $this->assertSame(3, $late_days->getLatestValidVersion($hw1));
+    }
+
+    public function testGetLatestValidVersionSingleCachedGradeable(): void {
+        $hw2 = $this->mockGradedGradeable('hw2', '20-10-2010 11:59:59', 3, '21-10-2010 11:59:59', 0);
+        $cache = [
+            'hw2' => [
+                'late_days_allowed' => 3,
+                'late_day_date' => new \DateTime('20-10-2010 11:59:59'),
+                'submission_days_late' => 1,
+                'late_day_exceptions' => 0,
+                'late_days_remaining' => 1,
+                'late_days_change' => -1
+            ]
+        ];
+        $core = $this->mockCore(5, [], $cache);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($hw2, 'testuser', 2, 'testuser')
+            ->willReturn(2);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw2]);
+        $this->assertSame(2, $late_days->getLatestValidVersion($hw2));
+    }
+
+    public function testGetLatestValidVersionMissingGradeableFallsBackToContext(): void {
+        $hw1 = $this->mockGradedGradeable('hw1', '10-10-2010 11:59:59', 3, '12-10-2010 11:59:59', 0);
+        $hw2 = $this->mockGradedGradeable('hw2', '20-10-2010 11:59:59', 3, '25-10-2010 11:59:59', 0);
+        $core = $this->mockCore(5, []);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($hw2, 'testuser', 3, 'testuser')
+            ->willReturn(0);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw1]);
+        $this->assertSame(0, $late_days->getLatestValidVersion($hw2));
     }
 }
