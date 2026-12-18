@@ -395,6 +395,13 @@ function setupCheckboxCells() {
     $('#data-table').on('click', 'td.cell-grade', function () {
         updateCheckpointCells(this);
     });
+    // Clear refused state when user explicitly focuses a refused comment to retry it
+    $('#data-table').on('focus', '.cell-grade', function () {
+        const elem = $(this);
+        if (elem.data('refused') === true) {
+            elem.data('refused', false);
+        }
+    });
     $('#data-table').on('change', '.cell-grade', function () {
         let elem = $(this);
         const split_id = elem.attr('id').split('-');
@@ -409,12 +416,17 @@ function setupCheckboxCells() {
         row_el.find('.cell-grade').each(function () {
             elem = $(this);
             if (this.tagName.toLowerCase() === 'textarea') {
+                // Skip comments that were refused in a previous save attempt
+                if (elem.data('refused') === true) {
+                    return;
+                }
                 old_scores[elem.data('id')] = `${elem.data('origval')}`;
                 scores[elem.data('id')] = elem.val();
                 cells.push({
                     el: elem,
                     oldBaseline: `${elem.data('origval')}`,
                     newValue: elem.val(),
+                    refused: false,
                 });
             }
         });
@@ -432,14 +444,19 @@ function setupCheckboxCells() {
                 cells.forEach((c) => {
                     c.el.data('origval', c.newValue);
                     c.el.attr('data-origval', c.newValue);
+                    c.el.data('refused', false);
+                    c.refused = false;
                 });
             },
             () => {
                 // Save refused: restore each cell's baseline to the last acknowledged score
-                // so a later retry does not fail on stale data.
+                // so a later retry does not fail on stale data. Mark as refused so it
+                // is excluded from subsequent row saves until explicitly retried.
                 cells.forEach((c) => {
                     c.el.data('origval', c.oldBaseline);
                     c.el.attr('data-origval', c.oldBaseline);
+                    c.el.data('refused', true);
+                    c.refused = true;
                 });
                 console.error('Failed to save data for gradeable:', row_el.data('gradeable'),
                     'user:', row_el.data('user'));
@@ -504,6 +521,11 @@ function setupNumericTextCells() {
 
         const scores = {};
         const old_scores = {};
+        // Track each edited cell so we can confirm or revert its baseline once the
+        // server responds. Do not optimistically adopt the draft as the new baseline:
+        // if the save is refused (e.g. student withdrawn), the next save must still
+        // compare against the last acknowledged score, not a draft that was never stored.
+        const cells = [];
         let total = 0;
 
         const numbers = /^[0-9]*\.?[0-9]*$/;
@@ -543,9 +565,21 @@ function setupNumericTextCells() {
                 total += parseFloat(elem.val());
             }
 
-            // ensure value is string (might not be on initial load from twig)
-            old_scores[elem.data('id')] = `${elem.data('origval')}`;
-            scores[elem.data('id')] = elem.val();
+            // Track each cell's baseline for confirmation/reversion on server response
+            if (elem.data('origval') !== undefined) {
+                old_scores[elem.data('id')] = `${elem.data('origval')}`;
+                scores[elem.data('id')] = elem.val();
+                cells.push({
+                    el: elem,
+                    oldBaseline: `${elem.data('origval')}`,
+                    newValue: elem.val(),
+                });
+            }
+            else {
+                // Fallback for initial load where origval might not be set
+                old_scores[elem.data('id')] = `${elem.data('origval')}`;
+                scores[elem.data('id')] = elem.val();
+            }
 
             // save old value so we can verify data is not stale
             elem.data('origval', elem.val());
@@ -561,8 +595,22 @@ function setupNumericTextCells() {
                 elem: split_id[3],
                 old_scores: old_scores,
                 scores: scores,
-            }, () => {}, () => {
-                elem.css('background-color', '--standard-light-pink');
+            },
+            () => {
+                // Save acknowledged: each cell's baseline becomes its new value.
+                cells.forEach((c) => {
+                    c.el.data('origval', c.newValue);
+                    c.el.attr('data-origval', c.newValue);
+                });
+            },
+            () => {
+                // Save refused: restore each cell's baseline to the last acknowledged score
+                // so a later retry does not fail on stale data.
+                cells.forEach((c) => {
+                    c.el.data('origval', c.oldBaseline);
+                    c.el.attr('data-origval', c.oldBaseline);
+                });
+                elem.css('background-color', 'var(--standard-light-pink)');
             },
         );
     });

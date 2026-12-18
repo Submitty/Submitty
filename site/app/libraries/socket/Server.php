@@ -25,6 +25,10 @@ class Server implements MessageComponentInterface {
     /** @var array */
     private $sessions = [];
 
+    // Holds the mapping between Connection Objects IDs (key) and full_access_grader flag (value)
+    /** @var array */
+    private $full_access = [];
+
     // Holds the set of PHPWebSocket clients that are currently connected
     /** @var array<int, bool> */
     private $php_websocket_clients = [];
@@ -114,6 +118,7 @@ class Server implements MessageComponentInterface {
             $token = TokenManager::parseWebSocketToken($websocket_token);
             $user_id = $token->claims()->get('sub');
             $authorized_pages = $token->claims()->get('authorized_pages');
+            $full_access_grader = $token->claims()->get('full_access_grader') ?? false;
 
             // Parse the query parameters for the page identifier
             $params = [];
@@ -137,6 +142,8 @@ class Server implements MessageComponentInterface {
 
             // Set up the connection
             $this->setSocketClient($user_id, $conn);
+            // Store full_access_grader flag for later broadcast filtering
+            $this->setSocketClientFullAccess($conn, $full_access_grader);
             if (!array_key_exists($authorized_page, $this->clients)) {
                 $this->clients[$authorized_page] = new \SplObjectStorage();
             }
@@ -162,8 +169,16 @@ class Server implements MessageComponentInterface {
             return; // Ignore client-side broadcast requests
         }
 
+        $msg = json_decode($content, true);
+        $target_user_id = $msg['user'] ?? null;
+        $is_withdrawn = $msg['withdrawn'] ?? false;
+
         foreach ($this->clients[$page_name] as $client) {
             if ($client !== $from) {
+                // Filter out messages for withdrawn students for limited-access graders
+                if ($is_withdrawn && $target_user_id && !$this->getSocketClientFullAccess($client)) {
+                    continue; // Skip sending to limited-access graders
+                }
                 $client->send($content);
             }
         }
@@ -184,6 +199,20 @@ class Server implements MessageComponentInterface {
     }
 
     /**
+     * Sets full_access_grader flag for a connection
+     */
+    private function setSocketClientFullAccess(ConnectionInterface $conn, bool $full_access): void {
+        $this->full_access[$conn->resourceId] = $full_access;
+    }
+
+    /**
+     * Gets full_access_grader flag for a connection
+     */
+    private function getSocketClientFullAccess(ConnectionInterface $conn): bool {
+        return $this->full_access[$conn->resourceId] ?? false;
+    }
+
+    /**
      * Sets Connection object associativity with user course
      */
     private function setSocketClientPage(string $page_name, ConnectionInterface $conn): void {
@@ -195,6 +224,13 @@ class Server implements MessageComponentInterface {
      */
     private function getSocketClientPage(ConnectionInterface $conn): ?string {
         return $this->pages[$conn->resourceId] ?? null;
+    }
+
+    /**
+     * Fetches full_access_grader flag for a given socket Connection object
+     */
+    private function getSocketClientFullAccess(ConnectionInterface $conn): bool {
+        return $this->full_access[$conn->resourceId] ?? false;
     }
 
     /**

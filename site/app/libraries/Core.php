@@ -996,7 +996,7 @@ class Core {
         }
 
         try {
-            $token = TokenManager::generateWebSocketToken($user_id, $page, $existing_authorized_pages);
+            $token = TokenManager::generateWebSocketToken($user_id, $page, $existing_authorized_pages, $this->user->accessFullGrading());
             $expire_time = $token->claims()->get('expire_time');
             Utils::setCookie($cookie_key, $token->toString(), $expire_time);
             return $token->toString();

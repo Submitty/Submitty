@@ -326,10 +326,12 @@ class SimpleGraderController extends AbstractController {
 
             if ($gradeable->getType() === GradeableType::CHECKPOINTS) {
                 // Send websocket message for each checkpoint update
+                $is_withdrawn = $user->getRegistrationType() === 'withdrawn';
                 $this->sendSocketMessage([
                     'type' => 'update_checkpoint',
                     'g_id' => $gradeable_id,
                     'user' => $anon_id,
+                    'withdrawn' => $is_withdrawn,
                     'grader' => $removing ? "" : $grader->getId(),
                     'elem' => (string) $index,
                     'value' => $data,
@@ -378,10 +380,12 @@ class SimpleGraderController extends AbstractController {
         $return_data['date'] = $this->core->getDateTimeNow()->format('Y-m-d H:i:s');
 
         if ($gradeable->getType() === GradeableType::NUMERIC_TEXT) {
+            $is_withdrawn = $user->getRegistrationType() === 'withdrawn';
             $this->sendSocketMessage([
                 'type' => 'update_numeric',
                 'g_id' => $gradeable_id,
                 'user' => $anon_id,
+                'withdrawn' => $is_withdrawn,
                 'elem' => $_POST['elem'] ?? '',
                 'value' => $value,
                 'total' => (float) $total,
