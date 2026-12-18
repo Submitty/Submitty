@@ -321,7 +321,7 @@ function renderEditComponent(component, precision, showMarkList) {
             itempool_available: isItempoolAvailable(),
             itempool_options: getItempoolOptions(),
             decimal_precision: DECIMAL_PRECISION,
-            peer_component: component.peer_component,
+            peer_component: component.peer_component ?? component.peer,
         }));
     });
 }
