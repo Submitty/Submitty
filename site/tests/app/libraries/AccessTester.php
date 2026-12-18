@@ -500,4 +500,51 @@ class AccessTester extends BaseUnitTest {
             )
         );
     }
+
+    public function testGradeInquiryPermissions(): void {
+        $student = $this->createMockModel(User::class);
+        $student->method('getGroup')->willReturn(User::GROUP_STUDENT);
+        $limited_grader = $this->createMockModel(User::class);
+        $limited_grader->method('getGroup')->willReturn(User::GROUP_LIMITED_ACCESS_GRADER);
+        $full_grader = $this->createMockModel(User::class);
+        $full_grader->method('getGroup')->willReturn(User::GROUP_FULL_ACCESS_GRADER);
+        $instructor = $this->createMockModel(User::class);
+        $instructor->method('getGroup')->willReturn(User::GROUP_INSTRUCTOR);
+
+        $gradeable = $this->createMockModel(
+            \app\models\gradeable\Gradeable::class
+        );
+        $gradeable->method('getMinGradingGroup')
+            ->willReturn(User::GROUP_LIMITED_ACCESS_GRADER);
+        $gradeable->method('hasPeerComponent')->willReturn(false);
+
+        $peer_gradeable = $this->createMockModel(
+            \app\models\gradeable\Gradeable::class
+        );
+        $peer_gradeable->method('getMinGradingGroup')
+            ->willReturn(User::GROUP_LIMITED_ACCESS_GRADER);
+        $peer_gradeable->method('hasPeerComponent')->willReturn(true);
+
+        $action = 'grading.electronic.grade_inquiry';
+
+        // Students (including peer graders) and limited access graders must not access grade inquiries.
+        foreach ([$student, $limited_grader] as $user) {
+            $this->assertFalse(
+                $this->access->canUser($user, $action, ['gradeable' => $gradeable])
+            );
+            $this->assertFalse(
+                $this->access->canUser($user, $action, ['gradeable' => $peer_gradeable])
+            );
+        }
+
+        // Full access graders and instructors should be allowed when the minimum group is met.
+        foreach ([$full_grader, $instructor] as $user) {
+            $this->assertTrue(
+                $this->access->canUser($user, $action, ['gradeable' => $gradeable])
+            );
+            $this->assertTrue(
+                $this->access->canUser($user, $action, ['gradeable' => $peer_gradeable])
+            );
+        }
+    }
 }

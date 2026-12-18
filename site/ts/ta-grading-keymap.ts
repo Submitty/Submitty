@@ -49,13 +49,19 @@ export const settingsData: SettingsData = [
             {
                 name: 'Prev/Next student arrow functionality',
                 storageCode: 'general-setting-arrow-function',
-                options: {
-                    'Prev/Next Student': 'default',
-                    'Prev/Next Ungraded Student': 'ungraded',
-                    'Prev/Next Itempool Student': 'itempool',
-                    'Prev/Next Ungraded Itempool Student': 'ungraded-itempool',
-                    'Prev/Next Grade Inquiry': 'inquiry',
-                    'Prev/Next Active Grade Inquiry': 'active-inquiry',
+                options: {},
+                optionsGenerator: function (): Record<string, string> {
+                    const options: Record<string, string> = {
+                        'Prev/Next Student': 'default',
+                        'Prev/Next Ungraded Student': 'ungraded',
+                        'Prev/Next Itempool Student': 'itempool',
+                        'Prev/Next Ungraded Itempool Student': 'ungraded-itempool',
+                    };
+                    if ($('#ta-grading-settings-list').attr('data-full_access') === 'true') {
+                        options['Prev/Next Grade Inquiry'] = 'inquiry';
+                        options['Prev/Next Active Grade Inquiry'] = 'active-inquiry';
+                    }
+                    return options;
                 },
                 default: 'Prev/Next Student',
             },
@@ -211,6 +217,7 @@ function generateSettingList() {
 }
 
 export function loadTAGradingSettingData() {
+    const hasFullAccess = $('#ta-grading-settings-list').attr('data-full_access') === 'true';
     for (let i = 0; i < settingsData.length; i++) {
         for (let x = 0; x < settingsData[i].values.length; x++) {
             const generator = settingsData[i].values[x].optionsGenerator;
@@ -218,12 +225,18 @@ export function loadTAGradingSettingData() {
                 settingsData[i].values[x].options = generator();
             }
             const inquiry = window.Cookies.get('inquiry_status');
-            if (inquiry === 'on') {
+            if (hasFullAccess && inquiry === 'on') {
                 settingsData[i].values[x].currValue = 'active-inquiry';
             }
             else {
-                if (localStorage.getItem(settingsData[i].values[x].storageCode) !== 'default' && localStorage.getItem(settingsData[i].values[x].storageCode) !== 'active-inquiry') {
-                    settingsData[i].values[x].currValue = localStorage.getItem(settingsData[i].values[x].storageCode)!;
+                const storedValue = localStorage.getItem(settingsData[i].values[x].storageCode);
+                const isRestrictedInquiry = !hasFullAccess && (storedValue === 'inquiry' || storedValue === 'active-inquiry');
+                if (isRestrictedInquiry) {
+                    localStorage.setItem(settingsData[i].values[x].storageCode, 'default');
+                    settingsData[i].values[x].currValue = 'default';
+                }
+                else if (storedValue !== 'default' && storedValue !== 'active-inquiry') {
+                    settingsData[i].values[x].currValue = storedValue!;
                 }
                 else {
                     settingsData[i].values[x].currValue = 'default';

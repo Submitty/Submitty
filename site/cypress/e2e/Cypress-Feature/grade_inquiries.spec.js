@@ -58,18 +58,25 @@ describe('Test cases revolving around grade inquiries', () => {
             cy.get('[data-testid="popup-save-button"]').click();
             if (user === 'ta') {
                 cy.get('[data-testid="view-sections"]').click();
+                cy.get('[data-testid="inquiry-only-label"]').should('exist');
+                cy.get('[data-testid="grade-button"]').eq(4).click();
+                cy.get('[data-testid="grade-inquiry-info-btn"]').click();
+                cy.get('[data-testid="grading-label"]').should('contain', 'Grade Inquiry');
+                cy.get('[data-testid="grade-inquiry-actions"]').contains('Submit Grade Inquiry').should('be.disabled');
+                cy.get('[data-testid="reply-text-area-36"]').click();
+                cy.get('[data-testid="reply-text-area-36"]').type('Submitty');
+                cy.get('[data-testid="markdown-mode-tab-preview"]').first().should('exist');
+                cy.get('[data-testid="grade-inquiry-actions"]').contains('Submit Grade Inquiry').should('not.be.disabled');
+                cy.url().should('not.match', /\/gradeable\/\d+\/grading\/details$/).then(() => {
+                    verifyWebSocketStatus();
+                });
             }
-            cy.get('[data-testid="grade-button"]').eq(4).click();
-            cy.get('[data-testid="grade-inquiry-info-btn"]').click();
-            cy.get('[data-testid="grading-label"]').should('contain', 'Grade Inquiry');
-            cy.get('[data-testid="grade-inquiry-actions"]').contains('Submit Grade Inquiry').should('be.disabled');
-            cy.get('[data-testid="reply-text-area-36"]').click();
-            cy.get('[data-testid="reply-text-area-36"]').type('Submitty');
-            cy.get('[data-testid="markdown-mode-tab-preview"]').first().should('exist');
-            cy.get('[data-testid="grade-inquiry-actions"]').contains('Submit Grade Inquiry').should('not.be.disabled');
-            cy.url().should('not.match', /\/gradeable\/\d+\/grading\/details$/).then(() => {
-                verifyWebSocketStatus();
-            });
+            else {
+                cy.get('[data-testid="inquiry-only-label"]').should('not.exist');
+                cy.get('[data-testid="grade-button"]').eq(4).click();
+                cy.get('[data-testid="grade-inquiry-info-btn"]').should('not.exist');
+                cy.get('[data-testid="grade-inquiry-inner-info"]').should('not.exist');
+            }
 
             // redirect page in order to avoid race condition
             cy.visit('/');
