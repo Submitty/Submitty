@@ -31,6 +31,16 @@ class TestMigrateEnvironmentUp(unittest.TestCase):
         self.database = migrator.db.Database({"database_driver": "sqlite"}, environment)
         self.database.DynamicBase.metadata.create_all(self.database.engine)
 
+    def test_no_pending_migrations(self):
+        environment = "system"
+        self.setup_test(environment)
+        args = Namespace(direction="up", initial=False, single=False, config=None)
+        create_migration(self.database, self.dir, environment, "01_test1.py")
+
+        migrator.main.migrate_environment(self.database, environment, args, set())
+
+        self.assertEqual("Running up migrations for system...DONE\n", sys.stdout.getvalue())
+
     def test_migrate_system(self):
         environment = "system"
         self.setup_test(environment)
@@ -45,9 +55,11 @@ class TestMigrateEnvironmentUp(unittest.TestCase):
         missing_migrations = set()
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(
-            """Running up migrations for system...  01_test1
+            """Running up migrations for system...
+  01_test1
   02_test1
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -77,9 +89,11 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running up migrations for master...  01_test2
+            """Running up migrations for master...
+  01_test2
   02_test2
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -110,9 +124,11 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running up migrations for f18.csci1100...  01_test3
+            """Running up migrations for f18.csci1100...
+  01_test3
   02_test3
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -310,9 +326,11 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running up migrations for master...  02_test6 (FAKE)
+            """Running up migrations for master...
+  02_test6 (FAKE)
   03_test6 (FAKE)
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -343,8 +361,10 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running up migrations for master...  02_test7
+            """Running up migrations for master...
+  02_test7
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -379,8 +399,10 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running up migrations for master...  02_test8 (FAKE)
+            """Running up migrations for master...
+  02_test8 (FAKE)
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
