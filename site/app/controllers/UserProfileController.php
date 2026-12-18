@@ -334,4 +334,65 @@ class UserProfileController extends AbstractController {
             return JsonResponse::getErrorResponse("Secondary email and secondary email notify must both be set");
         }
     }
+
+    #[Route("/user_profile/change_github_username", methods: ["POST"])]
+    public function changeGithubUsername(): JsonResponse {
+        return $this->updateUserProfileField(
+            'github_username',
+            'user_github_username',
+            'GitHub username'
+        );
+    }
+
+    #[Route("/user_profile/change_linkedin_username", methods: ["POST"])]
+    public function changeLinkedinUsername(): JsonResponse {
+        return $this->updateUserProfileField(
+            'linkedin_username',
+            'user_linkedin_username',
+            'LinkedIn username'
+        );
+    }
+
+    #[Route("/user_profile/change_personal_webpage", methods: ["POST"])]
+    public function changePersonalWebpage(): JsonResponse {
+        return $this->updateUserProfileField(
+            'personal_webpage',
+            'user_personal_webpage',
+            'Personal webpage'
+        );
+    }
+
+    private function updateUserProfileField(string $field, string $validationField, string $label): JsonResponse {
+        $user = $this->core->getUser();
+        if (isset($_POST[$field])) {
+            $newValue = trim($_POST[$field]);
+            if (User::validateUserData($validationField, $newValue) === true) {
+                // Set the user profile field based on the request
+                switch ($field) {
+                    case 'github_username':
+                        $user->setGithubUsername($newValue);
+                        break;
+                    case 'linkedin_username':
+                        $user->setLinkedinUsername($newValue);
+                        break;
+                    case 'personal_webpage':
+                        $user->setPersonalWebpage($newValue);
+                        break;
+                    default:
+                        return JsonResponse::getErrorResponse("$label is not valid");
+                }
+                $this->core->getQueries()->updateUser($user);
+                return JsonResponse::getSuccessResponse([
+                    'message' => "$label updated successfully",
+                    $field => $newValue,
+                ]);
+            }
+            else {
+                return JsonResponse::getErrorResponse("$label is not valid");
+            }
+        }
+        else {
+            return JsonResponse::getErrorResponse("$label does not exist");
+        }
+    }
 }
