@@ -2,7 +2,8 @@
     margin-left: 30px;
 }
 
-#late-day-table td::before {
+#late-day-table td::before,
+#late-day-other-table td::before {
     content: attr(data-before-content);
 }
 
@@ -103,6 +104,10 @@
 
 #late-day-table tbody tr:nth-child(even) td:nth-child(-n + 4) {
     background: var(--standard-hover-light-gray);
+}
+
+table#late-day-table {
+    margin-bottom: 20px;
 }
 
 @media (min-width: 831px) {
