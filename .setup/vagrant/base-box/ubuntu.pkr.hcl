@@ -21,6 +21,22 @@ variable "arch" {
   }
 }
 
+# The Ubuntu LTS release to install, e.g. 22.04 or 24.04.
+variable "ubuntu_version" {
+  type    = string
+  default = "22.04"
+  validation {
+    condition     = can(regex("^[0-9]{2}\\.04$", var.ubuntu_version))
+    error_message = "The ubuntu_version variable must be an LTS release such as 22.04 or 24.04."
+  }
+}
+
+# The live-server ISO's file name, e.g. ubuntu-22.04.5-live-server-amd64.iso. It changes with each
+# point release, so build-base-box.sh looks up the current one and passes it in.
+variable "iso_file" {
+  type = string
+}
+
 variable "output_box" {
   type    = string
   default = ""
@@ -63,11 +79,13 @@ variable "headless" {
 }
 
 locals {
+  iso_base = {
+    amd64 = "https://releases.ubuntu.com/${var.ubuntu_version}"
+    arm64 = "https://cdimage.ubuntu.com/releases/${var.ubuntu_version}/release"
+  }
   platform = {
     # VirtualBox on an Intel/AMD host.
     amd64 = {
-      iso_url        = "https://releases.ubuntu.com/22.04/ubuntu-22.04.5-live-server-amd64.iso"
-      iso_checksum   = "file:https://releases.ubuntu.com/22.04/SHA256SUMS"
       guest_os_type  = "Ubuntu_64"
       chipset        = "piix3"
       firmware       = "bios"
@@ -83,8 +101,6 @@ locals {
     # VirtualBox 7.1+ on an ARM host (e.g. Apple Silicon). ARM VMs only boot via EFI and lack
     # legacy PC devices, so this uses virtio/USB hardware.
     arm64 = {
-      iso_url        = "https://cdimage.ubuntu.com/releases/22.04/release/ubuntu-22.04.5-live-server-arm64.iso"
-      iso_checksum   = "file:https://cdimage.ubuntu.com/releases/22.04/release/SHA256SUMS"
       guest_os_type  = "Ubuntu_arm64"
       chipset        = "armv8virtual"
       firmware       = "efi"
@@ -102,10 +118,10 @@ locals {
 }
 
 source "virtualbox-iso" "ubuntu" {
-  vm_name       = "ubuntu-22.04-${var.arch}-base"
+  vm_name       = "ubuntu-${var.ubuntu_version}-${var.arch}-base"
   guest_os_type = local.p.guest_os_type
-  iso_url       = local.p.iso_url
-  iso_checksum  = local.p.iso_checksum
+  iso_url       = "${local.iso_base[var.arch]}/${var.iso_file}"
+  iso_checksum  = "file:${local.iso_base[var.arch]}/SHA256SUMS"
 
   cpus      = var.cpus
   memory    = var.memory
@@ -181,7 +197,7 @@ build {
   }
 
   post-processor "vagrant" {
-    output            = var.output_box != "" ? var.output_box : "output/ubuntu-22.04-${var.arch}-virtualbox.box"
+    output            = var.output_box != "" ? var.output_box : "output/ubuntu-${var.ubuntu_version}-${var.arch}-virtualbox.box"
     compression_level = 6
   }
 }

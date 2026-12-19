@@ -85,7 +85,7 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
         run: |
-          bash push-to-r2.sh -f /mnt/vms/submitty.box -v "${{ steps.get-version.outputs.version }}.$(date +"%y%m%d%H%M")"
+          bash .setup/vagrant/base-box/push-to-r2.sh -f /mnt/vms/submitty.box -v "${{ steps.get-version.outputs.version }}.$(date +"%y%m%d%H%M")"
 
       - name: Acquire Job ID
         if: failure()

@@ -5,13 +5,19 @@ on:
     - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
+      ubuntu_version:
+        description: 'Ubuntu release for the box'
+        type: choice
+        options: ['22.04', '24.04']
+        default: '22.04'
       publish_to_cloudflare:
         description: 'Publish to Cloudflare'
         type: boolean
         default: false
 
 env:
-  BOX_NAME: SubmittyBot/ubuntu22-base
+  # Scheduled runs have no inputs, so they build 22.04. The box publishes as SubmittyBot/ubuntu<major>-base.
+  UBUNTU_VERSION: ${{ inputs.ubuntu_version || '22.04' }}
   R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
   R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
   R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -54,7 +60,7 @@ jobs:
           PKR_VAR_memory: 8192
           PKR_VAR_boot_wait: 25s
           PKR_VAR_ssh_timeout: 120m
-        run: bash .setup/vagrant/base-box/build-base-box.sh -k ${{ inputs.publish_to_cloudflare && '-p "$(date -u +%Y.%m.%d%H%M)"' || '' }}
+        run: bash .setup/vagrant/base-box/build-base-box.sh -u "$UBUNTU_VERSION" -k ${{ inputs.publish_to_cloudflare && '-p "$(date -u +%Y.%m.%d%H%M)"' || '' }}
 
       # The vagrant up test below only runs when not publishing.
       - name: Install Vagrant
@@ -75,11 +81,11 @@ jobs:
           VBoxManage setproperty machinefolder /mnt/vms
           echo "VAGRANT_HOME=/mnt/vms/.vagrant.d" >> "$GITHUB_ENV"
 
-      # LOCAL_BOX=1 makes the Vagrantfile use the box just built in .setup/vagrant/base-box/output.
+      # LOCAL_BOX=<release> makes the Vagrantfile use the box just built in .setup/vagrant/base-box/output.
       - name: Vagrant up with the new box
         if: ${{ !inputs.publish_to_cloudflare }}
         timeout-minutes: 150
-        run: CI=1 LOCAL_BOX=1 vagrant up --no-destroy-on-error
+        run: CI=1 LOCAL_BOX="$UBUNTU_VERSION" vagrant up --no-destroy-on-error
 
       # Provisioning errors don't fail vagrant up (its output is piped through tee), so check the site responds.
       - name: Validate VM
@@ -91,8 +97,8 @@ jobs:
         if: failure()
         run: |
           mkdir -p "$RUNNER_TEMP/diagnostics"
-          VBoxManage controlvm ubuntu-22.04-amd64-base screenshotpng "$RUNNER_TEMP/diagnostics/screen.png" || true
-          VBoxManage showvminfo ubuntu-22.04-amd64-base > "$RUNNER_TEMP/diagnostics/vminfo.txt" || true
+          VBoxManage controlvm "ubuntu-$UBUNTU_VERSION-amd64-base" screenshotpng "$RUNNER_TEMP/diagnostics/screen.png" || true
+          VBoxManage showvminfo "ubuntu-$UBUNTU_VERSION-amd64-base" > "$RUNNER_TEMP/diagnostics/vminfo.txt" || true
           find "$HOME/VirtualBox VMs" -name 'VBox*.log*' -exec cp {} "$RUNNER_TEMP/diagnostics/" \; || true
 
       - uses: actions/upload-artifact@v7
