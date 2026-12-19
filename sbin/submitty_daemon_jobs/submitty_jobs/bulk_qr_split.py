@@ -2,6 +2,7 @@
 
 """Split PDFS by QR code and move images and PDFs to correct folder."""
 
+import json
 import os
 import traceback
 import numpy
@@ -38,6 +39,7 @@ def main(args):
         i = id_index = 0
         page_count = 1
         prev_file = data = "BLANK"
+        confidences = []
         output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr}
         json_file = os.path.join(split_path, "decoded.json")
 
@@ -90,22 +92,17 @@ def main(args):
                     buff += "Found student ID number of '" + data + "' on"
                     buff += " page " + str(page_number) + ", "
                     buff += "Confidences: " + str(confidences) + " "
-                    output[output_filename]["confidences"] = str(confidences)
+                    output[output_filename]["confidences"] = json.dumps(confidences)
 
                 output[output_filename]["id"] = data
                 # save pdf
                 if i != 0 and prev_file != "":
                     output[prev_file]["page_count"] = page_count
-                    # update json file
+                    with open(prev_file, "wb") as out:
+                        pdf_writer.write(out)
+                    output[prev_file]["ready"] = True
+                    # update json file only after the PDF is fully written
                     logger.write_to_json(json_file, output)
-                    with open(prev_file, "wb") as out:
-                        pdf_writer.write(out)
-
-                if id_index == 1:
-                    # correct first pdf's page count and print file
-                    output[prev_file]["page_count"] = page_count
-                    with open(prev_file, "wb") as out:
-                        pdf_writer.write(out)
 
                 # start a new pdf and grab the cover
                 cover_writer = PdfWriter()
@@ -132,6 +129,8 @@ def main(args):
                     output[output_filename] = {}
                     # set the value as blank so a human can check what happened
                     output[output_filename]["id"] = "BLANK"
+                    if use_ocr:
+                        output[output_filename]["confidences"] = json.dumps([])
                     prev_file = output_filename
                     id_index += 1
                     cover_writer = PdfWriter()
@@ -144,6 +143,11 @@ def main(args):
                     page.save(
                         "{}.jpg".format(cover_filename[:-4]), "JPEG", quality=20, optimize=True
                     )
+
+                    # First page has no QR code: page_count starts at 1 globally
+                    # and is incremented below. Reset to 0 so a single-page
+                    # no-QR split reports page_count 1 instead of 2.
+                    page_count = 0
 
                 # add pages to current split_pdf
                 page_count += 1
@@ -158,12 +162,14 @@ def main(args):
         output[prev_file]["id"] = data
         output[prev_file]["page_count"] = page_count
         if use_ocr:
-            output[prev_file]["confidences"] = str(confidences)
+            output[prev_file]["confidences"] = json.dumps(confidences)
 
-        logger.write_to_json(json_file, output)
-
+        # Write the final PDF before marking the split ready so that decoded.json
+        # never advertises a file that isn't fully written yet.
         with open(prev_file, "wb") as out:
             pdf_writer.write(out)
+        output[prev_file]["ready"] = True
+        logger.write_to_json(json_file, output)
         # write the buffer to the log file, so everything is on one line
         logger.write_to_log(log_file_path, buff)
     except Exception:
