@@ -2115,6 +2115,7 @@ ORDER BY {$orderby}",
                                 INNER JOIN (
                                         SELECT gc.g_id, count(*) AS num
                                         FROM gradeable_component AS gc
+                                        WHERE gc.gc_is_peer = {$this->course_db->convertBoolean(false)}
                                         GROUP BY gc.g_id
                                     ) AS component_count ON go.g_id = component_count.g_id
                         WHERE EXISTS (

@@ -1,8 +1,11 @@
 import { buildUrl } from '../../support/utils';
 
 describe('TA grading progress bar', () => {
-    const openGradingPage = (gradeableId) => {
+    const openGradingPage = (gradeableId, badSubmissions) => {
         cy.login('ta3');
+        if (badSubmissions) {
+            cy.setCookie('include_bad_submissions', badSubmissions);
+        }
         cy.visit(['sample', 'gradeable', gradeableId, 'grading', 'details']);
         cy.get('[data-testid="grade-button"]').first().invoke('attr', 'href').then((href) => cy.visit(href));
     };
@@ -14,28 +17,36 @@ describe('TA grading progress bar', () => {
     it('only counts the grader\'s sections, unless the NULL section filter is on', () => {
         // ta3 grades registration sections 1 and 3.
         openGradingPage('grading_homework_pdf');
-        expectProgress(45);
-
+        // By default, only on-time submissions count.
+        expectProgress(38.9);
         cy.setCookie('include_null_section', 'include');
+        cy.reload();
+        expectProgress(47.6);
+
+        cy.setCookie('include_bad_submissions', 'include');
         cy.reload();
         expectProgress(50);
         cy.clearCookie('include_null_section');
+        cy.reload();
+        expectProgress(45);
     });
 
-    it('counts components for on-time submissions', () => {
-        openGradingPage('grading_homework_pdf');
-        cy.setCookie('include_bad_submissions', 'include');
-        cy.reload();
-        // 28 graded components across 18 on-time submissions with 4 components each.
+    it('includes late submissions only when requested for individual gradeables', () => {
+        openGradingPage('grading_homework_pdf', 'omit');
+        // 28 of 72 on-time components, then 36 of 80 overall.
         expectProgress(38.9);
-    });
-
-    it('counts a late team only once, regardless of its number of members', () => {
-        openGradingPage('grading_team_homework');
         cy.setCookie('include_bad_submissions', 'include');
         cy.reload();
-        // Two of six teams are late. Three of the four remaining teams are graded.
+        expectProgress(45);
+    });
+
+    it('includes late teams only when requested, counting each team once', () => {
+        openGradingPage('grading_team_homework', 'omit');
+        // Three of four on-time teams are graded, and five of six overall.
         expectProgress(75);
+        cy.setCookie('include_bad_submissions', 'include');
+        cy.reload();
+        expectProgress(83.3);
     });
 
     describe('grade overrides', () => {
@@ -63,7 +74,7 @@ describe('TA grading progress bar', () => {
         it('ignores an override for a student outside the assigned sections', () => {
             // joness has an active submission in section 2.
             changeOverride('update');
-            openGradingPage('grading_homework_pdf');
+            openGradingPage('grading_homework_pdf', 'include');
             cy.setCookie('include_grade_override', 'include');
             cy.reload();
             expectProgress(45);
