@@ -50,6 +50,7 @@ describe('TA grading progress bar', () => {
     });
 
     describe('grade overrides', () => {
+        let studentId;
         const changeOverride = (action) => {
             cy.login('instructor');
             cy.window().then((win) => {
@@ -57,7 +58,7 @@ describe('TA grading progress bar', () => {
                     method: 'POST',
                     url: buildUrl(['sample', 'grade_override', 'grading_homework_pdf', action]),
                     form: true,
-                    body: { user_id: 'joness', marks: 5, csrf_token: win.csrfToken },
+                    body: { user_id: studentId, marks: 5, csrf_token: win.csrfToken },
                 }).then(({ body }) => {
                     const result = typeof body === 'string' ? JSON.parse(body) : body;
                     expect(result.status).to.equal('success');
@@ -72,12 +73,30 @@ describe('TA grading progress bar', () => {
         });
 
         it('ignores an override for a student outside the assigned sections', () => {
-            // joness has an active submission in section 2.
+            studentId = 'joness'; // Active submission in section 2.
             changeOverride('update');
             openGradingPage('grading_homework_pdf', 'include');
             cy.setCookie('include_grade_override', 'include');
             cy.reload();
             expectProgress(45);
+        });
+
+        it('counts a late override only when both filters include it', () => {
+            studentId = 'hartme'; // Late NULL-section submission with no rubric grades.
+            changeOverride('update');
+            openGradingPage('grading_homework_pdf', 'omit');
+            cy.setCookie('include_null_section', 'include');
+            cy.setCookie('include_grade_override', 'include');
+            cy.reload();
+            expectProgress(47.6);
+
+            cy.setCookie('include_bad_submissions', 'include');
+            cy.reload();
+            // The override adds four graded components to the original 92 of 184.
+            expectProgress(52.2);
+            cy.setCookie('include_grade_override', 'omit');
+            cy.reload();
+            expectProgress(50);
         });
     });
 });
