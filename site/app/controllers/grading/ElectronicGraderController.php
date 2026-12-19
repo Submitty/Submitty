@@ -2063,8 +2063,10 @@ class ElectronicGraderController extends AbstractController {
             $graded = $sum_sections($this->core->getQueries()->getGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $team, $include_withdrawn_students, ($_COOKIE['include_grade_override'] ?? 'omit') === 'include'));
             $non_late_graded = $graded - $sum_sections($late_graded);
         }
-        //multiplies users and the number of components a gradeable has together
-        $total_submitted = $total_submitted * count($gradeable->getNonPeerComponents());
+        // Both graded counts are in components, so use the same unit for both totals.
+        $component_count = count($gradeable->getNonPeerComponents());
+        $total_submitted *= $component_count;
+        $non_late_total_submitted *= $component_count;
         if ($total_submitted === 0) {
             $progress = 100;
         }

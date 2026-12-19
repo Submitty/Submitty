@@ -2090,14 +2090,16 @@ ORDER BY {$orderby}",
         }
         $return = [];
         $params = [$g_id];
+        // Apply the same section and enrollment filters to graded work and overrides.
+        $scope = "";
         $where = "";
         if (count($sections) > 0) {
-            $where = "WHERE active_version > 0 AND ({$section_key} IN " . $this->createParameterList(count($sections)) . ") IS NOT FALSE";
+            $where = "WHERE active_version > 0";
+            $scope = " AND ({$u_or_t}.{$section_key} IN " . $this->createParameterList(count($sections)) . ") IS NOT FALSE";
             $params = array_merge($params, $sections);
         }
-        // if we omit withdrawn students and not on a team gradeable
         if (!$include_withdrawn_students && !$is_team) {
-            $where .= ($where === "" ? "WHERE" : " AND") . " {$u_or_t}.registration_type != 'withdrawn'";
+            $scope .= " AND {$u_or_t}.registration_type != 'withdrawn'";
         }
         // Because go.team_id does not exist right now, only perform override calculations for non-team assignments
         $go_create = "";
@@ -2107,9 +2109,9 @@ ORDER BY {$orderby}",
             $go_create = "LEFT JOIN grade_override AS go ON gd.g_id = go.g_id AND gd.gd_{$user_or_team_id} = go.{$user_or_team_id}";
             $go_check = "AND go.g_id IS NULL AND go.user_id IS NULL";
             $go_select = "UNION ALL
-                        SELECT {$users_or_teams}.{$section_key}, count({$users_or_teams}.*) * component_count.num AS cnt
+                        SELECT u.{$section_key}, count(u.*) * component_count.num AS cnt
                         FROM grade_override AS go
-                                INNER JOIN {$users_or_teams} ON go.{$user_or_team_id} = {$users_or_teams}.{$user_or_team_id} AND go.g_id=?
+                                INNER JOIN users AS u ON go.user_id = u.user_id AND go.g_id=? {$scope}
                                 INNER JOIN (
                                         SELECT gc.g_id, count(*) AS num
                                         FROM gradeable_component AS gc
@@ -2122,8 +2124,8 @@ ORDER BY {$orderby}",
                               AND egv.{$user_or_team_id} = go.{$user_or_team_id}
                               AND egv.active_version > 0
                         )
-                        GROUP BY {$users_or_teams}.{$section_key}, component_count.num";
-            array_push($params, $g_id);
+                        GROUP BY u.{$section_key}, component_count.num";
+            $params = array_merge($params, [$g_id], $sections);
         }
         $this->course_db->query(
             "
@@ -2145,7 +2147,7 @@ FROM (
                         ON gc.gc_id = gcd.gc_id AND gc.gc_is_peer = {$this->course_db->convertBoolean(false)}
                     ) AS gcd ON gcd.gd_id = gd.gd_id
                 WHERE gcd.g_id=? {$go_check}
-        ) AS gd ON {$u_or_t}.{$user_or_team_id} = gd.gd_{$user_or_team_id}
+        ) AS gd ON {$u_or_t}.{$user_or_team_id} = gd.gd_{$user_or_team_id} {$scope}
     {$where}
     GROUP BY {$u_or_t}.{$section_key}
     {$go_select}
@@ -4371,7 +4373,7 @@ ORDER BY {$section_key}",
 
         $this->course_db->query(
             "
-            SELECT gradeable_teams.team_id, count(*) as cnt, {$section_key}
+            SELECT count(DISTINCT gradeable_teams.team_id) as cnt, {$section_key}
             FROM gradeable_teams
             INNER JOIN electronic_gradeable_version
             ON
@@ -4389,38 +4391,12 @@ ORDER BY {$section_key}",
             AND ldc.submission_days_late>ldc.late_day_exceptions
             And ldc.late_days_change =0
             {$where}
-            GROUP BY gradeable_teams.team_id, {$section_key}
-            ORDER BY gradeable_teams.team_id, {$section_key}",
+            GROUP BY {$section_key}",
             $params
         );
 
-        $teamsCounted = [];
         foreach ($this->course_db->rows() as $row) {
-            if ($row[$section_key] === null) {
-                $row[$section_key] = "NULL";
-            }
-            $teamId = $row['team_id'];
-            $section = $row[$section_key];
-            $count = intval($row['cnt']);
-            if (!isset($teamsCounted[$teamId])) {
-                $teamsCounted[$teamId] = [];
-            }
-            $teamsCounted[$teamId][$section] = $count;
-        }
-
-        foreach ($this->course_db->rows() as $row) {
-            $teamId = $row['team_id'];
-            $section = $row[$section_key];
-            // Check if the team exists in $teamsCounted for this section
-            if (isset($teamsCounted[$teamId][$section])) {
-                // Increment the count for this section in $return
-                if (!isset($return[$section])) {
-                    $return[$section] = 1;
-                }
-                else {
-                    $return[$section]++;
-                }
-            }
+            $return[$row[$section_key] ?? 'NULL'] = intval($row['cnt']);
         }
         return $return;
     }
