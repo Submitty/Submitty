@@ -5,7 +5,6 @@ namespace tests\app\controllers\forum;
 use app\controllers\forum\ForumController;
 use app\entities\forum\Category;
 use app\entities\forum\Post;
-use app\entities\forum\PostAttachment;
 use app\entities\forum\Thread;
 use app\entities\UserEntity;
 use app\libraries\Core;
@@ -25,6 +24,7 @@ use tests\BaseUnitTest;
 
 class ForumControllerTester extends BaseUnitTest {
     use PHPMock;
+
     public function tearDown(): void {
         $_POST = [];
         parent::tearDown();
