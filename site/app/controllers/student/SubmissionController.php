@@ -2729,3 +2729,4 @@ class SubmissionController extends AbstractController {
         return JsonResponse::getSuccessResponse($gradeables->toJson());
     }
 }
+}
