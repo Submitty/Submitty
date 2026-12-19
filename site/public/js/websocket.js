@@ -30,6 +30,7 @@ class WebSocketClient {
         this.autoReconnectInterval = (10 + (Math.random() * 11)) * 1000;
         this.maxReconnectInterval = 60000;
         this.connectTimeoutMs = 10000;
+        this.refreshTimeoutMs = 10000;
         this.maxAuthRetries = 3;
         this.authStabilityDelayMs = 3000;
         this.onopen = null;
@@ -46,6 +47,7 @@ class WebSocketClient {
         this.reconnectTimer = null;
         this.connectTimer = null;
         this.stabilityTimer = null;
+        this.refreshTimer = null;
         this.refreshController = null;
         this.reconnectAttempts = 0;
         this.authRetryCount = 0;
@@ -254,6 +256,10 @@ class WebSocketClient {
             clearTimeout(this.stabilityTimer);
             this.stabilityTimer = null;
         }
+        if (this.refreshTimer) {
+            clearTimeout(this.refreshTimer);
+            this.refreshTimer = null;
+        }
         if (this.refreshController) {
             this.refreshController.abort();
             this.refreshController = null;
@@ -299,6 +305,15 @@ class WebSocketClient {
     async refreshWebSocketToken() {
         const controller = new AbortController();
         this.refreshController = controller;
+        let timedOut = false;
+        this.refreshTimer = setTimeout(() => {
+            this.refreshTimer = null;
+            if (this.refreshController === controller) {
+                timedOut = true;
+                controller.abort();
+            }
+        }, this.refreshTimeoutMs);
+
         try {
             // Re-request current page headers so PHP re-issues a fresh WebSocket token cookie.
             const response = await fetch(window.location.href, {
@@ -307,30 +322,52 @@ class WebSocketClient {
                 credentials: 'same-origin',
                 signal: controller.signal,
             });
+            if (this.refreshTimer) {
+                clearTimeout(this.refreshTimer);
+                this.refreshTimer = null;
+            }
             if (this.refreshController !== controller) {
                 return false;
             }
             this.refreshController = null;
             if (!response.ok || response.redirected) {
+                const retryable = !response.redirected
+                    && (response.status === 408 || response.status === 429 || response.status >= 500);
                 const reason = response.redirected
                     ? 'WebSocket token refresh redirected; session may have expired.'
                     : `Failed to refresh WebSocket token: HTTP ${response.status}`;
                 console.error(reason);
-                this.shouldReconnect = false;
                 $('#socket-server-system-message').show();
                 this.setReconnectButtonState(false);
+                if (retryable) {
+                    this.reconnectAttempts++;
+                    this.reconnect(this.page, this.args);
+                }
+                else {
+                    this.shouldReconnect = false;
+                }
                 return false;
             }
             return true;
         }
         catch (exc) {
+            if (this.refreshTimer) {
+                clearTimeout(this.refreshTimer);
+                this.refreshTimer = null;
+            }
             if (this.refreshController === controller) {
                 this.refreshController = null;
             }
-            if (exc && exc.name === 'AbortError') {
+            else if (!timedOut) {
                 return false;
             }
-            console.error(`Failed to refresh WebSocket token: ${exc}`);
+            if (exc && exc.name === 'AbortError' && !timedOut) {
+                return false;
+            }
+            const reason = timedOut
+                ? `Failed to refresh WebSocket token: timed out after ${this.refreshTimeoutMs}ms`
+                : `Failed to refresh WebSocket token: ${exc}`;
+            console.error(reason);
             $('#socket-server-system-message').show();
             this.setReconnectButtonState(false);
             this.reconnectAttempts++;

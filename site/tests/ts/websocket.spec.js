@@ -260,4 +260,112 @@ describe('WebSocketClient', () => {
         await jest.advanceTimersByTimeAsync(0);
         expect(mockSockets).toHaveLength(3);
     });
+
+    test('aborts hung HEAD refresh at deadline, restores button, and schedules recovery', async () => {
+        let fetchSignal;
+        global.fetch.mockImplementationOnce((_, opts) => {
+            fetchSignal = opts.signal;
+            return new Promise((resolve, reject) => {
+                opts.signal.addEventListener('abort', () => {
+                    const err = new Error('The operation was aborted.');
+                    err.name = 'AbortError';
+                    reject(err);
+                });
+            });
+        });
+
+        clientInstance.open('discussion_forum');
+        mockSockets[0].triggerOpen();
+        mockSockets[0].triggerClose(1006);
+
+        clientInstance.manualReconnect();
+        expect($('#socket-reconnect-btn').prop('disabled')).toBe(true);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(fetchSignal.aborted).toBe(false);
+        expect(clientInstance.refreshController).not.toBeNull();
+
+        // Advance to refreshTimeoutMs deadline
+        await jest.advanceTimersByTimeAsync(10000);
+        expect(fetchSignal.aborted).toBe(true);
+        expect(clientInstance.refreshController).toBeNull();
+        expect($('#socket-reconnect-btn').prop('disabled')).toBe(false);
+        expect($('#socket-reconnect-btn').text()).toBe('Reconnect');
+        expect($('#socket-server-system-message').css('display')).not.toBe('none');
+        expect(clientInstance.shouldReconnect).toBe(true);
+
+        // Scheduled backoff retry opens after autoReconnectInterval
+        await jest.advanceTimersByTimeAsync(10000);
+        expect(mockSockets).toHaveLength(2);
+    });
+
+    test('retries temporary HTTP failures without disabling wake recovery', async () => {
+        for (const status of [408, 429, 503]) {
+            mockSockets = [];
+            clientInstance.destroy();
+            clientInstance = new WebSocketClient();
+            clientInstance.autoReconnectInterval = 10000;
+            global.fetch.mockResolvedValueOnce({ ok: false, redirected: false, status });
+
+            clientInstance.open('office_hours_queue');
+            mockSockets[0].triggerOpen();
+            mockSockets[0].triggerMessage({ error: 'Authentication failed' });
+            mockSockets[0].triggerClose(1000);
+
+            await jest.advanceTimersByTimeAsync(1000);
+            expect(clientInstance.shouldReconnect).toBe(true);
+            expect($('#socket-reconnect-btn').prop('disabled')).toBe(false);
+            expect($('#socket-server-system-message').css('display')).not.toBe('none');
+
+            // Wake event should still recover immediately
+            window.dispatchEvent(new Event('online'));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(mockSockets).toHaveLength(2);
+        }
+    });
+
+    test('stops retrying on non-recoverable HTTP errors like 403', async () => {
+        global.fetch.mockResolvedValueOnce({ ok: false, redirected: false, status: 403 });
+
+        clientInstance.open('office_hours_queue');
+        mockSockets[0].triggerOpen();
+        mockSockets[0].triggerMessage({ error: 'Authentication failed' });
+        mockSockets[0].triggerClose(1000);
+
+        await jest.advanceTimersByTimeAsync(1000);
+        expect(clientInstance.shouldReconnect).toBe(false);
+        expect($('#socket-reconnect-btn').prop('disabled')).toBe(false);
+        expect($('#socket-server-system-message').css('display')).not.toBe('none');
+
+        window.dispatchEvent(new Event('online'));
+        await jest.advanceTimersByTimeAsync(10000);
+        expect(mockSockets).toHaveLength(1);
+    });
+
+    test('manualReconnect clears previous refresh deadline timer cleanly', async () => {
+        let firstSignal;
+        global.fetch
+            .mockImplementationOnce((_, opts) => {
+                firstSignal = opts.signal;
+                return new Promise(() => {});
+            })
+            .mockResolvedValueOnce({ ok: true, redirected: false, status: 200 });
+
+        clientInstance.open('discussion_forum');
+        mockSockets[0].triggerOpen();
+        mockSockets[0].triggerClose(1006);
+
+        clientInstance.manualReconnect();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(firstSignal.aborted).toBe(false);
+
+        clientInstance.manualReconnect();
+        expect(firstSignal.aborted).toBe(true);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(mockSockets).toHaveLength(2);
+
+        // Advancing past the first request's 10s deadline must not trigger a retry
+        mockSockets[1].triggerOpen();
+        await jest.advanceTimersByTimeAsync(15000);
+        expect(mockSockets).toHaveLength(2);
+    });
 });

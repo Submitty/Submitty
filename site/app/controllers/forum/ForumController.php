@@ -1262,7 +1262,9 @@ class ForumController extends AbstractController {
             return;
         }
 
-        $this->core->getQueries()->markNotificationAsSeen($user, -2, (string) $thread_id);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') {
+            $this->core->getQueries()->markNotificationAsSeen($user, -2, (string) $thread_id);
+        }
         $this->core->authorizeWebSocketToken(['page' => 'discussion_forum']);
         if ($thread->isMergedThread()) {
             // Redirect merged thread to parent
