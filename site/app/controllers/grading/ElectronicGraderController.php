@@ -1045,7 +1045,7 @@ class ElectronicGraderController extends AbstractController {
         // Default is viewing your sections
         // Limited grader does not have "View All" option
         // If nothing to grade, Instructor will see all sections
-        $view_all = isset($_COOKIE['view']) && $_COOKIE['view'] === 'all';
+        $view_all = ($_COOKIE['grading_view_sections'] ?? '') === 'all';
         $gradeable = $this->tryGetGradeable($gradeable_id);
         $current_user = $this->core->getUser();
         if ($gradeable === false) {
@@ -1641,7 +1641,7 @@ class ElectronicGraderController extends AbstractController {
      * Ex: 13 teams in 3 sections will always give Section 1: 5 teams; Section 2: 4 teams;  Section 3: 4 teams
      */
     #[AccessControl(permission: "grading.electronic.submit_team_form")]
-    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/teams/randomize_rotating")]
+    #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/teams/randomize_rotating", methods: ["POST"])]
     public function randomizeTeamRotatingSections($gradeable_id) {
         $gradeable = $this->tryGetGradeable($gradeable_id);
         if ($gradeable === false) {
@@ -2353,11 +2353,11 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
-        // Check if user has permission to view all peer grades
-        /*if ($all_peers) {
-            $this->core->getOutput()->renderJsonFail('Insufficient permissions to get view peer panel');
+        // Students can only view their own peer grades
+        if ($all_peers && !$grader->accessGrading()) {
+            $this->core->getOutput()->renderJsonFail('Insufficient permissions to view all peer grades');
             return;
-        }*/
+        }
 
         // Get / create the TA grade
         $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
@@ -2395,7 +2395,7 @@ class ElectronicGraderController extends AbstractController {
         //remove non peer component scores from combined score to get the combined peer score
         $combined_peer_score = $combined_score - $ta_graded_gradeable->getTotalTaScore($this->core->getUser());
 
-        // If there is autograding, also send that information TODO: this should be restricted to non-peer
+        // If there is autograding, also send that information (peer graders get it removed below)
         if (count($gradeable->getAutogradingConfig()->getPersonalizedTestcases($submitter)) > 1) {
             // NOTE/REDESIGN FIXME: We might have autograding that is
             // penalty only.  The available positive autograding
@@ -2428,6 +2428,24 @@ class ElectronicGraderController extends AbstractController {
             $response_data['ta_grading_earned'] = $ta_graded_gradeable->getTotalScore(null);
             $response_data['user_group'] = $this->core->getUser()->getGroup();
             $response_data['peer_gradeable'] = false;
+        }
+
+        // Peer graders and students only get grades on peer components
+        if ($response_data['peer_only_grader'] || !$grader->accessGrading()) {
+            foreach ($gradeable->getComponents() as $component) {
+                if (!$component->isPeerComponent()) {
+                    unset($response_data['graded_components'][$component->getId()], $response_data['peer_scores'][$component->getId()]);
+                }
+            }
+            unset(
+                $response_data['ta_grading_earned'],
+                $response_data['auto_grading_total'],
+                $response_data['auto_grading_earned']
+            );
+        }
+        // Students also don't get other graders' comments or the combined peer score
+        if (!$grader->accessGrading()) {
+            unset($response_data['overall_comments'], $response_data['combined_peer_score']);
         }
 
         $response_data['anon_id'] = $graded_gradeable->getSubmitter()->getAnonId($gradeable->getId());
@@ -3217,7 +3235,8 @@ class ElectronicGraderController extends AbstractController {
                 0,
                 false,
                 $peer,
-                $page
+                $page,
+                false
             );
             $component->addMark('No Credit', 0.0, false);
             $this->core->getQueries()->updateGradeable($gradeable);
@@ -4088,11 +4107,32 @@ class ElectronicGraderController extends AbstractController {
             $this->core->getOutput()->renderJsonError("This gradeable is not an electronic file gradeable");
             return null;
         }
-        $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id)->getGradeableId() == $gradeable_id;
+        // Students can only rate the peers who graded their own submission
+        if ($user_id !== $this->core->getUser()->getId()) {
+            $this->core->getOutput()->renderJsonFail("You can only give feedback on your own submission");
+            return null;
+        }
+        $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id);
         if ($graded_gradeable === false) {
             return null;
         }
-        if ($gradeable->setPeerFeedback($this->core->getQueries()->getUserFromAnon($grader_id, $gradeable_id)[$grader_id], $user_id, $feedback)) {
+        $grader_user_id = $this->core->getQueries()->getUserFromAnon($grader_id, $gradeable_id)[$grader_id] ?? null;
+        $grader = $grader_user_id === null ? null : $this->core->getQueries()->getUserById($grader_user_id);
+        $ta_graded_gradeable = $graded_gradeable->getTaGradedGradeable();
+        $graded_by_grader = false;
+        if ($grader !== null && $ta_graded_gradeable !== null) {
+            foreach ($gradeable->getPeerComponents() as $component) {
+                if ($ta_graded_gradeable->getGradedComponent($component, $grader) !== null) {
+                    $graded_by_grader = true;
+                    break;
+                }
+            }
+        }
+        if (!$graded_by_grader) {
+            $this->core->getOutput()->renderJsonFail("Invalid peer grader");
+            return null;
+        }
+        if ($gradeable->setPeerFeedback($grader_user_id, $user_id, $feedback)) {
             $this->core->getOutput()->renderJsonSuccess("Feedback successfully uploaded");
         }
         else {

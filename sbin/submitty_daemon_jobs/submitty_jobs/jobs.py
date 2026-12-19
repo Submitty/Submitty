@@ -5,6 +5,7 @@ Module that contains all of the jobs that the Submitty Daemon can do
 from abc import ABC, abstractmethod
 import os
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -414,6 +415,10 @@ class CreateCourse(AbstractJob):
             if self.job_details[key] in ["", ".", ".."]:
                 return False
             if self.job_details[key] != os.path.basename(self.job_details[key]):
+                return False
+        # the term and course are part of the course's paths and database name
+        for key in ["semester", "course"]:
+            if not re.fullmatch(r"[a-z0-9_]+", self.job_details[key]):
                 return False
         return True
 
