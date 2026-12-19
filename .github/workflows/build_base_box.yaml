@@ -1,0 +1,80 @@
+name: Build Base Box
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BOX_NAME: SubmittyBot/ubuntu22-base
+  R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+  R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+  R2_BUCKET: ${{ secrets.R2_BUCKET }}
+  R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+
+jobs:
+  amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-packer@v3
+        with:
+          version: latest
+
+      # Install Oracle's .deb directly rather than through their apt repo, whose signing key URL returns 410 on CI.
+      - name: Install VirtualBox
+        env:
+          VBOX_VERSION: 7.1.18
+          VBOX_DEB: virtualbox-7.1_7.1.18-173720~Ubuntu~noble_amd64.deb
+        run: |
+          cd "$RUNNER_TEMP"
+          BASE=https://download.virtualbox.org/virtualbox/$VBOX_VERSION
+          curl -fsSLO "$BASE/$VBOX_DEB"
+          curl -fsSL "$BASE/SHA256SUMS" | grep -F "*$VBOX_DEB" | sed 's/ \*/  /' | sha256sum -c -
+          sudo apt-get update
+          sudo apt-get install -y "linux-headers-$(uname -r)" "./$VBOX_DEB"
+          VBoxManage --version
+
+      # VirtualBox can't use VT-x while KVM holds it.
+      - name: Unload KVM
+        run: sudo modprobe -r kvm_intel kvm_amd kvm || true
+
+      - name: Build and publish box
+        env:
+          PKR_VAR_cpus: 4
+          PKR_VAR_memory: 8192
+          PKR_VAR_boot_wait: 25s
+          PKR_VAR_ssh_timeout: 120m
+        run: bash .setup/vagrant/base-box/build-base-box.sh -k -p "$(date -u +%Y.%m.%d%H%M)"
+
+      # -k leaves the VM running on failure, so capture what its screen shows and VirtualBox's logs.
+      - name: Collect VM diagnostics
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/diagnostics"
+          VBoxManage controlvm ubuntu-22.04-amd64-base screenshotpng "$RUNNER_TEMP/diagnostics/screen.png" || true
+          VBoxManage showvminfo ubuntu-22.04-amd64-base > "$RUNNER_TEMP/diagnostics/vminfo.txt" || true
+          find "$HOME/VirtualBox VMs" -name 'VBox*.log*' -exec cp {} "$RUNNER_TEMP/diagnostics/" \; || true
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: amd64-vm-diagnostics
+          path: ${{ runner.temp }}/diagnostics
+
+  notify-failure:
+    needs: amd64
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send zulip message on failure
+        run: |
+          curl -X POST https://submitty.zulipchat.com/api/v1/messages -u ${{ secrets.ZULIP_AUTHENTICATION }} \
+            --data-urlencode 'type=stream' \
+            --data-urlencode 'to=Submitty Developer Studio' \
+            --data-urlencode 'topic=Vagrant Up Failures' \
+            --data-urlencode 'content=The Build Base Box Github Action has failed, this means the base box was not updated, and requires attention. View here: https://github.com/Submitty/Submitty/actions/runs/${{ github.run_id }}'
