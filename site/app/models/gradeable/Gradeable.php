@@ -570,14 +570,26 @@ class Gradeable extends AbstractModel {
         $bad_rows = [];
         $self_grade_rows = [];
         foreach ($input as $row_num => $vals) {
-            if ($this->core->getQueries()->getUserById($vals["student"]) === null) {
-                array_push($bad_rows, ($vals["student"]));
+            if (
+                !isset($vals["student"])
+                || $vals["student"] === ''
+                || !isset($vals["grader"])
+                || $vals["grader"] === ''
+            ) {
+                array_push($bad_rows, "Row " . ($row_num + 1));
+                continue;
             }
-            if ($this->core->getQueries()->getUserById($vals["grader"]) === null) {
-                array_push($bad_rows, ($vals["grader"]));
+            $student = (string) $vals["student"];
+            $grader = (string) $vals["grader"];
+
+            if ($this->core->getQueries()->getUserById($student) === null) {
+                array_push($bad_rows, $student);
             }
-            if ($vals["grader"] === $vals["student"]) {
-                array_push($self_grade_rows, ($vals["grader"]));
+            if ($this->core->getQueries()->getUserById($grader) === null) {
+                array_push($bad_rows, $grader);
+            }
+            if ($grader === $student) {
+                array_push($self_grade_rows, $grader);
             }
         }
         if (!empty($bad_rows) || !empty($self_grade_rows)) {
@@ -2266,7 +2278,7 @@ class Gradeable extends AbstractModel {
         if ($this->allowed_minutes === null) {
             return null;
         }
-        if (empty($this->allowed_minutes_overrides) || $this->allowed_minutes_overrides === null) {
+        if (empty($this->allowed_minutes_overrides)) {
             return $this->allowed_minutes;
         }
         if (isset($this->allowed_minutes_overrides[$user->getId()])) {
@@ -2347,7 +2359,7 @@ class Gradeable extends AbstractModel {
         if (is_null($autograding_config)) {
             return false;
         }
-        return !empty($autograding_config->getLeaderboards());
+        return $autograding_config->getLeaderboards() !== [];
     }
 
     public function getId(): string {
