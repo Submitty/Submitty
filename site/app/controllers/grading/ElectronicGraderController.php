@@ -736,7 +736,7 @@ class ElectronicGraderController extends AbstractController {
         }
         else {
             $num_submitted = $this->core->getQueries()->getTotalSubmittedUserCountByGradingSections($gradeable_id, $sections, $section_key, $include_withdrawn_students);
-            $late_submitted = $this->core->getQueries()->getBadUserSubmissionsByGradingSection($gradeable_id, $sections, $section_key, $include_withdrawn_students);
+            $late_submitted = $this->core->getQueries()->getBadUserSubmissionsByGradingSection($gradeable_id, $sections, $section_key);
         }
 
         $grading_sections = $sections;
@@ -757,7 +757,7 @@ class ElectronicGraderController extends AbstractController {
             $bad_submissions_cookie = $_COOKIE['include_bad_submissions'] ?? 'omit';
             $null_section_cookie = $_COOKIE['include_null_section'] ?? 'omit';
             $graded_components = $this->core->getQueries()->getGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $gradeable->isTeamAssignment(), $include_withdrawn_students, $override_cookie === 'include');
-            $late_components = $this->core->getQueries()->getGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $gradeable->isTeamAssignment(), $include_withdrawn_students, $override_cookie === 'include', only_bad: true);
+            $late_components = $this->core->getQueries()->getBadGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $gradeable->isTeamAssignment(), $include_withdrawn_students, $override_cookie === 'include');
             $component_averages = $this->core->getQueries()->getAverageComponentScores($gradeable_id, $section_key, $gradeable->isTeamAssignment(), $bad_submissions_cookie, $null_section_cookie, $include_withdrawn_students);
             $autograded_average = $this->core->getQueries()->getAverageAutogradedScores($gradeable_id, $section_key, $gradeable->isTeamAssignment(), $bad_submissions_cookie, $null_section_cookie, $include_withdrawn_students);
             $testcase_averages = $this->core->getQueries()->getAverageAutogradingTestcaseScores($gradeable_id, $section_key, $gradeable->isTeamAssignment(), $bad_submissions_cookie, $null_section_cookie, $include_withdrawn_students);
@@ -950,7 +950,7 @@ class ElectronicGraderController extends AbstractController {
                     if (isset($graded_components[$key])) {
                         // Clamp to total components if unsubmitted assignment is graded for whatever reason
                         $sections[$key]['graded_components'] = $graded_components[$key];
-                        $sections[$key]['non_late_graded_components'] = $graded_components[$key] - ($late_components[$key] ?? 0);
+                        $sections[$key]['non_late_graded_components'] = $graded_components[$key] - $late_components[$key];
                         $sections[$key]['ta_graded_components'] = min(intval($graded_components[$key]), $sections[$key]['total_components']);
                     }
                     if (isset($verified_components[$key])) {
@@ -1889,6 +1889,10 @@ class ElectronicGraderController extends AbstractController {
             $this->core->redirect($this->core->buildCourseUrl());
         }
         $peer = $gradeable->hasPeerComponent() && $this->core->getUser()->getGroup() == User::GROUP_STUDENT;
+        $team = $gradeable->isTeamAssignment();
+        if ($gradeable->hasPeerComponent() && $this->core->getUser()->getGroup() == User::GROUP_STUDENT) {
+            $peer = true;
+        }
         $blind_grading = $this->amIBlindGrading($gradeable, $this->core->getUser(), $peer);
 
         // If $who_id is empty string then this request came from the TA grading interface navigation buttons
@@ -1983,18 +1987,89 @@ class ElectronicGraderController extends AbstractController {
         $this->core->getOutput()->addBreadcrumb("{$gradeable->getTitle()} Grading", $gradeableUrl);
         $indexUrl = $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'details']);
         $this->core->getOutput()->addBreadcrumb('Grading Interface ' . GradingOrder::getGradingOrderMessage($sort, $direction));
+        $graded = 0;
+        $total = 0;
+        $total_submitted = 0;
+        $non_late_total_submitted = 0;
+        $non_late_graded = 0;
+        $include_withdrawn_students = ($_COOKIE['include_withdrawn_students'] ?? 'omit') === 'include';
+        $include_null_section = ($_COOKIE['include_null_section'] ?? 'omit') === 'include';
+        $include_grade_override = ($_COOKIE['include_grade_override'] ?? 'omit') === 'include';
+        // The section counts also include students with no section (NULL), who aren't in
+        // the grader's sections, so leave them out unless the NULL section filter is on,
+        // like the grading stats page does
+        $sum_sections = function (array $counts) use ($include_null_section): int {
+            if (!$include_null_section) {
+                unset($counts['NULL']);
+            }
+            return array_sum($counts);
+        };
+
+        // Assure late day cache is calculated
         $this->core->getQueries()->generateLateDayCacheForUsers();
-        $grader = $this->core->getUser();
-        $fraction = $peer
-            ? $gradeable->getAssignedPeerGradingProgress($grader)
-            : $gradeable->getTaGradingProgress(
-                $grader,
-                ($_COOKIE['include_bad_submissions'] ?? 'omit') === 'include',
-                ($_COOKIE['include_null_section'] ?? 'omit') === 'include',
-                ($_COOKIE['include_withdrawn_students'] ?? 'omit') === 'include',
-                ($_COOKIE['include_grade_override'] ?? 'omit') === 'include'
-            );
-        $progress = is_nan($fraction) ? 100 : round($fraction * 100, 1);
+        $section_key = ($gradeable->isGradeByRegistration() ? 'registration_section' : 'rotating_section');
+        if ($peer) {
+            $total = $gradeable->getPeerGradeSet();
+            $graded = $this->core->getQueries()->getNumGradedPeerComponents($gradeable->getId(), $this->core->getUser()->getId()) / count($gradeable->getPeerComponents());
+            $non_late_total_submitted = $total_submitted;
+            $non_late_graded = $graded;
+        }
+        elseif ($gradeable->isGradeByRegistration()) {
+            $sections = $this->core->getUser()->getGradingRegistrationSections();
+            if ($this->core->getAccess()->canI("grading.electronic.grade.if_no_sections_exist") && $sections == null) {
+                $sections = $this->core->getQueries()->getRegistrationSections();
+                for ($i = 0; $i < count($sections); $i++) {
+                    $sections[$i] = $sections[$i]['sections_registration_id'];
+                }
+            }
+            if ($team) {
+                $graded = $sum_sections($this->core->getQueries()->getGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $team, $include_withdrawn_students, $include_grade_override));
+                $total = $sum_sections($this->core->getQueries()->getTotalTeamCountByGradingSections($gradeable_id, $sections, $section_key));
+                $total_submitted = $sum_sections($this->core->getQueries()->getSubmittedTeamCountByGradingSections($gradeable_id, $sections, $section_key));
+                $late_submitted = $this->core->getQueries()->getBadTeamSubmissionsByGradingSection($gradeable_id, $sections, $section_key);
+                $non_late_total_submitted = $total_submitted - $sum_sections($late_submitted);
+                $late_graded = $this->core->getQueries()->getBadGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $gradeable->isTeamAssignment(), $include_withdrawn_students, $include_grade_override);
+                $non_late_graded = $graded - $sum_sections($late_graded);
+            }
+            else {
+                $graded = $sum_sections($this->core->getQueries()->getGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $team, $include_withdrawn_students, $include_grade_override));
+                $total = $sum_sections($this->core->getQueries()->getTotalUserCountByGradingSections($sections, $section_key, $include_withdrawn_students));
+                $total_submitted = $sum_sections($this->core->getQueries()->getTotalSubmittedUserCountByGradingSections($gradeable_id, $sections, $section_key, $include_withdrawn_students));
+                $late_submitted = $this->core->getQueries()->getBadUserSubmissionsByGradingSection($gradeable_id, $sections, $section_key, $include_withdrawn_students);
+                $non_late_total_submitted = $total_submitted - $sum_sections($late_submitted);
+                $late_graded = $this->core->getQueries()->getBadGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $gradeable->isTeamAssignment(), $include_withdrawn_students, $include_grade_override);
+
+                $non_late_graded = $graded - $sum_sections($late_graded);
+            }
+        }
+        else {
+            $sections = $this->core->getQueries()->getRotatingSectionsForGradeableAndUser($gradeable_id, $this->core->getUser()->getId());
+            if ($this->core->getAccess()->canI("grading.electronic.grade.if_no_sections_exist") && $sections == null) {
+                $sections = $this->core->getQueries()->getRotatingSections();
+                for ($i = 0; $i < count($sections); $i++) {
+                    $sections[$i] = $sections[$i]['sections_rotating_id'];
+                }
+            }
+            if ($team) {
+                //$total = array_sum($this->core->getQueries()->getTotalTeamCountByGradingSections($gradeable_id, $sections, 'rotating_section'));
+                $late_submitted = $this->core->getQueries()->getBadTeamSubmissionsByGradingSection($gradeable_id, $sections, $section_key);
+                $total_submitted = $sum_sections($this->core->getQueries()->getSubmittedTeamCountByGradingSections($gradeable_id, $sections, $section_key));
+            }
+            else {
+                $late_submitted = $this->core->getQueries()->getBadUserSubmissionsByGradingSection($gradeable_id, $sections, $section_key, $include_withdrawn_students);
+                $total_submitted = $sum_sections($this->core->getQueries()->getTotalSubmittedUserCountByGradingSections($gradeable->getId(), $sections, $section_key, $include_withdrawn_students));
+            }
+            $late_graded = $this->core->getQueries()->getBadGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $gradeable->isTeamAssignment(), $include_withdrawn_students, $include_grade_override);
+            $non_late_total_submitted = $total_submitted - $sum_sections($late_submitted);
+            $graded = $sum_sections($this->core->getQueries()->getGradedComponentsCountByGradingSections($gradeable_id, $sections, $section_key, $team, $include_withdrawn_students, $include_grade_override));
+            $non_late_graded = $graded - $sum_sections($late_graded);
+        }
+        if (($_COOKIE['include_bad_submissions'] ?? 'omit') !== 'include') {
+            $graded = $non_late_graded;
+            $total_submitted = $non_late_total_submitted;
+        }
+        $total_submitted *= count($gradeable->getNonPeerComponents());
+        $progress = $total_submitted === 0 ? 100 : round(($graded / $total_submitted) * 100, 1);
 
         if (!$this->core->getAccess()->canI("grading.electronic.grade", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) {
             $this->core->addErrorMessage("ERROR: You do not have access to grade the requested student.");

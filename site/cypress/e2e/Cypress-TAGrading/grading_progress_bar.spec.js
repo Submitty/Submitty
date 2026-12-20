@@ -73,7 +73,7 @@ describe('TA grading progress bar', () => {
         });
 
         it('ignores an override for a student outside the assigned sections', () => {
-            studentId = 'joness'; // Active submission in section 2.
+            studentId = 'joness';
             changeOverride('update');
             openGradingPage('grading_homework_pdf', 'include');
             cy.setCookie('include_grade_override', 'include');
@@ -82,7 +82,7 @@ describe('TA grading progress bar', () => {
         });
 
         it('counts a late override only when both filters include it', () => {
-            studentId = 'hartme'; // Late NULL-section submission with no rubric grades.
+            studentId = 'hartme';
             changeOverride('update');
             openGradingPage('grading_homework_pdf', 'omit');
             cy.setCookie('include_null_section', 'include');
@@ -92,7 +92,6 @@ describe('TA grading progress bar', () => {
 
             cy.setCookie('include_bad_submissions', 'include');
             cy.reload();
-            // The override adds four graded components to the original 92 of 184.
             expectProgress(52.2);
             cy.setCookie('include_grade_override', 'omit');
             cy.reload();

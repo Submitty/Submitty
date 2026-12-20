@@ -1631,47 +1631,87 @@ class Gradeable extends AbstractModel {
       * @return float The percentage (0 to 1) of grading completed or NAN if none required
       */
     public function getTaGradingProgress(User $grader, bool $include_bad_submissions, bool $include_null_section, bool $include_withdrawn_students, bool $include_grade_override = true) {
-        $queries = $this->core->getQueries();
-        $registration = $this->isGradeByRegistration();
-        $section_key = $registration ? 'registration_section' : 'rotating_section';
-        $sections = $registration
-            ? $grader->getGradingRegistrationSections()
-            : $queries->getRotatingSectionsForGradeableAndUser($this->getId(), $grader->getId());
-        if ($sections === [] && $this->core->getAccess()->canI("grading.electronic.grade.if_no_sections_exist")) {
-            $sections = $registration
-                ? array_column($queries->getRegistrationSections(), 'sections_registration_id')
-                : array_column($queries->getRotatingSections(), 'sections_rotating_id');
+        //This code is taken from the ElectronicGraderController, it used to calculate the TA percentage.
+        $total_users = [];
+        $graded_components = [];
+        if ($this->isGradeByRegistration()) {
+            $sections = $grader->getGradingRegistrationSections();
+            if ($this->core->getAccess()->canI("grading.electronic.grade.if_no_sections_exist") && $sections === []) {
+                $sections = $this->core->getQueries()->getRegistrationSections();
+                foreach ($sections as $i => $section) {
+                    $sections[$i] = $section['sections_registration_id'];
+                }
+            }
+            $section_key = 'registration_section';
         }
-        if ($sections === []) {
-            return NAN;
+        else {
+            if (!$grader->accessFullGrading()) {
+                $sections = $this->core->getQueries()->getRotatingSectionsForGradeableAndUser($this->getId(), $grader->getId());
+            }
+            else {
+                $sections = $this->core->getQueries()->getRotatingSections();
+                foreach ($sections as $i => $section) {
+                    $sections[$i] = $section['sections_rotating_id'];
+                }
+            }
+            $section_key = 'rotating_section';
         }
-
-        $id = $this->getId();
-        $team = $this->isTeamAssignment();
-        $submitted = $team
-            ? $queries->getSubmittedTeamCountByGradingSections($id, $sections, $section_key)
-            : $queries->getTotalSubmittedUserCountByGradingSections($id, $sections, $section_key, $include_withdrawn_students);
-        $graded = $queries->getGradedComponentsCountByGradingSections($id, $sections, $section_key, $team, $include_withdrawn_students, $include_grade_override);
+        $num_submitted = [];
         $late_submitted = [];
         $late_graded = [];
-        if (!$include_bad_submissions) {
-            $late_submitted = $team
-                ? $queries->getBadTeamSubmissionsByGradingSection($id, $sections, $section_key)
-                : $queries->getBadUserSubmissionsByGradingSection($id, $sections, $section_key, $include_withdrawn_students);
-            $late_graded = $queries->getGradedComponentsCountByGradingSections($id, $sections, $section_key, $team, $include_withdrawn_students, $include_grade_override, only_bad: true);
+        if (count($sections) > 0) {
+            if ($this->isTeamAssignment()) {
+                $total_users = $this->core->getQueries()->getTotalTeamCountByGradingSections($this->getId(), $sections, $section_key);
+                $graded_ta_components = $this->core->getQueries()->getGradedComponentsCountByGradingSections($this->getId(), $sections, $section_key, $this->isTeamAssignment(), $include_withdrawn_students, $include_grade_override);
+                $num_submitted = $this->core->getQueries()->getTotalSubmittedTeamCountByGradingSections($this->getId(), $sections, $section_key);
+                $late_submitted = $this->core->getQueries()->getBadTeamSubmissionsByGradingSection($this->getId(), $sections, $section_key);
+                $late_graded = $this->core->getQueries()->getBadGradedComponentsCountByGradingSections($this->getId(), $sections, $section_key, $this->isTeamAssignment(), $include_withdrawn_students);
+            }
+            else {
+                $total_users = $this->core->getQueries()->getTotalUserCountByGradingSections($sections, $section_key, $include_withdrawn_students);
+                $graded_ta_components = $this->core->getQueries()->getGradedComponentsCountByGradingSections($this->getId(), $sections, $section_key, $this->isTeamAssignment(), $include_withdrawn_students, $include_grade_override);
+                $num_submitted = $this->core->getQueries()->getTotalSubmittedUserCountByGradingSections($this->getId(), $sections, $section_key, $include_withdrawn_students);
+                $late_submitted = $this->core->getQueries()->getBadUserSubmissionsByGradingSection($this->getId(), $sections, $section_key);
+                $late_graded = $this->core->getQueries()->getBadGradedComponentsCountByGradingSections($this->getId(), $sections, $section_key, $this->isTeamAssignment(), $include_withdrawn_students);
+            }
         }
 
-        $submission_count = 0;
-        $graded_count = 0;
-        foreach ($submitted as $key => $count) {
-            if ($key === 'NULL' && !$include_null_section) {
+        $num_ta_components = $this->core->getQueries()->getTaComponentCount($this->getId());
+        $sections = [];
+        if (count($total_users) > 0) {
+            foreach ($num_submitted as $key => $value) {
+                $sections[$key] = [
+                    'total_ta_components' => $value * $num_ta_components,
+                    'graded_ta_components' => 0,
+                    'non_late_total_ta_components' => ($value - ($late_submitted[$key] ?? 0)) * $num_ta_components,
+                    'non_late_graded_ta_components' => 0
+                ];
+                if (isset($graded_ta_components[$key])) {
+                    // Clamp to total components if unsubmitted assignment is graded for whatever reason
+                    $sections[$key]['graded_ta_components'] = min(intval($graded_ta_components[$key]), $sections[$key]['total_ta_components']);
+                    $sections[$key]['non_late_graded_ta_components'] = $graded_ta_components[$key] - $late_graded[$key];
+                }
+            }
+        }
+        $ta_components_graded = 0;
+        $ta_components_total = 0;
+        foreach ($sections as $key => $section) {
+            if ($key === "NULL" && !$include_null_section) {
                 continue;
             }
-            $submission_count += $count - ($late_submitted[$key] ?? 0);
-            $graded_count += ($graded[$key] ?? 0) - ($late_graded[$key] ?? 0);
+            if ($include_bad_submissions) {
+                $ta_components_graded += $section['graded_ta_components'];
+                $ta_components_total += $section['total_ta_components'];
+            }
+            else {
+                $ta_components_graded += $section['non_late_graded_ta_components'];
+                $ta_components_total += $section['non_late_total_ta_components'];
+            }
         }
-        $total = $submission_count * $queries->getTaComponentCount($id);
-        return $total === 0 ? NAN : $graded_count / $total;
+        if ($ta_components_total === 0) {
+            return NAN;
+        }
+        return $ta_components_graded / $ta_components_total;
     }
 
     /**

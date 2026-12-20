@@ -151,14 +151,14 @@ class ElectronicGraderView extends AbstractView {
             $graded_total = $num_components > 0 ? round($graded / $num_components, 2) : 0;
             $non_late_graded_total = $num_components > 0 ? round($non_late_graded / $num_components, 2) : 0;
             if ($submitted_total > 0) {
-                $total_grading_percentage =  number_format(($graded / ($submitted_total * $num_components)) * 100, 1);
+                $total_grading_percentage =  number_format(($graded_total / $submitted_total ) * 100, 1);
             }
             else {
                 $total_grading_percentage = 0;
             }
 
             if ($non_late_submitted_total > 0) {
-                $non_late_total_grading_percentage =  number_format(($non_late_graded / ($non_late_submitted_total * $num_components)) * 100, 1);
+                $non_late_total_grading_percentage =  number_format(($non_late_graded_total / $non_late_submitted_total ) * 100, 1);
             }
             else {
                 $non_late_total_grading_percentage = 0;
@@ -231,10 +231,10 @@ class ElectronicGraderView extends AbstractView {
             foreach ($sections as $key => &$section) {
                 $non_peer_components_count = count($gradeable->getNonPeerComponents());
                 $non_zero_non_peer_components_count = $non_peer_components_count !== 0 ? $non_peer_components_count : 1;
-                $section['graded'] = round($section['graded_components'] / $non_zero_non_peer_components_count, 2);
+                $section['graded'] = round($section['graded_components'] / $non_zero_non_peer_components_count, 1);
                 $section['verified'] = round($section['verified_components'] / $non_zero_non_peer_components_count, 1);
                 $section['total'] = $section['total_components'];
-                $section['non_late_graded'] = round($section['non_late_graded_components'] / $non_zero_non_peer_components_count, 2);
+                $section['non_late_graded'] = round($section['non_late_graded_components'] / $non_zero_non_peer_components_count, 1);
                 $section['non_late_verified'] = round($section['non_late_verified_components'] / $non_zero_non_peer_components_count, 1);
                 $section['non_late_total'] = $section['non_late_total_components'];// / $non_zero_non_peer_components_count;
 
@@ -243,7 +243,7 @@ class ElectronicGraderView extends AbstractView {
                     $section['verified_percentage'] = 0;
                 }
                 else {
-                    $section['percentage'] = number_format(($section['graded_components'] / ($section['total'] * $non_zero_non_peer_components_count)) * 100, 1);
+                    $section['percentage'] = number_format(($section['graded'] / $section['total']) * 100, 1);
                     $section['verified_percentage'] = number_format(($section['verified'] / $section['total']) * 100, 1);
                 }
 
@@ -252,7 +252,7 @@ class ElectronicGraderView extends AbstractView {
                     $section['non_late_verified_percentage'] = 0;
                 }
                 else {
-                    $section['non_late_percentage'] = number_format(($section['non_late_graded_components'] / ($section['non_late_total'] * $non_zero_non_peer_components_count)) * 100, 1);
+                    $section['non_late_percentage'] = number_format(($section['non_late_graded'] / $section['non_late_total']) * 100, 1);
                     $section['non_late_verified_percentage'] = number_format(($section['non_late_verified'] / $section['non_late_total']) * 100, 1);
                 }
             }
