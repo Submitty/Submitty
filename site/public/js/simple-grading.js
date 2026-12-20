@@ -209,41 +209,39 @@ function applyCheckpointVisual(elem, score) {
     }
 }
 
+function settleCheckpointCell(elem, score, grader, date) {
+    elem.data('score', score);
+    elem.attr('data-score', score);
+    elem.data('grader', grader);
+    elem.attr('data-grader', grader);
+    elem.data('date', date);
+    elem.attr('data-date', date);
+    elem.find('.simple-grade-grader').text(grader);
+    elem.find('.simple-grade-date').text(date);
+    applyCheckpointVisual(elem, score);
+    elem.find('.fa-hourglass').css('visibility', 'hidden');
+}
+
 function flushCheckpointQueue(queueKey) {
     const queue = checkpointUpdateQueues.get(queueKey);
-    if (!queue || queue.inFlight || queue.pending.size === 0) {
+    if (!queue || queue.inFlightCompId !== null || queue.pending.size === 0) {
         return;
     }
 
-    queue.inFlight = true;
+    const [compId, entry] = queue.pending.entries().next().value;
+    queue.pending.delete(compId);
+    queue.inFlightCompId = compId;
 
-    const batchEntries = Array.from(queue.pending.entries());
-    queue.pending.clear();
-
-    const old_scores = {};
-    const new_scores = {};
-
-    for (const [compId, entry] of batchEntries) {
-        old_scores[compId] = entry.oldScore;
-        new_scores[compId] = entry.newScore;
-        entry.elem.data('hasPendingUpdate', false);
-        entry.elem.data('unresolvedMessages', (entry.elem.data('unresolvedMessages') ?? 0) + 1);
-    }
+    const old_scores = { [compId]: entry.oldScore };
+    const new_scores = { [compId]: entry.newScore };
 
     function errorCheckbox() {
-        for (const [compId, entry] of batchEntries) {
-            const elem = entry.elem;
-            if (queue.pending.has(compId)) {
-                queue.pending.delete(compId);
-                elem.data('hasPendingUpdate', false);
-            }
-            const remaining = Math.max(0, (elem.data('unresolvedMessages') ?? 1) - 1);
-            elem.data('unresolvedMessages', remaining);
-            elem.removeClass('simple-full-credit simple-half-credit');
-            elem.addClass('simple-save-error');
-            elem.find('.fa-hourglass').css('visibility', 'hidden');
-        }
-        queue.inFlight = false;
+        const elem = entry.elem;
+        queue.pending.delete(compId);
+        elem.removeClass('simple-full-credit simple-half-credit');
+        elem.addClass('simple-save-error');
+        elem.find('.fa-hourglass').css('visibility', 'hidden');
+        queue.inFlightCompId = null;
         flushCheckpointQueue(queueKey);
     }
 
@@ -263,8 +261,14 @@ function flushCheckpointQueue(queueKey) {
                 errorCheckbox();
                 return;
             }
+            queue.inFlightCompId = null;
+            if (!queue.pending.has(compId)) {
+                const isRemoving = entry.newScore === 0;
+                const grader = isRemoving ? '' : ($('#data-table').data('current-grader') ?? '');
+                const date = isRemoving ? '' : returned_date;
+                settleCheckpointCell(entry.elem, entry.newScore, grader, date);
+            }
             updateVisibility();
-            queue.inFlight = false;
             flushCheckpointQueue(queueKey);
         },
         errorCheckbox,
@@ -296,7 +300,7 @@ function updateCheckpointCells(elems, scores, no_cookie) {
     let queue = checkpointUpdateQueues.get(queueKey);
     if (!queue) {
         queue = {
-            inFlight: false,
+            inFlightCompId: null,
             pending: new Map(),
             g_id: g_id,
             user_id: user_id,
@@ -354,12 +358,16 @@ function updateCheckpointCells(elems, scores, no_cookie) {
             if (existing) {
                 existing.newScore = score;
                 existing.elem = elem;
-                if (existing.newScore === existing.oldScore && (elem.data('unresolvedMessages') ?? 0) > 0) {
+                if (existing.newScore === existing.oldScore) {
                     queue.pending.delete(compId);
-                    elem.data('hasPendingUpdate', false);
-                }
-                else {
-                    elem.data('hasPendingUpdate', true);
+                    if (queue.inFlightCompId !== compId) {
+                        settleCheckpointCell(
+                            elem,
+                            score,
+                            elem.attr('data-grader') ?? '',
+                            elem.attr('data-date') ?? '',
+                        );
+                    }
                 }
             }
             else {
@@ -368,7 +376,6 @@ function updateCheckpointCells(elems, scores, no_cookie) {
                     oldScore: oldScore,
                     newScore: score,
                 });
-                elem.data('hasPendingUpdate', true);
             }
         }
     });
@@ -437,6 +444,15 @@ function minimizeHeight(el) {
 }
 
 function setupCheckboxCells() {
+    window.addEventListener('beforeunload', (event) => {
+        const hasUnsaved = Array.from(checkpointUpdateQueues.values())
+            .some((queue) => queue.inFlightCompId !== null || queue.pending.size > 0);
+        if (hasUnsaved) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+
     // jQuery for the elements with the class cell-grade (those in the component columns)
     $('#data-table').on('click', 'td.cell-grade', function () {
         updateCheckpointCells(this);
@@ -984,32 +1000,18 @@ function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date)
         // otherwise it is a checkpoint
         else {
             const elem = $(`#cell-${split_id[1]}-${split_id[2]}-${elem_id}`);
-
-            // If the user clicked multiple times, only show the result of their last click
-            // by discarding intermediate updates
-            const unresolvedMessages = elem.data('unresolvedMessages') ?? 0;
-            if (unresolvedMessages > 0) {
-                elem.data('unresolvedMessages', unresolvedMessages - 1);
-                if (unresolvedMessages - 1 > 0 || elem.data('hasPendingUpdate')) {
-                    return;
-                }
-            }
-            else if (elem.data('hasPendingUpdate')) {
+            if (elem.length === 0) {
                 return;
             }
 
-            const score = parseFloat(value);
-            elem.data('score', score);
-            elem.attr('data-score', score);
-            elem.data('grader', grader);
-            elem.attr('data-grader', grader);
-            elem.data('date', date);
-            elem.attr('data-date', date);
-            elem.find('.simple-grade-grader').text(grader);
-            elem.find('.simple-grade-date').text(date);
+            // Preserve optimistic local state until our own in-flight/queued save settles
+            const queue = checkpointUpdateQueues.get(`${tr_elem.data('gradeable')}:${tr_elem.data('user')}`);
+            const compId = elem.data('id');
+            if (queue && (queue.inFlightCompId === compId || queue.pending.has(compId))) {
+                return;
+            }
 
-            applyCheckpointVisual(elem, score);
-            elem.find('.fa-hourglass').css('visibility', 'hidden');
+            settleCheckpointCell(elem, parseFloat(value), grader, date);
         }
     }
 }
