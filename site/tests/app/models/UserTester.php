@@ -379,4 +379,55 @@ class UserTester extends \PHPUnit\Framework\TestCase {
             $this->assertSame(['$field: \'invalid_field\'', '$data: \'blah\''], $exc->getDetails());
         }
     }
+
+    public function testGetAnonIdRereadsPersistedAliasAndCachesIt(): void {
+        $queries = $this->createMock(\app\libraries\database\DatabaseQueries::class);
+        $this->core->method('getQueries')->willReturn($queries);
+        $queries->expects($this->exactly(2))
+            ->method('getAnonId')
+            ->with('student_race', 'hw1')
+            ->willReturnOnConsecutiveCalls([], ['student_race' => 'winningAnon1234']);
+        $queries->expects($this->once())
+            ->method('getAllAnonIdsByGradeable')
+            ->with('hw1')
+            ->willReturn([['anon_id' => 'existingAnon001']]);
+        $queries->expects($this->once())
+            ->method('insertGradeableAnonId');
+
+        $user = new User($this->core, [
+            'user_id' => 'student_race',
+            'user_givenname' => 'Test',
+            'user_familyname' => 'Student',
+            'user_email' => 'student@example.com',
+            'user_group' => User::GROUP_STUDENT,
+        ]);
+
+        $this->assertSame('winningAnon1234', $user->getAnonId('hw1'));
+        $this->assertSame('winningAnon1234', $user->getAnonId('hw1'));
+    }
+
+    public function testGetAnonIdReturnsEmptyStringWhenInsertNeverPersists(): void {
+        $queries = $this->createMock(\app\libraries\database\DatabaseQueries::class);
+        $this->core->method('getQueries')->willReturn($queries);
+        $queries->expects($this->exactly(4))
+            ->method('getAnonId')
+            ->with('student_fail', 'hw1')
+            ->willReturn([]);
+        $queries->expects($this->once())
+            ->method('getAllAnonIdsByGradeable')
+            ->with('hw1')
+            ->willReturn([['anon_id' => 'existingAnon001']]);
+        $queries->expects($this->exactly(3))
+            ->method('insertGradeableAnonId');
+
+        $user = new User($this->core, [
+            'user_id' => 'student_fail',
+            'user_givenname' => 'Test',
+            'user_familyname' => 'Student',
+            'user_email' => 'student@example.com',
+            'user_group' => User::GROUP_STUDENT,
+        ]);
+
+        $this->assertSame('', $user->getAnonId('hw1'));
+    }
 }

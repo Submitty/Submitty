@@ -3906,13 +3906,7 @@ parameters:
 		-
 			rawMessage: 'Construct empty() is not allowed. Use more strict comparison.'
 			identifier: empty.notAllowed
-			count: 5
-			path: app/controllers/student/GradeInquiryController.php
-
-		-
-			rawMessage: Implicit array creation is not allowed - variable $notifications might not exist.
-			identifier: variable.implicitArray
-			count: 1
+			count: 3
 			path: app/controllers/student/GradeInquiryController.php
 
 		-
@@ -3954,12 +3948,6 @@ parameters:
 		-
 			rawMessage: 'Method app\controllers\student\GradeInquiryController::requestGradeInquiry() has no return type specified.'
 			identifier: missingType.return
-			count: 1
-			path: app/controllers/student/GradeInquiryController.php
-
-		-
-			rawMessage: 'Value assigned to $notifications[] is never read before being overwritten.'
-			identifier: assign.overwritten
 			count: 1
 			path: app/controllers/student/GradeInquiryController.php
 
@@ -11718,13 +11706,7 @@ parameters:
 		-
 			rawMessage: 'Call to function in_array() requires parameter #3 to be set.'
 			identifier: function.strict
-			count: 3
-			path: app/models/Team.php
-
-		-
-			rawMessage: 'Construct empty() is not allowed. Use more strict comparison.'
-			identifier: empty.notAllowed
-			count: 1
+			count: 2
 			path: app/models/Team.php
 
 		-
@@ -11760,7 +11742,7 @@ parameters:
 		-
 			rawMessage: 'Call to function in_array() requires parameter #3 to be set.'
 			identifier: function.strict
-			count: 3
+			count: 2
 			path: app/models/User.php
 
 		-
@@ -11772,7 +11754,7 @@ parameters:
 		-
 			rawMessage: 'Construct empty() is not allowed. Use more strict comparison.'
 			identifier: empty.notAllowed
-			count: 5
+			count: 4
 			path: app/models/User.php
 
 		-
@@ -11976,12 +11958,6 @@ parameters:
 		-
 			rawMessage: Property app\models\User::$notification_settings type has no value type specified in iterable type array.
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/models/User.php
-
-		-
-			rawMessage: Variable $random on left side of ?? always exists and is not nullable.
-			identifier: nullCoalesce.variable
 			count: 1
 			path: app/models/User.php
 

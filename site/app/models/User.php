@@ -678,27 +678,46 @@ class User extends AbstractModel implements \JsonSerializable {
             $anon_id = $this->anon_id_by_gradeable[$g_id];
         }
         else {
-            $anon_id = $this->core->getQueries()->getAnonId($this->id, $g_id);
-            $anon_id = empty($anon_id) ? null : $anon_id[$this->getId()];
+            $anon_id_map = $this->core->getQueries()->getAnonId($this->id, $g_id);
+            $anon_id = is_array($anon_id_map) && isset($anon_id_map[$this->id]) && is_string($anon_id_map[$this->id]) && trim($anon_id_map[$this->id]) !== ''
+                ? $anon_id_map[$this->id]
+                : null;
             $this->anon_id_by_gradeable[$g_id] = $anon_id;
         }
         if ($anon_id === null) {
             $alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
-            $anon_ids = $this->core->getQueries()->getAllAnonIdsByGradeable($g_id);
-            $alpha_length = strlen($alpha) - 1;
-            do {
-                $random = "";
-                for ($i = 0; $i < 15; $i++) {
-                    // this throws an exception if there's no available source for generating
-                    // random exists, but that shouldn't happen on our targeted endpoints (Ubuntu/Debian)
-                    // so just ignore this fact
-                    /** @noinspection PhpUnhandledExceptionInspection */
-                    $random .= $alpha[random_int(0, $alpha_length)];
+            $raw_anon_ids = $this->core->getQueries()->getAllAnonIdsByGradeable($g_id);
+            $existing_anon_ids = [];
+            foreach ($raw_anon_ids as $row) {
+                if (is_array($row) && isset($row['anon_id']) && is_string($row['anon_id'])) {
+                    $existing_anon_ids[$row['anon_id']] = true;
                 }
-            } while (in_array($random, $anon_ids));
-            $this->core->getQueries()->insertGradeableAnonId($this->id, $g_id, $random);
+                elseif (is_string($row)) {
+                    $existing_anon_ids[$row] = true;
+                }
+            }
+            $alpha_length = strlen($alpha) - 1;
+            for ($attempt = 0; $attempt < 3 && $anon_id === null; $attempt++) {
+                do {
+                    $random = "";
+                    for ($i = 0; $i < 15; $i++) {
+                        // this throws an exception if there's no available source for generating
+                        // random exists, but that shouldn't happen on our targeted endpoints (Ubuntu/Debian)
+                        // so just ignore this fact
+                        /** @noinspection PhpUnhandledExceptionInspection */
+                        $random .= $alpha[random_int(0, $alpha_length)];
+                    }
+                } while (isset($existing_anon_ids[$random]));
+                $existing_anon_ids[$random] = true;
+                $this->core->getQueries()->insertGradeableAnonId($this->id, $g_id, $random);
+                $persisted_map = $this->core->getQueries()->getAnonId($this->id, $g_id);
+                if (is_array($persisted_map) && isset($persisted_map[$this->id]) && is_string($persisted_map[$this->id]) && trim($persisted_map[$this->id]) !== '') {
+                    $anon_id = $persisted_map[$this->id];
+                    $this->anon_id_by_gradeable[$g_id] = $anon_id;
+                }
+            }
         }
-        return $anon_id ?? $random ?? null;
+        return $anon_id ?? '';
     }
 
     /**
