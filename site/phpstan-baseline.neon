@@ -3910,12 +3910,6 @@ parameters:
 			path: app/controllers/student/GradeInquiryController.php
 
 		-
-			rawMessage: Implicit array creation is not allowed - variable $notifications might not exist.
-			identifier: variable.implicitArray
-			count: 1
-			path: app/controllers/student/GradeInquiryController.php
-
-		-
 			rawMessage: 'Loose comparison via "!=" between (array<string>|string) and string is not allowed.'
 			identifier: notEqual.notAllowed
 			count: 1
@@ -3954,12 +3948,6 @@ parameters:
 		-
 			rawMessage: 'Method app\controllers\student\GradeInquiryController::requestGradeInquiry() has no return type specified.'
 			identifier: missingType.return
-			count: 1
-			path: app/controllers/student/GradeInquiryController.php
-
-		-
-			rawMessage: 'Value assigned to $notifications[] is never read before being overwritten.'
-			identifier: assign.overwritten
 			count: 1
 			path: app/controllers/student/GradeInquiryController.php
 

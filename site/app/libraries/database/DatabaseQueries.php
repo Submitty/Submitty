@@ -3925,7 +3925,10 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
      * @param string $anon_id
      */
     public function updateTeamAnonId($team_id, $anon_id) {
-        $this->course_db->query("UPDATE gradeable_teams SET anon_id=? WHERE team_id=?", [$anon_id, $team_id]);
+        $this->course_db->query(
+            "UPDATE gradeable_teams SET anon_id=? WHERE team_id=? AND (anon_id IS NULL OR TRIM(anon_id) = '')",
+            [$anon_id, $team_id]
+        );
     }
 
     /**
@@ -5755,11 +5758,16 @@ AND gc_id IN (
         return $return;
     }
 
-    public function getTeamIdFromAnonId($anon_id) {
+    public function getTeamIdFromAnonId($anon_id, ?string $g_id = null) {
         $params = is_array($anon_id) ? $anon_id : [$anon_id];
 
         $question_marks = $this->createParameterList(count($params));
-        $this->course_db->query("SELECT anon_id, team_id FROM gradeable_teams WHERE anon_id IN {$question_marks}", $params);
+        $query = "SELECT anon_id, team_id FROM gradeable_teams WHERE anon_id IN {$question_marks}";
+        if ($g_id !== null && $g_id !== '') {
+            $query .= " AND g_id=?";
+            $params[] = $g_id;
+        }
+        $this->course_db->query($query, $params);
         $return = [];
         foreach ($this->course_db->rows() as $id_map) {
             $return[$id_map['anon_id']] = $id_map['team_id'];
@@ -5768,13 +5776,17 @@ AND gc_id IN (
     }
 
     public function getAllAnonIds() {
-        $this->course_db->query("SELECT anon_id FROM gradeable_anon");
+        $this->course_db->query(
+            "SELECT anon_id FROM gradeable_anon WHERE anon_id IS NOT NULL
+             UNION
+             SELECT anon_id FROM gradeable_teams WHERE anon_id IS NOT NULL"
+        );
         return $this->course_db->rows();
     }
 
     public function getSubmitterIdFromAnonId(string $anon_id, string $g_id = null) {
         return $this->getUserFromAnon($anon_id, $g_id)[$anon_id] ??
-            $this->getTeamIdFromAnonId($anon_id)[$anon_id] ??
+            $this->getTeamIdFromAnonId($anon_id, $g_id)[$anon_id] ??
                 null;
     }
 
