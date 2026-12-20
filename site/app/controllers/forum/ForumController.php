@@ -769,6 +769,7 @@ class ForumController extends AbstractController {
             return $this->core->getOutput()->renderJsonFail("Thread is locked");
         }
 
+        $was_anonymous = $post->isAnonymous();
         $status_edit_thread = true;
         $did_edit_thread = false;
         if ($thread->getFirstPost()->getId() === $post->getId()) {
@@ -799,8 +800,17 @@ class ForumController extends AbstractController {
         $original_author = $post->getAuthor();
         $edit_details = "";
         if ($editor->getId() !== $original_author->getId()) {
-            $original_author_name = $post->isAnonymous() ? "Anonymous" : $original_author->getDisplayFullName();
-            $edit_details = " (Original Author: " . $original_author_name . ", Edited By: " . $editor->getDisplayFullName() . ")";
+            $original_author_name = ($was_anonymous || $post->isAnonymous()) ? "Anonymous" : ForumUtils::getNotificationName(
+                $original_author->getDisplayedGivenName(),
+                $original_author->getDisplayedFamilyName(),
+                $original_author->accessFullGrading()
+            );
+            $editor_name = ForumUtils::getNotificationName(
+                $editor->getDisplayedGivenName(),
+                $editor->getDisplayedFamilyName(),
+                $editor->accessFullGrading()
+            );
+            $edit_details = " (Original Author: " . $original_author_name . ", Edited By: " . $editor_name . ")";
         }
         if ($did_edit_thread) {
             $subject = "Thread Edited: " . $thread->getTitle() . $edit_details;

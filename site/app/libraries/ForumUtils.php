@@ -73,6 +73,13 @@ class ForumUtils {
         return $real_name['given_name'] . substr($real_name['family_name'], 0, 2) . '.';
     }
 
+    public static function getNotificationName(string $given_name, string $family_name, bool $show_full_name): string {
+        if ($show_full_name) {
+            return $given_name . ' ' . $family_name;
+        }
+        return $given_name . ' ' . mb_substr($family_name, 0, 1) . '.';
+    }
+
     /**
      * @param string[] $attachment_names
      * @return array{
