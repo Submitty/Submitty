@@ -1054,37 +1054,8 @@ class SubmissionController extends AbstractController {
         if (!@copy($uploaded_file, FileUtils::joinPaths($version_path, $uploaded_file_base_name))) {
             return $this->uploadResult("Failed to copy uploaded file {$uploaded_file} to current submission.", false);
         }
-        if (!@unlink($uploaded_file)) {
-            return $this->uploadResult("Failed to delete the uploaded file {$uploaded_file} from temporary storage.", false);
-        }
-        if (!@unlink(str_replace(".pdf", "_cover.pdf", $uploaded_file))) {
-            return $this->uploadResult("Failed to delete the uploaded file {$uploaded_file} from temporary storage.", false);
-        }
-        //do the same thing for images
-        $i = 1;
-        foreach ($image_files as $image) {
-            if (!@unlink($image)) {
-                return $this->uploadResult("Failed to delete the uploaded image {$image} from temporary storage.", false);
-            }
-            $i++;
-        }
 
-        // if split_pdf/gradeable_id/timestamp directory is now empty, delete that directory
         $timestamp = substr($path, 0, strpos($path, DIRECTORY_SEPARATOR));
-        $timestamp_path = FileUtils::joinPaths(
-            $this->core->getConfig()->getCoursePath(),
-            "uploads",
-            "split_pdf",
-            $gradeable->getId(),
-            $timestamp
-        );
-        $files = FileUtils::getAllFiles($timestamp_path);
-        if (count($files) == 0) {
-            if (!FileUtils::recursiveRmdir($timestamp_path)) {
-                return $this->uploadResult("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.", false);
-            }
-        }
-
 
         $settings_file = FileUtils::joinPaths($user_path, "user_assignment_settings.json");
         if (!file_exists($settings_file)) {
@@ -1189,6 +1160,35 @@ class SubmissionController extends AbstractController {
             flock($lock_fp, LOCK_UN);
             fclose($lock_fp);
             return $this->uploadResult("Failed to write GeneratePdfImages job", false);
+        }
+
+        // Remove staged split files only after submission settings, queue entry, DB row, and jobs are persisted
+        if (!@unlink($uploaded_file)) {
+            Logger::error("Failed to delete the uploaded file {$uploaded_file} from temporary storage.");
+        }
+        $cover_file = str_replace(".pdf", "_cover.pdf", $uploaded_file);
+        if (!@unlink($cover_file)) {
+            Logger::error("Failed to delete the uploaded cover file {$cover_file} from temporary storage.");
+        }
+        foreach ($image_files as $image) {
+            if (!@unlink($image)) {
+                Logger::error("Failed to delete the uploaded image {$image} from temporary storage.");
+            }
+        }
+
+        // if split_pdf/gradeable_id/timestamp directory is now empty, delete that directory
+        $timestamp_path = FileUtils::joinPaths(
+            $this->core->getConfig()->getCoursePath(),
+            "uploads",
+            "split_pdf",
+            $gradeable->getId(),
+            $timestamp
+        );
+        $files = FileUtils::getAllFiles($timestamp_path);
+        if (count($files) == 0) {
+            if (!FileUtils::recursiveRmdir($timestamp_path)) {
+                Logger::error("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.");
+            }
         }
 
         flock($lock_fp, LOCK_UN);
