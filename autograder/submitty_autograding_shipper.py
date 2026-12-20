@@ -1043,6 +1043,10 @@ def checkout_vcs_repo(config, my_file):
                         if vcs_subdirectory[0] == "/":
                             vcs_subdirectory = vcs_subdirectory[1:]
                         file_path = os.path.join(sub_checkout_path, vcs_subdirectory)
+                        # The subdirectory must stay inside the clone.
+                        clone_root = Path(sub_checkout_path).resolve()
+                        if not Path(file_path).resolve().is_relative_to(clone_root):
+                            raise ValueError("The subdirectory is outside of the repository.")
                     else:
                         file_path = sub_checkout_path
 
