@@ -1147,18 +1147,20 @@ class SubmissionController extends AbstractController {
         // Write the image job before the grading queue entry and DB version row so a failure leaves no orphans
         if (!@file_put_contents($generate_images_job, json_encode($generate_images_data, JSON_PRETTY_PRINT))) {
             $this->core->getOutput()->renderJsonFail("Failed to write GeneratePdfImages job");
+            $result = $this->uploadResult("Failed to write GeneratePdfImages job", false);
             flock($lock_fp, LOCK_UN);
             fclose($lock_fp);
-            return $this->uploadResult("Failed to write GeneratePdfImages job", false);
+            return $result;
         }
 
         if (@file_put_contents($queue_file, FileUtils::encodeJson($queue_data), LOCK_EX) === false) {
             if (!@unlink($generate_images_job)) {
                 Logger::error("Failed to remove GeneratePdfImages job {$generate_images_job} after grading queue failure.");
             }
+            $result = $this->uploadResult("Failed to create file for grading queue.", false);
             flock($lock_fp, LOCK_UN);
             fclose($lock_fp);
-            return $this->uploadResult("Failed to create file for grading queue.", false);
+            return $result;
         }
         // FIXME: Add this as part of the graded gradeable saving query
         if ($gradeable->isTeamAssignment()) {
