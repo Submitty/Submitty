@@ -311,6 +311,17 @@ class HomePageController extends AbstractController {
         $course_title = strtolower($course_title);
 
         $semester = trim($_POST['course_semester']);
+        // the term is part of the course's paths and database name, so it has the same rule as the course code
+        if (preg_match('/[^a-z0-9_]/', $semester) || $semester === "") {
+            $error = "The term must contain only lowercase letters (a-z), digits (0-9), and the underscore character.";
+            $this->core->addErrorMessage($error);
+            return new MultiResponse(
+                JsonResponse::getFailResponse($error),
+                null,
+                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
+            );
+        }
+
         $head_instructor = $_POST['head_instructor'];
 
         if ($user->getAccessLevel() === User::LEVEL_FACULTY && $head_instructor !== $user->getId()) {
