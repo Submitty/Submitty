@@ -590,6 +590,19 @@ class MiscController extends AbstractController {
         if ($gradeable === false) {
             return;
         }
+        $group = $this->core->getUser()->getGroup();
+        // Match the grading status page, which offers these downloads. Graders below the minimum grading group of a
+        // peer gradeable can only see their assigned peers, so they get neither download.
+        if (
+            !$this->core->getAccess()->canI("grading.electronic.status", ["gradeable" => $gradeable])
+            || ($gradeable->hasPeerComponent() && !$this->core->getAccess()->checkGroupPrivilege($group, $gradeable->getMinGradingGroup()))
+        ) {
+            $this->core->addErrorMessage("You do not have access to that page.");
+            $this->core->redirect($this->core->buildCourseUrl());
+            return;
+        }
+        $blind_grading = $group === User::GROUP_LIMITED_ACCESS_GRADER && $gradeable->getLimitedAccessBlind() === Gradeable::SINGLE_BLIND_GRADING;
+        $hide_upload_pdf = $group === User::GROUP_LIMITED_ACCESS_GRADER && ($gradeable->isPdfUpload() || $blind_grading);
         $paths = ['submissions'];
         if ($gradeable->isVcs()) {
             //VCS submissions are stored in the checkout directory
@@ -709,8 +722,11 @@ class MiscController extends AbstractController {
                     $students = $this->core->getQueries()->getUsersByRotatingSections($sections);
                 }
                 $students_array = [];
+                $folder_names = [];
                 foreach ($students as $student) {
                     $students_array[] = $student->getId();
+                    // Blind limited access graders get anonymous IDs, as on the grading pages
+                    $folder_names[$student->getId()] = $blind_grading ? $student->getAnonId($gradeable->getId()) : $student->getId();
                 }
                 $files = scandir($gradeable_path);
                 $arr_length = count($students_array);
@@ -734,17 +750,25 @@ class MiscController extends AbstractController {
                             );
 
                             //makes a new directory in the zip to add the files in
-                            $zip_stream->addFile($file . "/", "");
+                            $zip_stream->addFile($folder_names[$file] . "/", "");
 
                             foreach ($files_in_folder as $name => $file_in_folder) {
                                 // Skip directories (they would be added automatically)
                                 if (!$file_in_folder->isDir()) {
+                                    // Leave out the files the grading page hides from this grader
+                                    $file_name = $file_in_folder->getFilename();
+                                    if (
+                                        ($hide_upload_pdf && $file_name === 'upload.pdf')
+                                        || ($blind_grading && in_array($file_name, FileUtils::BLIND_GRADER_HIDDEN_FILES, true))
+                                    ) {
+                                        continue;
+                                    }
                                     // Get real and relative path for current file
                                     $filePath = $file_in_folder->getRealPath();
                                     $relativePath = substr($filePath, strlen($temp_path) + 1);
 
                                     // Add current file to archive
-                                    $zip_stream->addFileFromPath($file . "/" . $relativePath, $filePath);
+                                    $zip_stream->addFileFromPath($folder_names[$file] . "/" . $relativePath, $filePath);
                                 }
                             }
                             $x = $arr_length; //cuts the for loop early when found
