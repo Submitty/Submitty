@@ -238,6 +238,8 @@ function flushCheckpointQueue(queueKey) {
     function errorCheckbox() {
         const elem = entry.elem;
         queue.pending.delete(compId);
+        queue.deferredSocketUpdates.delete(compId);
+        elem.data('score', parseFloat(elem.attr('data-score')) || 0);
         elem.removeClass('simple-full-credit simple-half-credit');
         elem.addClass('simple-save-error');
         elem.find('.fa-hourglass').css('visibility', 'hidden');
@@ -263,10 +265,17 @@ function flushCheckpointQueue(queueKey) {
             }
             queue.inFlightCompId = null;
             if (!queue.pending.has(compId)) {
-                const isRemoving = entry.newScore === 0;
-                const grader = isRemoving ? '' : ($('#data-table').data('current-grader') ?? '');
-                const date = isRemoving ? '' : returned_date;
-                settleCheckpointCell(entry.elem, entry.newScore, grader, date);
+                const deferred = queue.deferredSocketUpdates.get(compId);
+                queue.deferredSocketUpdates.delete(compId);
+                if (deferred && deferred.date && deferred.date > returned_date) {
+                    settleCheckpointCell(entry.elem, deferred.score, deferred.grader, deferred.date);
+                }
+                else {
+                    const isRemoving = entry.newScore === 0;
+                    const grader = isRemoving ? '' : ($('#data-table').data('current-grader') ?? '');
+                    const date = isRemoving ? '' : returned_date;
+                    settleCheckpointCell(entry.elem, entry.newScore, grader, date);
+                }
             }
             updateVisibility();
             flushCheckpointQueue(queueKey);
@@ -302,6 +311,7 @@ function updateCheckpointCells(elems, scores, no_cookie) {
         queue = {
             inFlightCompId: null,
             pending: new Map(),
+            deferredSocketUpdates: new Map(),
             g_id: g_id,
             user_id: user_id,
             anon_id: anon_id,
@@ -361,12 +371,19 @@ function updateCheckpointCells(elems, scores, no_cookie) {
                 if (existing.newScore === existing.oldScore) {
                     queue.pending.delete(compId);
                     if (queue.inFlightCompId !== compId) {
-                        settleCheckpointCell(
-                            elem,
-                            score,
-                            elem.attr('data-grader') ?? '',
-                            elem.attr('data-date') ?? '',
-                        );
+                        const deferred = queue.deferredSocketUpdates.get(compId);
+                        queue.deferredSocketUpdates.delete(compId);
+                        if (deferred) {
+                            settleCheckpointCell(elem, deferred.score, deferred.grader, deferred.date);
+                        }
+                        else {
+                            settleCheckpointCell(
+                                elem,
+                                score,
+                                elem.attr('data-grader') ?? '',
+                                elem.attr('data-date') ?? elem.attr('data-grade-time') ?? '',
+                            );
+                        }
                     }
                 }
             }
@@ -1008,6 +1025,11 @@ function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date)
             const queue = checkpointUpdateQueues.get(`${tr_elem.data('gradeable')}:${tr_elem.data('user')}`);
             const compId = elem.data('id');
             if (queue && (queue.inFlightCompId === compId || queue.pending.has(compId))) {
+                queue.deferredSocketUpdates.set(compId, {
+                    score: parseFloat(value),
+                    grader: grader,
+                    date: date,
+                });
                 return;
             }
 
