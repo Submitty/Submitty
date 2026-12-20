@@ -1528,13 +1528,16 @@ class ForumController extends AbstractController {
                 $output['img_table'] = $img_table;
 
                 if (isset($_POST["thread_id"])) {
-                    $output['lock_thread_date'] = $result->getThread()->getLockDate()?->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
+                    $user_timezone = $this->core->getUser()->getUsableTimeZone();
+                    $picker_format = $this->core->getConfig()->getDateTimeFormat()->getFormat('date_time_picker');
+                    $lock_date = $result->getThread()->getLockDate();
+                    $output['lock_thread_date'] = $lock_date !== null ? (clone $lock_date)->setTimezone($user_timezone)->format($picker_format) : null;
                     $output['title'] = $result->getThread()->getTitle();
                     $output['categories_ids'] =  $result->getThread()->getCategories()->map(function ($x) {
                         return $x->getId();
                     })->toArray();
                     $output['thread_status'] = $result->getThread()->getStatus();
-                    $output['expiration'] = $result->getThread()->getPinnedExpiration()->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
+                    $output['expiration'] = (clone $result->getThread()->getPinnedExpiration())->setTimezone($user_timezone)->format($picker_format);
                 }
                 return $this->core->getOutput()->renderJsonSuccess($output);
             }
