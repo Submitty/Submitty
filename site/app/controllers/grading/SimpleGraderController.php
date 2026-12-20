@@ -385,10 +385,13 @@ class SimpleGraderController extends AbstractController {
 
         $this->core->getQueries()->saveTaGradedGradeable($ta_graded_gradeable);
 
+        $version = (int) (microtime(true) * 1000000);
         $return_data['date'] = $this->core->getDateTimeNow()->format('Y-m-d H:i:s');
+        $return_data['version'] = $version;
 
         if ($gradeable->getType() === GradeableType::CHECKPOINTS) {
             foreach ($checkpoint_messages as $msg) {
+                $msg['version'] = $version;
                 $this->sendSocketMessage($msg);
             }
         }

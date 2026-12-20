@@ -209,13 +209,16 @@ function applyCheckpointVisual(elem, score) {
     }
 }
 
-function settleCheckpointCell(elem, score, grader, date) {
+function settleCheckpointCell(elem, score, grader, date, version = 0) {
     elem.data('score', score);
     elem.attr('data-score', score);
     elem.data('grader', grader);
     elem.attr('data-grader', grader);
     elem.data('date', date);
     elem.attr('data-date', date);
+    if (version > (elem.data('lastSettledVersion') ?? 0)) {
+        elem.data('lastSettledVersion', version);
+    }
     elem.find('.simple-grade-grader').text(grader);
     elem.find('.simple-grade-date').text(date);
     applyCheckpointVisual(elem, score);
@@ -238,11 +241,17 @@ function flushCheckpointQueue(queueKey) {
     function errorCheckbox() {
         const elem = entry.elem;
         queue.pending.delete(compId);
+        const deferred = queue.deferredSocketUpdates.get(compId);
         queue.deferredSocketUpdates.delete(compId);
-        elem.data('score', parseFloat(elem.attr('data-score')) || 0);
-        elem.removeClass('simple-full-credit simple-half-credit');
-        elem.addClass('simple-save-error');
-        elem.find('.fa-hourglass').css('visibility', 'hidden');
+        if (deferred) {
+            settleCheckpointCell(elem, deferred.score, deferred.grader, deferred.date, deferred.version);
+        }
+        else {
+            elem.data('score', parseFloat(elem.attr('data-score')) || 0);
+            elem.removeClass('simple-full-credit simple-half-credit');
+            elem.addClass('simple-save-error');
+            elem.find('.fa-hourglass').css('visibility', 'hidden');
+        }
         queue.inFlightCompId = null;
         flushCheckpointQueue(queueKey);
     }
@@ -264,17 +273,18 @@ function flushCheckpointQueue(queueKey) {
                 return;
             }
             queue.inFlightCompId = null;
+            const returnedVersion = Number(returned_data?.data?.version) || 0;
             if (!queue.pending.has(compId)) {
                 const deferred = queue.deferredSocketUpdates.get(compId);
                 queue.deferredSocketUpdates.delete(compId);
-                if (deferred && deferred.date && deferred.date > returned_date) {
-                    settleCheckpointCell(entry.elem, deferred.score, deferred.grader, deferred.date);
+                if (deferred && deferred.version > returnedVersion) {
+                    settleCheckpointCell(entry.elem, deferred.score, deferred.grader, deferred.date, deferred.version);
                 }
                 else {
                     const isRemoving = entry.newScore === 0;
                     const grader = isRemoving ? '' : ($('#data-table').data('current-grader') ?? '');
                     const date = isRemoving ? '' : returned_date;
-                    settleCheckpointCell(entry.elem, entry.newScore, grader, date);
+                    settleCheckpointCell(entry.elem, entry.newScore, grader, date, returnedVersion);
                 }
             }
             updateVisibility();
@@ -374,7 +384,7 @@ function updateCheckpointCells(elems, scores, no_cookie) {
                         const deferred = queue.deferredSocketUpdates.get(compId);
                         queue.deferredSocketUpdates.delete(compId);
                         if (deferred) {
-                            settleCheckpointCell(elem, deferred.score, deferred.grader, deferred.date);
+                            settleCheckpointCell(elem, deferred.score, deferred.grader, deferred.date, deferred.version);
                         }
                         else {
                             settleCheckpointCell(
@@ -986,7 +996,7 @@ function initSocketClient() {
     window.socketClient.onmessage = (msg) => {
         switch (msg.type) {
             case 'update_checkpoint':
-                checkpointSocketHandler(msg.is_text, msg.elem, msg.user, msg.value, msg.grader, msg.date);
+                checkpointSocketHandler(msg.is_text, msg.elem, msg.user, msg.value, msg.grader, msg.date, msg.version);
                 break;
             case 'update_numeric':
                 numericSocketHandler(msg.elem, msg.user, msg.value, msg.total);
@@ -1002,7 +1012,7 @@ function initSocketClient() {
     updateVisibility();
 }
 
-function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date) {
+function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date, version = 0) {
     const tr_elem = $(`table tbody tr[data-anon="${anon_id}"]`);
     if (tr_elem.length > 0) {
         const split_id = tr_elem.attr('id').split('-');
@@ -1021,19 +1031,29 @@ function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date)
                 return;
             }
 
+            const msgVersion = Number(version) || 0;
+            const lastSettledVersion = elem.data('lastSettledVersion') ?? 0;
+            if (msgVersion > 0 && msgVersion <= lastSettledVersion) {
+                return;
+            }
+
             // Preserve optimistic local state until our own in-flight/queued save settles
             const queue = checkpointUpdateQueues.get(`${tr_elem.data('gradeable')}:${tr_elem.data('user')}`);
             const compId = elem.data('id');
             if (queue && (queue.inFlightCompId === compId || queue.pending.has(compId))) {
-                queue.deferredSocketUpdates.set(compId, {
-                    score: parseFloat(value),
-                    grader: grader,
-                    date: date,
-                });
+                const existingDeferred = queue.deferredSocketUpdates.get(compId);
+                if (!existingDeferred || msgVersion === 0 || msgVersion >= existingDeferred.version) {
+                    queue.deferredSocketUpdates.set(compId, {
+                        score: parseFloat(value),
+                        grader: grader,
+                        date: date,
+                        version: msgVersion,
+                    });
+                }
                 return;
             }
 
-            settleCheckpointCell(elem, parseFloat(value), grader, date);
+            settleCheckpointCell(elem, parseFloat(value), grader, date, msgVersion);
         }
     }
 }
