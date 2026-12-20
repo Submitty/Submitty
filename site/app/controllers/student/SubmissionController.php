@@ -1126,16 +1126,6 @@ class SubmissionController extends AbstractController {
             "version" => $new_version,
             "vcs_checkout" => $vcs_checkout];
 
-        if (@file_put_contents($queue_file, FileUtils::encodeJson($queue_data), LOCK_EX) === false) {
-            return $this->uploadResult("Failed to create file for grading queue.", false);
-        }
-        // FIXME: Add this as part of the graded gradeable saving query
-        if ($gradeable->isTeamAssignment()) {
-            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), null, $team_id, $new_version, $current_time);
-        }
-        else {
-            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), $user_id, null, $new_version, $current_time);
-        }
         $generate_images_data = [
             "job" => "GeneratePdfImages",
             "pdf_file_path" => FileUtils::joinPaths($version_path, $uploaded_file_base_name),
@@ -1154,12 +1144,28 @@ class SubmissionController extends AbstractController {
         $daemon_job_queue_path = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), "daemon_job_queue");
         $generate_images_job  = FileUtils::joinPaths($daemon_job_queue_path, "generate_images_" . $who_id . "_" . $new_version . ".json");
 
-        //add new job to queue
-        if (!file_put_contents($generate_images_job, json_encode($generate_images_data, JSON_PRETTY_PRINT))) {
+        // Write the image job before the grading queue entry and DB version row so a failure leaves no orphans
+        if (!@file_put_contents($generate_images_job, json_encode($generate_images_data, JSON_PRETTY_PRINT))) {
             $this->core->getOutput()->renderJsonFail("Failed to write GeneratePdfImages job");
             flock($lock_fp, LOCK_UN);
             fclose($lock_fp);
             return $this->uploadResult("Failed to write GeneratePdfImages job", false);
+        }
+
+        if (@file_put_contents($queue_file, FileUtils::encodeJson($queue_data), LOCK_EX) === false) {
+            if (!@unlink($generate_images_job)) {
+                Logger::error("Failed to remove GeneratePdfImages job {$generate_images_job} after grading queue failure.");
+            }
+            flock($lock_fp, LOCK_UN);
+            fclose($lock_fp);
+            return $this->uploadResult("Failed to create file for grading queue.", false);
+        }
+        // FIXME: Add this as part of the graded gradeable saving query
+        if ($gradeable->isTeamAssignment()) {
+            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), null, $team_id, $new_version, $current_time);
+        }
+        else {
+            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), $user_id, null, $new_version, $current_time);
         }
 
         // Remove staged split files only after submission settings, queue entry, DB row, and jobs are persisted
@@ -1184,11 +1190,16 @@ class SubmissionController extends AbstractController {
             $gradeable->getId(),
             $timestamp
         );
-        $files = FileUtils::getAllFiles($timestamp_path);
-        if (count($files) == 0) {
-            if (!FileUtils::recursiveRmdir($timestamp_path)) {
-                Logger::error("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.");
+        try {
+            $files = FileUtils::getAllFiles($timestamp_path);
+            if (count($files) == 0) {
+                if (!FileUtils::recursiveRmdir($timestamp_path)) {
+                    Logger::error("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.");
+                }
             }
+        }
+        catch (\Throwable $e) {
+            Logger::error("Failed to clean up timestamp directory {$timestamp} from the split_pdf directory: {$e->getMessage()}");
         }
 
         flock($lock_fp, LOCK_UN);
