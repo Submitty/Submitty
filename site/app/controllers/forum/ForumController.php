@@ -1538,6 +1538,7 @@ class ForumController extends AbstractController {
                     })->toArray();
                     $output['thread_status'] = $result->getThread()->getStatus();
                     $output['expiration'] = (clone $result->getThread()->getPinnedExpiration())->setTimezone($user_timezone)->format($picker_format);
+                    $output['expiration_iso'] = $result->getThread()->getPinnedExpiration()->format(DateTime::ATOM);
                 }
                 return $this->core->getOutput()->renderJsonSuccess($output);
             }

@@ -912,7 +912,7 @@ function showEditPostForm(post_id, thread_id, shouldEditThread, render_markdown,
                 $('#title').val(thread_title);
                 $('#thread_status').val(thread_status);
                 $('#lock_thread_date').val(thread_lock_date);
-                if (Date.parse(expiration) > new Date()) {
+                if (Date.parse(json.expiration_iso ?? expiration) > new Date()) {
                     $('#pin-expiration-date').show();
                 }
                 $('#expirationDate').val(expiration);
