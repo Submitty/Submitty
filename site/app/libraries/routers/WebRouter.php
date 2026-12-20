@@ -120,6 +120,15 @@ class WebRouter {
                 return new MultiResponse(JsonResponse::getFailResponse("Unauthenticated access. Please log in."));
             }
 
+            // Same course access check that loginRedirectCheck applies to web requests
+            if (
+                $core->getConfig()->isCourseLoaded()
+                && !str_ends_with($router->parameters['_controller'], 'AuthenticationController')
+                && !$core->getAccess()->canI("course.view", ["semester" => $core->getConfig()->getTerm(), "course" => $core->getConfig()->getCourse()])
+            ) {
+                return JsonResponse::getFailResponse("You don't have access to this course.");
+            }
+
             /** @noinspection PhpUnhandledExceptionInspection */
             if (!$router->accessCheck()) {
                 return MultiResponse::JsonOnlyResponse(
