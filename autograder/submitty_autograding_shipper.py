@@ -943,14 +943,22 @@ def checkout_vcs_repo(config, my_file):
 
         # -----------------------------------------------------------
         # First see if the course-specified branch exists
-        ls_branch_command = ["/usr/bin/git", "ls-remote", "--exit-code", vcs_path, which_branch]
+        # "--" keeps git from reading the repository as an option
+        ls_branch_command = [
+            "/usr/bin/git",
+            "ls-remote",
+            "--exit-code",
+            "--",
+            vcs_path,
+            which_branch,
+        ]
         try:
             subprocess.check_call(ls_branch_command)
         except subprocess.CalledProcessError:
             # Then try to use the 'main' branch -- the recommended default
             # starting in 2020
             which_branch = "main"
-            ls_branch_command[4] = which_branch
+            ls_branch_command[-1] = which_branch
             try:
                 subprocess.check_call(ls_branch_command)
             except subprocess.CalledProcessError:
@@ -985,15 +993,17 @@ def checkout_vcs_repo(config, my_file):
         #  So we choose this option!  (for now)
         #
 
+        # Options must come before "--", which keeps git from reading the repository as an option
         clone_command = [
             "/usr/bin/git",
             "clone",
-            vcs_path,
-            sub_checkout_path,
             "--depth",
             "1",
             "-b",
             which_branch,
+            "--",
+            vcs_path,
+            sub_checkout_path,
         ]
 
         with open(checkout_log_file, "a") as f:
