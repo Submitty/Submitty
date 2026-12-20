@@ -1247,6 +1247,7 @@ function submitAJAX(url, data, callbackSuccess, callbackFailure) {
             }
         })
         .fail(() => {
+            callbackFailure();
             window.alert('[SAVE ERROR] Refresh Page');
         });
 }

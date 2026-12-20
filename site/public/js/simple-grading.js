@@ -188,6 +188,89 @@ function padNumber(num) {
     return num.toString().padStart(2, '0');
 }
 
+// Per-student queue to serialize checkpoint AJAX requests and coalesce rapid clicks
+const checkpointUpdateQueues = new Map();
+
+function applyCheckpointVisual(elem, score) {
+    elem.removeClass('simple-save-error');
+    switch (score) {
+        case 1.0:
+            elem.removeClass('simple-half-credit');
+            elem.addClass('simple-full-credit');
+            break;
+        case 0.5:
+            elem.removeClass('simple-full-credit');
+            elem.addClass('simple-half-credit');
+            break;
+        default:
+            elem.removeClass('simple-half-credit');
+            elem.removeClass('simple-full-credit');
+            break;
+    }
+}
+
+function flushCheckpointQueue(queueKey) {
+    const queue = checkpointUpdateQueues.get(queueKey);
+    if (!queue || queue.inFlight || queue.pending.size === 0) {
+        return;
+    }
+
+    queue.inFlight = true;
+
+    const batchEntries = Array.from(queue.pending.entries());
+    queue.pending.clear();
+
+    const old_scores = {};
+    const new_scores = {};
+
+    for (const [compId, entry] of batchEntries) {
+        old_scores[compId] = entry.oldScore;
+        new_scores[compId] = entry.newScore;
+        entry.elem.data('hasPendingUpdate', false);
+        entry.elem.data('unresolvedMessages', (entry.elem.data('unresolvedMessages') ?? 0) + 1);
+    }
+
+    function errorCheckbox() {
+        for (const [compId, entry] of batchEntries) {
+            const elem = entry.elem;
+            if (queue.pending.has(compId)) {
+                queue.pending.delete(compId);
+                elem.data('hasPendingUpdate', false);
+            }
+            const remaining = Math.max(0, (elem.data('unresolvedMessages') ?? 1) - 1);
+            elem.data('unresolvedMessages', remaining);
+            elem.removeClass('simple-full-credit simple-half-credit');
+            elem.addClass('simple-save-error');
+            elem.find('.fa-hourglass').css('visibility', 'hidden');
+        }
+        queue.inFlight = false;
+        flushCheckpointQueue(queueKey);
+    }
+
+    submitAJAX(
+        buildCourseUrl(['gradeable', queue.g_id, 'grading']),
+        {
+            csrf_token: csrfToken,
+            user_id: queue.user_id,
+            anon_id: queue.anon_id,
+            old_scores: old_scores,
+            scores: new_scores,
+        },
+        (returned_data) => {
+            const returned_date = returned_data?.data?.date;
+            if (isNaN(new Date(returned_date).getTime())) {
+                console.log('Date not found in response:', returned_data);
+                errorCheckbox();
+                return;
+            }
+            updateVisibility();
+            queue.inFlight = false;
+            flushCheckpointQueue(queueKey);
+        },
+        errorCheckbox,
+    );
+}
+
 function updateCheckpointCells(elems, scores, no_cookie) {
     // see if we're setting all of a row to one score
     let singleScore = null;
@@ -200,11 +283,35 @@ function updateCheckpointCells(elems, scores, no_cookie) {
     const old_scores = {};
 
     elems = $(elems);
+    if (elems.length === 0) {
+        return;
+    }
+
+    const parent = $(elems[0]).parent();
+    const user_id = parent.data('user');
+    const g_id = parent.data('gradeable');
+    const anon_id = parent.data('anon');
+    const queueKey = `${g_id}:${user_id}`;
+
+    let queue = checkpointUpdateQueues.get(queueKey);
+    if (!queue) {
+        queue = {
+            inFlight: false,
+            pending: new Map(),
+            g_id: g_id,
+            user_id: user_id,
+            anon_id: anon_id,
+        };
+        checkpointUpdateQueues.set(queueKey, queue);
+    }
+
     elems.each((idx, el) => {
         const elem = $(el);
         let set_new = false;
+        const compId = elem.data('id');
+        const oldScore = parseFloat(elem.data('score')) || 0;
 
-        old_scores[elem.data('id')] = parseFloat(elem.data('score')) || 0;
+        old_scores[compId] = oldScore;
 
         // if one score passed, set all elems to it
         if (singleScore) {
@@ -212,18 +319,16 @@ function updateCheckpointCells(elems, scores, no_cookie) {
             set_new = true;
         }
         // otherwise match up object IDs with a scores object
-        else if (scores && elem.data('id') in scores) {
-            elem.data('score', scores[elem.data('id')]);
+        else if (scores && compId in scores) {
+            elem.data('score', scores[compId]);
             set_new = true;
         }
         // if no score set, toggle through options
         else if (!scores) {
-            const currentScore = parseFloat(elem.data('score')) || 0;
-
-            if (currentScore === 1.0) {
+            if (oldScore === 1.0) {
                 elem.data('score', 0.5);
             }
-            else if (currentScore === 0.5) {
+            else if (oldScore === 0.5) {
                 elem.data('score', 0);
             }
             else {
@@ -233,27 +338,10 @@ function updateCheckpointCells(elems, scores, no_cookie) {
         }
 
         if (set_new) {
-            const score = elems.data('score');
-            new_scores[elem.data('id')] = score;
+            const score = parseFloat(elem.data('score')) || 0;
+            new_scores[compId] = score;
 
-            switch (score) {
-                case 1.0:
-                    elem.removeClass('simple-half-credit');
-                    elem.addClass('simple-full-credit');
-                    elem.css('background-color', 'var(--simple-full-credit-dark-blue) !important');
-                    break;
-                case 0.5:
-                    elem.removeClass('simple-full-credit');
-                    elem.addClass('simple-half-credit');
-                    elem.css('background-color', 'var(--simple-half-credit-light-blue) !important');
-                    break;
-                default:
-                    elem.removeClass('simple-half-credit');
-                    elem.removeClass('simple-full-credit');
-                    elem.css('background-color', 'var(--invisible) !important');
-                    break;
-            }
-            elem.data('unresolvedMessages', (elems.data('unresolvedMessages') ?? 0) + 1);
+            applyCheckpointVisual(elem, score);
             elem.find('.fa-hourglass').css('visibility', 'visible');
 
             elem.find('.simple-grade-grader').text('');
@@ -261,46 +349,36 @@ function updateCheckpointCells(elems, scores, no_cookie) {
 
             // set new grader data
             elem.data('grader', $('#data-table').data('current-grader'));
+
+            const existing = queue.pending.get(compId);
+            if (existing) {
+                existing.newScore = score;
+                existing.elem = elem;
+                if (existing.newScore === existing.oldScore && (elem.data('unresolvedMessages') ?? 0) > 0) {
+                    queue.pending.delete(compId);
+                    elem.data('hasPendingUpdate', false);
+                }
+                else {
+                    elem.data('hasPendingUpdate', true);
+                }
+            }
+            else {
+                queue.pending.set(compId, {
+                    elem: elem,
+                    oldScore: oldScore,
+                    newScore: score,
+                });
+                elem.data('hasPendingUpdate', true);
+            }
         }
     });
 
-    const parent = $(elems[0]).parent();
-    const user_id = parent.data('user');
-    const g_id = parent.data('gradeable');
-
     // update cookie for undo/redo
-    if (!no_cookie) {
+    if (!no_cookie && Object.keys(new_scores).length > 0) {
         generateCheckpointCookie(user_id, g_id, old_scores, new_scores);
     }
 
-    // Update the buttons to reflect that they were clicked
-    function errorCheckbox() {
-        elems.each((idx, elem) => {
-            elem = $(elem);
-            elem.css('background-color', 'var(--simple-save-error-red) !important');
-            elem.data('unresolvedMessages', 0);
-            elem.find('.fa-hourglass').css('visibility', 'hidden');
-        });
-    }
-    submitAJAX(
-        buildCourseUrl(['gradeable', g_id, 'grading']),
-        {
-            csrf_token: csrfToken,
-            user_id: user_id,
-            anon_id: parent.data('anon'),
-            old_scores: old_scores,
-            scores: new_scores,
-        },
-        (returned_data) => {
-            const returned_date = returned_data?.data?.date;
-            if (isNaN(new Date(returned_date).getTime())) {
-                console.log('Date not found in response:', returned_data);
-                errorCheckbox();
-            }
-            updateVisibility();
-        },
-        errorCheckbox,
-    );
+    flushCheckpointQueue(queueKey);
 }
 
 function getCheckpointHistory(g_id) {
@@ -909,12 +987,15 @@ function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date)
 
             // If the user clicked multiple times, only show the result of their last click
             // by discarding intermediate updates
-            const unresolvedMessages = elem.data('unresolvedMessages');
-            if (unresolvedMessages && unresolvedMessages > 0) {
+            const unresolvedMessages = elem.data('unresolvedMessages') ?? 0;
+            if (unresolvedMessages > 0) {
                 elem.data('unresolvedMessages', unresolvedMessages - 1);
-                if (unresolvedMessages - 1 > 0) {
+                if (unresolvedMessages - 1 > 0 || elem.data('hasPendingUpdate')) {
                     return;
                 }
+            }
+            else if (elem.data('hasPendingUpdate')) {
+                return;
             }
 
             const score = parseFloat(value);
@@ -927,23 +1008,7 @@ function checkpointSocketHandler(is_text, elem_id, anon_id, value, grader, date)
             elem.find('.simple-grade-grader').text(grader);
             elem.find('.simple-grade-date').text(date);
 
-            switch (score) {
-                case 1.0:
-                    elem.removeClass('simple-half-credit');
-                    elem.addClass('simple-full-credit');
-                    elem.css('background-color', 'var(--simple-full-credit-dark-blue) !important');
-                    break;
-                case 0.5:
-                    elem.removeClass('simple-full-credit');
-                    elem.addClass('simple-half-credit');
-                    elem.css('background-color', 'var(--simple-half-credit-light-blue) !important');
-                    break;
-                default:
-                    elem.removeClass('simple-half-credit');
-                    elem.removeClass('simple-full-credit');
-                    elem.css('background-color', 'var(--invisible) !important');
-                    break;
-            }
+            applyCheckpointVisual(elem, score);
             elem.find('.fa-hourglass').css('visibility', 'hidden');
         }
     }
