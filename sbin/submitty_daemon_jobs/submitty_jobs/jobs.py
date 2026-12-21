@@ -213,6 +213,9 @@ class SyncCourseRepo(CourseJob):
     _ALLOWED_REPO_SCHEMES = ("https://", "http://", "ssh://", "git://")
     # scp-style shorthand, e.g. git@github.com:owner/repo.git
     _SCP_LIKE_REPO_PATTERN = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$")
+    # The site's "self-hosted" choice, which puts an external repository URL in
+    # vcs_partial_path instead of a path inside the course's repositories.
+    _VCS_HOST_TYPE_SELF_HOSTED = 4
     # "user:password@host" in the authority of a scheme URL. Git turns this into
     # HTTP Basic credentials, which http:// would then send in clear text.
     _URL_CREDENTIALS_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@")
@@ -712,6 +715,28 @@ class SyncCourseRepo(CourseJob):
     }
 
     @staticmethod
+    def _apply_gradeable_invariants(values):
+        """Enforce the rules the database and the site both require.
+
+        These have to run on the values that will actually be written, after
+        omitted settings have been restored from the stored gradeable. Applying
+        them during normalization is not enough: a manifest that turns grade
+        inquiries off while saying nothing about the per-component flag would
+        have the stored "true" restored underneath it, and the upsert then
+        violates eg_grade_inquiry_allowed_true and rolls back the whole pull.
+        """
+        if not values.get("grade_inquiry_allowed"):
+            values["grade_inquiry_per_component_allowed"] = False
+        # A path only means anything while its feature is on, and the stored
+        # flag may be what turned it on.
+        if not values.get("vcs"):
+            values["vcs_partial_path"] = ""
+            values["vcs_host_type"] = -1
+        if not values.get("using_subdirectory"):
+            values["vcs_subdirectory"] = ""
+        return values
+
+    @staticmethod
     def _unclamped_gradeable_dates(values):
         return dict(values)
 
@@ -788,7 +813,14 @@ class SyncCourseRepo(CourseJob):
             if not supplied(key):
                 return default
             raw = raw_value(key)
-            coerced = self._to_int(raw, None)
+            # int() would turn True into 1 and 1.5 into 1, both of which look
+            # like the valid "unblinded" choice. That would take the warning
+            # path away and write the default over a stored blind setting, so
+            # reject anything that is not already a whole number.
+            if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
+                coerced = None
+            else:
+                coerced = self._to_int(raw, None)
             if coerced not in allowed:
                 manifest_warnings.append(
                     f"ignored invalid {key} value {self._describe_bad_value(raw)}; "
@@ -878,30 +910,40 @@ class SyncCourseRepo(CourseJob):
         grade_inquiry_start_date = clamped["grade_inquiry_start_date"]
         grade_inquiry_due_date = clamped["grade_inquiry_due_date"]
 
+        # Read these whether or not the manifest also turns the feature on. The
+        # flag may already be on in the stored gradeable, and skipping the read
+        # left the supplied path unrecorded, so preservation put the old path
+        # back and the requested change was silently dropped.
+        # _apply_gradeable_invariants clears them if the merged flag is off.
         vcs = get_bool("vcs", False)
-        vcs_partial_path = (
-            str(get_value("vcs_partial_path", f"{gradeable_id}/{{$user_id}}")).strip()
-            if vcs
-            else ""
-        )
+        vcs_partial_path = str(
+            get_value("vcs_partial_path", f"{gradeable_id}/{{$user_id}}")
+        ).strip()
         vcs_host_type_default = 0 if vcs else -1
         vcs_host_type = self._to_int(
             get_value("vcs_host_type", vcs_host_type_default), vcs_host_type_default
         )
-        if not self._validate_vcs_path(vcs_partial_path):
+        # For a self-hosted gradeable the site stores an external repository URL
+        # in this field rather than a path inside the course's repositories
+        # (AdminGradeableController, host_button "self-hosted"), so the local
+        # path rules would reject a perfectly valid manifest.
+        if vcs_host_type == self._VCS_HOST_TYPE_SELF_HOSTED:
+            if vcs_partial_path != "" and not self._validate_repo_url(
+                vcs_partial_path, allow_empty=True
+            ):
+                raise RuntimeError("vcs_partial_path must be an allowed repository URL")
+        elif not self._validate_vcs_path(vcs_partial_path):
             raise RuntimeError("vcs_partial_path must stay inside the gradeable's repository")
 
         using_subdirectory = get_bool("using_subdirectory", False)
-        vcs_subdirectory = (
-            str(get_value("vcs_subdirectory", "")).strip() if using_subdirectory else ""
-        )
+        vcs_subdirectory = str(get_value("vcs_subdirectory", "")).strip()
         if not self._validate_vcs_path(vcs_subdirectory):
             raise RuntimeError("vcs_subdirectory must stay inside the gradeable's repository")
 
         grade_inquiry_allowed = get_bool("grade_inquiry_allowed", False)
         grade_inquiry_per_component_allowed = get_bool("grade_inquiry_per_component_allowed", False)
-        if not grade_inquiry_allowed and grade_inquiry_per_component_allowed:
-            grade_inquiry_per_component_allowed = False
+        # The dependency between these two is settled by
+        # _apply_gradeable_invariants once the stored values are merged in.
 
         autograding_config_path = self._resolve_autograding_path(
             manifest, gradeable_dir, repo_content_root
@@ -1281,6 +1323,8 @@ class SyncCourseRepo(CourseJob):
                             {field: gradeable[field] for field in self._DATE_COLUMNS}
                         )
                     )
+                    # Likewise one invariant pass, over the merged values.
+                    self._apply_gradeable_invariants(gradeable)
 
                     if exists:
                         conn.execute(update_gradeable_sql, gradeable)

@@ -1072,4 +1072,23 @@ PDF);
     public function testBuildWebSocketPageIdentifier($params, $expected) {
         $this->assertEquals($expected, Utils::buildWebSocketPageIdentifier($params));
     }
+
+    public function courseRepositoryCredentialProvider(): array {
+        return [
+            'token' => ['https://user:token@host/r.git', 'https://user:****@host/r.git'],
+            // A greedy username capture used to stop at the last colon and
+            // leave the first part of the password in the response.
+            'password with a colon' => ['https://user:pa:ss@host/r.git', 'https://user:****@host/r.git'],
+            'no credentials' => ['https://host/r.git', 'https://host/r.git'],
+            'scp form' => ['git@github.com:owner/r.git', 'git@github.com:owner/r.git'],
+            'empty' => ['', ''],
+        ];
+    }
+
+    /**
+     * @dataProvider courseRepositoryCredentialProvider
+     */
+    public function testMaskCourseRepositoryUrlCredentials(string $url, string $expected) {
+        $this->assertEquals($expected, Utils::maskCourseRepositoryUrlCredentials($url));
+    }
 }

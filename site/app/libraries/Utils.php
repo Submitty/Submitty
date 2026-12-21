@@ -63,8 +63,11 @@ class Utils {
         if ($url === '' || preg_match(self::URL_CREDENTIALS_PATTERN, $url) !== 1) {
             return $url;
         }
+        // The username capture excludes ':' on purpose. A greedy [^/@]* would
+        // take everything up to the last colon, so a password containing one
+        // was only partly masked.
         return preg_replace(
-            '#^([A-Za-z][A-Za-z0-9+.-]*://[^/@]*):[^/@]*@#',
+            '#^([A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):[^/@]*@#',
             '$1:' . self::REPO_CREDENTIAL_MASK . '@',
             $url,
             1

@@ -435,6 +435,114 @@ class TestCourseRepoSync(unittest.TestCase):
                 good,
             )
 
+    def test_disabling_grade_inquiries_clears_the_per_component_flag(self):
+        # Regression: with both flags stored true, a manifest setting only
+        # "grade_inquiry_allowed": false had the per-component flag restored as
+        # true underneath it. The upsert then violated
+        # eg_grade_inquiry_allowed_true and rolled back the whole pull.
+        values = {
+            "grade_inquiry_allowed": False,
+            "grade_inquiry_per_component_allowed": True,
+        }
+        SyncCourseRepo._apply_gradeable_invariants(values)
+        self.assertFalse(values["grade_inquiry_per_component_allowed"])
+
+    def test_enabled_grade_inquiries_keep_the_per_component_flag(self):
+        values = {
+            "grade_inquiry_allowed": True,
+            "grade_inquiry_per_component_allowed": True,
+        }
+        SyncCourseRepo._apply_gradeable_invariants(values)
+        self.assertTrue(values["grade_inquiry_per_component_allowed"])
+
+    def test_invariants_clear_vcs_paths_when_the_feature_is_off(self):
+        values = {
+            "vcs": False,
+            "vcs_partial_path": "hw1/{$user_id}",
+            "vcs_host_type": 0,
+            "using_subdirectory": False,
+            "vcs_subdirectory": "src",
+        }
+        SyncCourseRepo._apply_gradeable_invariants(values)
+        self.assertEqual(values["vcs_partial_path"], "")
+        self.assertEqual(values["vcs_host_type"], -1)
+        self.assertEqual(values["vcs_subdirectory"], "")
+
+    def test_vcs_paths_are_recorded_even_when_the_flag_is_omitted(self):
+        # The stored gradeable may already have vcs on. Skipping the read left
+        # a supplied path unrecorded, so preservation put the old one back and
+        # the requested change was dropped without a word.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "vcs_partial_path": "hw1/{$user_id}",
+                    "vcs_subdirectory": "src",
+                },
+            )
+            provided = set(g["provided_keys"])
+            self.assertIn("vcs_partial_path", provided)
+            self.assertIn("vcs_subdirectory", provided)
+
+    def test_anonymity_rejects_boolean_and_fractional_values(self):
+        # int() turns True into 1 and 1.5 into 1, which look like the valid
+        # unblinded choice, so a malformed value used to silently unblind a
+        # gradeable instead of taking the warning path.
+        for bad in (True, False, 1.5, 2.7):
+            with tempfile.TemporaryDirectory() as root:
+                g = self._manifest_fixture(root, {"id": "hw1", "limited_access_blind": bad})
+                self.assertNotIn(
+                    "limited_access_blind", g["provided_keys"], f"{bad!r} counted as provided"
+                )
+                self.assertTrue(g["manifest_warnings"], f"{bad!r} produced no warning")
+
+    def test_anonymity_still_accepts_whole_numbers(self):
+        with tempfile.TemporaryDirectory() as root:
+            for good in (2, 2.0, "2"):
+                g = self._manifest_fixture(root, {"id": "hw1", "limited_access_blind": good})
+                self.assertEqual(g["limited_access_blind"], 2, f"{good!r} rejected")
+                self.assertIn("limited_access_blind", g["provided_keys"])
+
+    def test_self_hosted_vcs_path_accepts_an_external_url(self):
+        # The site puts an external repository URL in vcs_partial_path for a
+        # self-hosted gradeable, so the local-path rules must not reject it.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "vcs": True,
+                    "vcs_host_type": 4,
+                    "vcs_partial_path": "https://example.com/repo.git",
+                },
+            )
+            self.assertEqual(g["vcs_partial_path"], "https://example.com/repo.git")
+            # A self-hosted entry still has to be a usable repository URL.
+            with self.assertRaisesRegex(RuntimeError, "allowed repository URL"):
+                self._manifest_fixture(
+                    root,
+                    {
+                        "id": "hw1",
+                        "vcs": True,
+                        "vcs_host_type": 4,
+                        "vcs_partial_path": "file:///etc",
+                    },
+                )
+
+    def test_submitty_hosted_vcs_path_still_blocks_traversal(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(RuntimeError, "stay inside"):
+                self._manifest_fixture(
+                    root,
+                    {
+                        "id": "hw1",
+                        "vcs": True,
+                        "vcs_host_type": 0,
+                        "vcs_partial_path": "../../etc",
+                    },
+                )
+
     def test_preserved_setting_columns_cover_grading_anonymity(self):
         for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
             self.assertIn(key, SyncCourseRepo._PRESERVED_SETTING_COLUMNS)
