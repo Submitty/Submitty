@@ -205,8 +205,7 @@ $(document).ready(() => {
     }
 
     // Every failure path lands here. Polling is a single one-shot timer, so a
-    // response we cannot read must either schedule the next check or surface an
-    // error; otherwise the poll stalls with the button stuck disabled.
+    // response we cannot read must schedule the next check or show an error.
     function handleStatusFailure() {
         statusRetries += 1;
         if (statusRetries < MAX_STATUS_RETRIES) {

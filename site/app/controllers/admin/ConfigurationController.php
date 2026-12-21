@@ -251,11 +251,9 @@ class ConfigurationController extends AbstractController {
             return JsonResponse::getFailResponse('A repository pull is already in progress');
         }
         if (is_file($queue_file)) {
-            // The queued job reads the settings from config.json when the
-            // daemon picks it up, so a request that posts different settings
-            // would be answered "queued" while the pull it described never
-            // runs. Saving them instead would change a queued job's input
-            // behind the caller's back. Say the request cannot be honoured.
+            // The queued job reads the settings from config.json when the daemon
+            // picks it up, so saving different ones now would change a queued
+            // job's input behind the caller's back.
             $conflict = $this->rejectPostedCourseRepositoryChange();
             if ($conflict !== null) {
                 return $conflict;
@@ -263,14 +261,10 @@ class ConfigurationController extends AbstractController {
             return JsonResponse::getSuccessResponse(['queue_status' => 'queued']);
         }
 
-        // Validate what the pull would run with *before* persisting it. Saving
-        // first and rejecting afterwards left a posted empty URL written over
-        // the configured one, so a refused pull silently cleared the setting
-        // it was supposed to leave untouched.
-        // Check the type before casting. In debug mode index.php reports
-        // E_ALL with display_errors on, so casting a posted course_repo_url[]
-        // would print "Array to string conversion" ahead of the JSON body and
-        // the client could not parse the response.
+        // Validate before persisting: saving first and rejecting afterwards let a
+        // posted empty URL overwrite the configured one. Check the type before
+        // casting, so a posted course_repo_url[] cannot print a conversion
+        // notice ahead of the JSON body in debug mode.
         $posted_repo_url = $this->core->getConfig()->getCourseRepoUrl();
         if (array_key_exists('course_repo_url', $_POST)) {
             if (!is_string($_POST['course_repo_url'])) {
@@ -294,12 +288,10 @@ class ConfigurationController extends AbstractController {
         }
 
         // The daemon reads config.json when it picks the job up, so the posted
-        // settings have to be on disk before the job is queued. Keep what they
-        // were, because if the queue write then fails there is no job to read
-        // them and the request is answered as a failure: leaving them in place
-        // would break the promise above that a refused pull changes nothing.
+        // settings must be on disk first. Keep what they were: if the queue
+        // write then fails there is no job to read them.
         $settings_snapshot = $this->courseRepositorySettingsSnapshot();
-        $save_response = $this->savePostedCourseRepositorySettings();
+        $save_response = $this->savePostedCourseRepositorySettings($settings_written);
         if ($save_response !== null) {
             return $save_response;
         }
@@ -312,7 +304,11 @@ class ConfigurationController extends AbstractController {
         ];
 
         if (!$this->publishDaemonJob($queue_file, $job_data)) {
-            $this->restoreCourseRepositorySettings($settings_snapshot);
+            if (!$this->restoreCourseRepositorySettings($settings_snapshot, $settings_written)) {
+                return JsonResponse::getFailResponse(
+                    'Unable to queue course repository pull, and the posted repository settings could not be put back'
+                );
+            }
             return JsonResponse::getFailResponse('Unable to queue course repository pull');
         }
 
@@ -368,9 +364,8 @@ class ConfigurationController extends AbstractController {
      */
     private function publishDaemonJob(string $queue_file, array $job_data): bool {
         $staging_file = $queue_file . '.' . uniqid('', true) . '.tmp';
-        // Nothing ever consumes a staging file, so one left behind by a failed
-        // publish would only accumulate. writeJsonFile() returns before it
-        // creates anything when the encode fails, hence the file_exists guard.
+        // Nothing consumes a staging file, so one left by a failed publish would
+        // only accumulate. writeJsonFile() creates nothing when the encode fails.
         if (!FileUtils::writeJsonFile($staging_file, $job_data) || !rename($staging_file, $queue_file)) {
             if (file_exists($staging_file)) {
                 unlink($staging_file);
@@ -433,22 +428,34 @@ class ConfigurationController extends AbstractController {
     }
 
     /**
-     * Put the repository settings back as the snapshot found them. Writes
-     * nothing when they already match, so an ordinary failure with no posted
-     * settings does not rewrite config.json.
+     * Put the repository settings back as the snapshot found them. Reads
+     * config.json again rather than trusting this request's copy, and writes
+     * that document back with only the repository fields changed, so a setting
+     * another request saved meanwhile is carried through instead of reverted.
+     * A repository field someone else has changed since is left as they left
+     * it. Writes nothing when there is nothing to put back.
      *
-     * @param array<string, mixed> $snapshot
+     * @param array<string, mixed> $snapshot the values found before the save
+     * @param array<string, mixed> $written the values this request stored
+     * @return bool false when the stored settings still differ from the snapshot
      */
-    private function restoreCourseRepositorySettings(array $snapshot): void {
-        $config_json = $this->core->getConfig()->getCourseJson();
-        $course_details = $config_json['course_details'] ?? [];
-        if (!is_array($course_details)) {
-            return;
+    private function restoreCourseRepositorySettings(array $snapshot, array $written): bool {
+        $config_path = $this->core->getConfig()->getCourseJsonPath();
+        $config_json = FileUtils::readJsonFile($config_path);
+        if (!is_array($config_json) || !is_array($config_json['course_details'] ?? null)) {
+            return false;
         }
+        $course_details = $config_json['course_details'];
 
         $changed = false;
         foreach ($snapshot as $field => $value) {
             $present = array_key_exists($field, $course_details);
+            $current = $present ? $course_details[$field] : null;
+            // Another request has saved this field since; that value is newer
+            // than the one being rolled back, so leave it alone.
+            if ($current !== ($written[$field] ?? null)) {
+                continue;
+            }
             if ($value === null) {
                 if ($present) {
                     unset($course_details[$field]);
@@ -462,20 +469,29 @@ class ConfigurationController extends AbstractController {
             }
         }
         if (!$changed) {
-            return;
+            return true;
         }
 
-        if ($this->core->getConfig()->saveCourseJson(['course_details' => $course_details])) {
-            $this->core->getConfig()->loadCourseJson(
-                $this->core->getConfig()->getTerm(),
-                $this->core->getConfig()->getCourse(),
-                $this->core->getConfig()->getCourseJsonPath()
-            );
+        $config_json['course_details'] = $course_details;
+        if (!FileUtils::writeJsonFile($config_path, $config_json)) {
+            return false;
         }
+        $this->core->getConfig()->loadCourseJson(
+            $this->core->getConfig()->getTerm(),
+            $this->core->getConfig()->getCourse(),
+            $config_path
+        );
+        return true;
     }
 
-    private function savePostedCourseRepositorySettings(): ?JsonResponse {
+    /**
+     * @param array<string, mixed>|null $written set to the repository values
+     *     this request stored, which a rollback compares against the file
+     * @param-out array<string, mixed> $written
+     */
+    private function savePostedCourseRepositorySettings(?array &$written = null): ?JsonResponse {
         $repo_fields = self::COURSE_REPOSITORY_FIELDS;
+        $written = $this->courseRepositorySettingsSnapshot();
 
         $has_repo_field = false;
         foreach ($repo_fields as $field) {
@@ -508,6 +524,9 @@ class ConfigurationController extends AbstractController {
             $course_details[$field] = $normalized['value'];
         }
 
+        foreach ($repo_fields as $field) {
+            $written[$field] = $course_details[$field] ?? null;
+        }
         if (!$this->core->getConfig()->saveCourseJson(['course_details' => $course_details])) {
             return JsonResponse::getFailResponse('Could not save config file');
         }
@@ -535,10 +554,8 @@ class ConfigurationController extends AbstractController {
             return ['message' => "{$name} must be valid UTF-8"];
         }
         if ($name === 'course_repo_url') {
-            // The settings page renders the stored URL with its password
-            // masked, so an instructor who saves without touching the field
-            // posts back the mask. Treat that as "unchanged" rather than
-            // writing the literal mask over a working credential.
+            // The settings page renders the stored URL with its password masked,
+            // so saving without touching the field posts the mask back.
             $stored_repo_url = $this->core->getConfig()->getCourseRepoUrl();
             if ($entry === Utils::maskCourseRepositoryUrlCredentials($stored_repo_url) && $entry !== $stored_repo_url) {
                 return ['value' => $stored_repo_url];
@@ -549,10 +566,8 @@ class ConfigurationController extends AbstractController {
             if ($entry !== '' && str_starts_with($entry, '-')) {
                 return ['message' => 'Repository URL cannot start with "-"'];
             }
-            // Say why a credentialed URL was refused. The generic scheme
-            // message sends instructors looking for a typo in a URL whose
-            // scheme is fine; the real problem is the password riding on an
-            // unencrypted transport.
+            // Say why a credentialed URL was refused; the generic scheme message
+            // sends instructors looking for a typo in a URL whose scheme is fine.
             if ($entry !== '' && preg_match(Utils::URL_CREDENTIALS_PATTERN, $entry) === 1 && !str_starts_with(strtolower($entry), 'https://')) {
                 return ['message' => 'A repository URL that embeds a username and password may only use https://'];
             }

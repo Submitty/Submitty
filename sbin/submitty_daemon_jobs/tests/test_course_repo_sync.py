@@ -5,6 +5,7 @@ import json
 import os
 import stat
 import tempfile
+import threading
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -985,6 +986,69 @@ class TestCourseRepoSync(unittest.TestCase):
             self.assertTrue(
                 SyncCourseRepo._GRADEABLE_ID_PATTERN.match(good), f"{good} should be accepted"
             )
+
+    def test_build_config_serializes_builds_for_one_course(self):
+        # Regression: BUILD_<course>.sh regenerates and then sources a single
+        # course-wide ASSIGNMENTS.txt, so two builds queued by one pull raced
+        # and a gradeable was silently left unbuilt.
+        with tempfile.TemporaryDirectory() as data_dir:
+            course_dir = os.path.join(data_dir, "courses", "f25", "sample")
+            os.makedirs(course_dir)
+            trace = os.path.join(data_dir, "trace.txt")
+            build_script = os.path.join(course_dir, "BUILD_sample.sh")
+            with open(build_script, "w") as handle:
+                handle.write(
+                    "#!/bin/bash\n"
+                    f'echo "enter $1" >> {trace}\n'
+                    "sleep 0.2\n"
+                    f'echo "leave $1" >> {trace}\n'
+                )
+            os.chmod(build_script, 0o700)
+            for gradeable in ("hw1", "hw2"):
+                os.makedirs(os.path.join(course_dir, "build", gradeable))
+
+            def build(gradeable):
+                jobs.BuildConfig(
+                    {"semester": "f25", "course": "sample", "gradeable": gradeable}
+                ).run_job()
+
+            with mock.patch.object(jobs, "DATA_DIR", data_dir):
+                threads = [
+                    threading.Thread(target=build, args=(gradeable,))
+                    for gradeable in ("hw1", "hw2")
+                ]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join()
+
+            with open(trace) as handle:
+                lines = [line.strip() for line in handle if line.strip()]
+            self.assertEqual(len(lines), 4, lines)
+            for first, second in (lines[0:2], lines[2:4]):
+                self.assertEqual(
+                    first.replace("enter ", ""),
+                    second.replace("leave ", ""),
+                    f"builds overlapped: {lines}",
+                )
+
+    def test_build_config_writes_the_build_output(self):
+        with tempfile.TemporaryDirectory() as data_dir:
+            course_dir = os.path.join(data_dir, "courses", "f25", "sample")
+            os.makedirs(os.path.join(course_dir, "build", "hw1"))
+            build_script = os.path.join(course_dir, "BUILD_sample.sh")
+            with open(build_script, "w") as handle:
+                handle.write('#!/bin/bash\necho "built $1"\n')
+            os.chmod(build_script, 0o700)
+
+            with mock.patch.object(jobs, "DATA_DIR", data_dir):
+                jobs.BuildConfig(
+                    {"semester": "f25", "course": "sample", "gradeable": "hw1"}
+                ).run_job()
+
+            output = os.path.join(course_dir, "build", "hw1", "build_script_output.txt")
+            with open(output) as handle:
+                self.assertEqual(handle.read().strip(), "built hw1")
 
     def test_write_json_atomic_gives_new_files_group_write(self):
         # Regression: a file the sync created inherited the daemon umask (644),

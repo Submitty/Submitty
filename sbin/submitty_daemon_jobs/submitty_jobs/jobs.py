@@ -3,6 +3,7 @@ Module that contains all of the jobs that the Submitty Daemon can do
 """
 
 from abc import ABC, abstractmethod
+import fcntl
 import os
 import json
 import re
@@ -149,15 +150,19 @@ class BuildConfig(CourseGradeableJob):
         )
 
         try:
-            res = subprocess.run(
-                [build_script, gradeable, "--clean"],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-            )
+            # One shared ASSIGNMENTS.txt per course: two builds at once lose a
+            # gradeable, and a pull that syncs several queues exactly that.
+            with open(build_script) as lock_file:
+                fcntl.flock(lock_file, fcntl.LOCK_EX)
+                res = subprocess.run(
+                    [build_script, gradeable, "--clean"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                )
             with open(build_output, "w") as output_file:
                 output_file.write(res.stdout.decode("ascii"))
         except PermissionError:
-            print("error, could not open " + output_file + " for writing")
+            print("error, could not open " + build_output + " for writing")
 
 
 class RunGenerateRepos(CourseGradeableJob):
@@ -203,14 +208,11 @@ class SyncCourseRepo(CourseJob):
     # Same as a subdirectory, plus the placeholder characters the site expands
     # when it builds a student's repository path.
     _VCS_PATH_PATTERN = re.compile(r"^[A-Za-z0-9._/{}$-]*$")
-    # A leading "-" would be consumed as an option by the assignment
-    # generator's argparse, leaving no gradeable selector, so clean/build
-    # instructions would apply to every form in the course. Shell quoting
-    # does not help: argparse parses its own argv.
+    # A leading "-" is consumed as an option by the assignment generator's
+    # argparse, leaving no gradeable selector. Quoting does not help.
     _GRADEABLE_ID_PATTERN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]*$")
-    # Only network transports are accepted. "file://" and bare local paths would
-    # let a course pull any git repository readable by the daemon, including
-    # another course's data, and "ext::" hands git a command to run.
+    # Network transports only: "file://", bare local paths and "ext::" would
+    # let a course reach any repository the daemon can read, or run a command.
     _ALLOWED_REPO_SCHEMES = ("https://", "http://", "ssh://", "git://")
     # scp-style shorthand, e.g. git@github.com:owner/repo.git
     _SCP_LIKE_REPO_PATTERN = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$")
@@ -222,10 +224,8 @@ class SyncCourseRepo(CourseJob):
     # "user:password@host" in the authority of a scheme URL. Git turns this into
     # HTTP Basic credentials, which http:// would then send in clear text.
     _URL_CREDENTIALS_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@")
-    # Any userinfo at all on an http(s) URL. A bare "token@host" carries no
-    # colon, so _URL_CREDENTIALS_PATTERN misses it even though git sends it as
-    # a Basic credential. ssh://user@host is a plain account name, not a
-    # secret, so this is deliberately limited to http and https.
+    # A bare "token@host" carries no colon, so _URL_CREDENTIALS_PATTERN misses
+    # it. ssh://user@host is an account name, not a secret, hence http(s) only.
     _HTTP_USERINFO_PATTERN = re.compile(r"^https?://[^/@]*@", re.IGNORECASE)
     # Git is given a deadline so that an unreachable or very slow remote cannot
     # hold a daemon worker open indefinitely.
@@ -285,10 +285,8 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _validate_vcs_path(path):
-        # These are stored on the gradeable and later handed to the
-        # root-authorized repository generator, which does not confine the
-        # paths it is given. An absolute path or a traversal here would create
-        # a student repository outside the course it belongs to.
+        # Handed to the root-authorized repository generator, which does not
+        # confine the paths it is given.
         if ".." in path:
             return False
         if path.startswith("/"):
@@ -323,19 +321,14 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _write_json_atomic(path, obj):
-        # os.replace swaps the inode, so the replacement would otherwise be left
-        # with the daemon's umask and ownership. config.json is installed 660
-        # PHP_USER:ta_www_group (sbin/create_course.sh), and losing that would
-        # stop the site from ever saving course settings again.
+        # os.replace swaps the inode, so mode and ownership are set on the
+        # replacement. config.json is installed 660 PHP_USER:ta_www_group.
         previous_stat = None
         if os.path.exists(path):
             previous_stat = os.stat(path)
 
-        # A unique staging name per write. On one fixed "<path>.tmp" two
-        # writers to the same destination share an inode: the first replace
-        # publishes a file the second is still filling, and a shorter second
-        # payload leaves the first one's trailing bytes behind as invalid JSON.
-        # The ".tmp" suffix is what the job handler skips, so it is kept.
+        # Unique per write: on a fixed "<path>.tmp" two writers to the same
+        # destination share an inode. ".tmp" is the suffix the handler skips.
         directory = os.path.dirname(path) or "."
         handle, tmp_path = tempfile.mkstemp(
             dir=directory, prefix=f"{os.path.basename(path)}.", suffix=".tmp"
@@ -354,10 +347,8 @@ class SyncCourseRepo(CourseJob):
                     # owner; the mode above still keeps group access intact.
                     pass
             else:
-                # A file the sync creates has no mode to inherit, and the
-                # daemon's umask would leave it without group write. The site
-                # runs as PHP_USER and reaches these files through the course
-                # group, so it could never rewrite a gradeable the sync created.
+                # The site reaches these through the course group, so a new
+                # file must not keep the daemon's umask.
                 os.chmod(tmp_path, SyncCourseRepo._NEW_FILE_MODE)
 
             os.replace(tmp_path, path)
@@ -405,10 +396,8 @@ class SyncCourseRepo(CourseJob):
         except Exception:
             return default
 
-    # Config.php reads this same key and falls back to the same zone, so a
-    # naive date in a manifest means the same instant to the daemon and to the
-    # site. Stamping naive values UTC instead would silently move every date by
-    # the server's offset.
+    # Config.php reads this same key and falls back to the same zone, so a naive
+    # manifest date means the same instant to the daemon and to the site.
     _DEFAULT_TIMEZONE = "America/New_York"
 
     @classmethod
@@ -474,9 +463,7 @@ class SyncCourseRepo(CourseJob):
     @staticmethod
     def _normalize_course_detail_setting(key, value, current=None, course_path=None):
         # Config::setConfigValues() treats a null as a missing required setting
-        # and refuses to load the course, so a manifest must never be able to
-        # blank one out. Keeping the value's type in step with what is already
-        # stored also stops, say, a string landing in a boolean setting.
+        # and refuses to load the course, so a manifest must not blank one out.
         if value is None:
             raise RuntimeError("value cannot be null")
         if isinstance(current, bool):
@@ -491,20 +478,15 @@ class SyncCourseRepo(CourseJob):
             raise RuntimeError(f"value must be a {type(current).__name__}")
 
         if key == "room_seating_gradeable_id":
-            # ConfigurationController::updateConfiguration() only accepts a
-            # gradeable that is actually eligible for seating, and the site uses
-            # this value as a path component when it looks for seating reports,
-            # so it must be an id rather than a path.
+            # The site uses this as a path component when it looks for seating
+            # reports, so it must be an id rather than a path.
             if not isinstance(value, str):
                 raise RuntimeError("room_seating_gradeable_id must be a string")
             if value == "":
                 return value
             if SyncCourseRepo._GRADEABLE_ID_PATTERN.match(value) is None:
                 raise RuntimeError("room_seating_gradeable_id must be a valid gradeable id")
-            # Same eligibility test as getGradeableSeatingOptions(): the
-            # gradeable must have a generated seating report. Without this a
-            # repository could store an id the UI refuses outright, and the
-            # seating page would then look for a directory that is not there.
+            # Same eligibility test as getGradeableSeatingOptions().
             if course_path is not None:
                 seating_dir = os.path.join(course_path, "reports", "seating", value)
                 if not os.path.isdir(seating_dir):
@@ -520,10 +502,7 @@ class SyncCourseRepo(CourseJob):
                 raise RuntimeError("course_home_url must be an absolute URL")
             return value
         if key in SyncCourseRepo._LATE_DAY_SETTINGS:
-            # Same policy the supported configuration endpoint enforces
-            # (ConfigurationController::updateConfiguration): a whole number
-            # from 0 to 10000. Without this a repository could persist a value
-            # the UI refuses, and the site would then load it as an integer.
+            # Same policy ConfigurationController::updateConfiguration enforces.
             if isinstance(value, bool) or not isinstance(value, int):
                 raise RuntimeError(f"{key} must be a whole number")
             if value < 0 or value > SyncCourseRepo._MAX_LATE_DAYS:
@@ -552,9 +531,7 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _flush_late_day_cache(semester, course):
-        # Mirrors ConfigurationController: cached late-day events hold a
-        # remaining-days figure computed from the old default, and LateDays
-        # trusts the cache instead of recalculating.
+        # Cached late-day events hold a figure computed from the old default.
         from sqlalchemy import create_engine, text
 
         engine = create_engine(SyncCourseRepo._course_connection_string(semester, course))
@@ -570,10 +547,8 @@ class SyncCourseRepo(CourseJob):
 
     @classmethod
     def _arm_late_day_flush(cls, course_path):
-        # Written before the new default is published, so there is no window in
-        # which config.json holds the new value while no retry marker exists.
-        # An interruption after this point always leaves the marker behind, and
-        # the next pull must finish the invalidation before reporting success.
+        # Written before the new default is published, so no window exists in
+        # which config.json holds it and no retry marker does.
         marker_path = cls._pending_late_day_flush_path(course_path)
         with open(marker_path, "w", encoding="utf-8") as marker:
             marker.write("1")
@@ -582,9 +557,8 @@ class SyncCourseRepo(CourseJob):
 
     @classmethod
     def _complete_pending_late_day_flush(cls, semester, course, course_path):
-        # Run before any new work: an earlier pull may have published a default
-        # whose invalidation never completed. If this raises, the sync fails
-        # rather than reporting success over stale balances.
+        # An earlier pull may have published a default whose invalidation never
+        # finished, so complete that before reporting any new success.
         marker_path = cls._pending_late_day_flush_path(course_path)
         if not os.path.exists(marker_path):
             return
@@ -623,13 +597,8 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _queue_repository_generation(semester, course, repo_name, subdirectory):
-        # A host-type-1 repository name may hold a directory separator, e.g.
-        # "projects/hw1" from "projects/hw1/{$user_id}". Put that in a filename
-        # unencoded and the write fails on a directory that does not exist,
-        # after the gradeables have already been committed. Percent-encoding
-        # keeps the component flat and leaves an ordinary name untouched, so it
-        # still matches the filename the site would use. The name the job acts
-        # on is the unencoded one in the payload.
+        # A host-type-1 name may hold a separator ("projects/hw1"). Percent-
+        # encoding keeps the filename flat; the payload carries the real name.
         queue_name = quote(repo_name, safe="")
         queue_file = os.path.join(
             DATA_DIR,
@@ -670,10 +639,8 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _resolve_within(boundary, candidate, description):
-        # Every path the sync reads out of the checkout goes through here.
-        # Checking the content root alone is not enough: a repository can commit
-        # a symlink named "gradeables", "course.json" or an autograder config
-        # directory, and each of those is resolved independently of the root.
+        # A repository can commit "gradeables", "course.json" or a config
+        # directory as a symlink, each resolved independently of the root.
         resolved_boundary = os.path.realpath(boundary)
         resolved = os.path.realpath(candidate)
         if os.path.commonpath([resolved_boundary, resolved]) != resolved_boundary:
@@ -720,17 +687,12 @@ class SyncCourseRepo(CourseJob):
         "grade_inquiry_due_date": "eg_grade_inquiry_due_date",
     }
 
-    # Student access policy the sync must not silently reset. Each of these
-    # defaults to the permissive value, so writing the default for a manifest
-    # that says nothing about them would lift a restriction the gradeable
-    # already enforced. Restoring it later cannot undo the disclosure.
     # Mirrors the site's own late-day policy so both writers agree.
     _LATE_DAY_SETTINGS = ("default_hw_late_days", "default_student_late_days")
     _MAX_LATE_DAYS = 10000
 
-    # A rejected value is echoed back in a warning, and those warnings are
-    # written into the status file the site renders. The manifest is
-    # repository-controlled, so the echo is bounded rather than copied whole.
+    # The manifest is repository-controlled and warnings are rendered by the
+    # site, so a rejected value is echoed back bounded rather than whole.
     _MAX_WARNING_VALUE_CHARS = 80
 
     # Owner and group read/write, matching what create_course.sh installs for
@@ -739,16 +701,10 @@ class SyncCourseRepo(CourseJob):
 
     # Every column an update writes that the course, not the repository, owns.
     # The manifest's defaults are absolute values, not "leave alone" markers, so
-    # writing them for a key the manifest never mentioned silently reverts
-    # whatever the instructor set in the UI: late days go back to 0, TA grading
-    # back on, a blinded gradeable back to unblinded. On an update the stored
-    # value is read back for every key the manifest omitted, which is what keeps
-    # "the course stays the source of truth for anything the repo is silent on"
-    # true. Dates are handled separately because they are relative to now.
-    # Excluded on purpose: eg_config_path, which the repository layout owns;
-    # eg_team_assignment, which cannot change at all;
-    # and eg_thread_ids, eg_has_discussion and eg_hidden_files, which an update
-    # never writes.
+    # on an update the stored value is read back for every key it omitted.
+    # Dates are handled separately, being relative to now. Excluded on purpose:
+    # eg_config_path, eg_team_assignment, eg_thread_ids, eg_has_discussion and
+    # eg_hidden_files.
     _PRESERVED_SETTING_COLUMNS = {
         "title": "g_title",
         "instructions_url": "g_instructions_url",
@@ -772,10 +728,8 @@ class SyncCourseRepo(CourseJob):
         "precision": "eg_precision",
         "grade_inquiry_allowed": "eg_grade_inquiry_allowed",
         "grade_inquiry_per_component_allowed": "eg_grade_inquiry_per_component_allowed",
-        # Grading anonymity belongs here for the same reason: these default to
-        # the unblinded value, so a manifest that says nothing about them would
-        # write that default over an existing blind setting. An identity already
-        # shown to a grader cannot be taken back by restoring the setting later.
+        # Anonymity for the same reason: these default to unblinded, and an
+        # identity already shown to a grader cannot be taken back.
         "instructor_blind": "eg_instructor_blind",
         "limited_access_blind": "eg_limited_access_blind",
         "peer_blind": "eg_peer_blind",
@@ -795,10 +749,8 @@ class SyncCourseRepo(CourseJob):
         the host type, and a partial manifest may supply the path while the
         stored gradeable supplies the host type, or the other way round.
         """
-        # Checked ahead of the vcs gate. _apply_gradeable_invariants only
-        # clears this field when using_subdirectory is off, so with the flag on
-        # and vcs off an unsafe value was stored untouched and took effect the
-        # moment vcs was turned on.
+        # Checked ahead of the vcs gate: with the flag on and vcs off the value
+        # is stored untouched and takes effect the moment vcs is turned on.
         if values.get("using_subdirectory") and not cls._validate_vcs_path(
             values.get("vcs_subdirectory", "")
         ):
@@ -809,10 +761,8 @@ class SyncCourseRepo(CourseJob):
         if values.get("vcs_host_type") == cls._VCS_HOST_TYPE_SELF_HOSTED:
             if partial_path == "":
                 return "a self-hosted gradeable needs a vcs_partial_path"
-            # This field is not private. The submission page shows it to
-            # students in the clone command and the checkout writes it to its
-            # log, so a credential here is handed to the whole class. The
-            # course repository URL may carry one; this may not.
+            # Not private: the submission page shows it to students in the clone
+            # command, so a credential here is handed to the whole class.
             if cls._URL_CREDENTIALS_PATTERN.match(partial_path) or cls._HTTP_USERINFO_PATTERN.match(
                 partial_path
             ):
@@ -842,14 +792,12 @@ class SyncCourseRepo(CourseJob):
             values["vcs_partial_path"] = ""
             values["vcs_host_type"] = -1
         else:
-            # A manifest that only turns VCS on leaves the host type to the
-            # stored gradeable, which still holds the "off" sentinel. Fall back
-            # to the same Submitty-hosted default the site's form uses.
+            # A manifest that only turns VCS on leaves the stored "off" sentinel
+            # behind; fall back to the default the site's form uses.
             if values.get("vcs_host_type", -1) < 0:
                 values["vcs_host_type"] = 0
-            # Only the Submitty-hosted types get a generated path; for GitHub
-            # the site leaves it empty, and a self-hosted gradeable must carry
-            # its own URL. See AdminGradeableController::shufflePostedData.
+            # GitHub types keep an empty path and self-hosted carries its own
+            # URL. See AdminGradeableController::shufflePostedData.
             if values["vcs_host_type"] in (
                 cls._VCS_HOST_TYPE_SUBMITTY,
                 cls._VCS_HOST_TYPE_SUBMITTY_URL,
@@ -913,12 +861,9 @@ class SyncCourseRepo(CourseJob):
             return settings.get(key, manifest.get(key))
 
         def get_bool(key, default):
-            # A key counts as provided only when its value can be read as a
-            # boolean. Marking an unusable value provided does double damage:
-            # _to_bool falls back to the default here, and the preservation
-            # pass then skips the key because it looks like the manifest
-            # addressed it. A gradeable.json carrying "student_view": null
-            # would publish work the course had restricted.
+            # Provided only when the value reads as a boolean. Marking an
+            # unusable value provided would also skip the preservation pass, so
+            # "student_view": null would publish work the course had restricted.
             if not supplied(key):
                 return default
             raw = raw_value(key)
@@ -933,9 +878,8 @@ class SyncCourseRepo(CourseJob):
             return coerced
 
         def get_text(key, default):
-            # A path has to arrive as a string. str() would turn None into
-            # "None", which looks like a real relative path, counts as
-            # provided, and so is written over the stored value.
+            # str() would turn None into "None", which looks like a real relative
+            # path and counts as provided.
             if not supplied(key):
                 return default
             raw = raw_value(key)
@@ -949,17 +893,13 @@ class SyncCourseRepo(CourseJob):
             return raw.strip()
 
         def get_choice(key, default, allowed):
-            # Same rule for the anonymity settings. Falling back to the
-            # unblinded default while claiming the manifest provided it would
-            # reveal identities that the course had blinded, and an identity
-            # already shown to a grader cannot be taken back.
+            # Same rule for anonymity: an identity already shown to a grader
+            # cannot be taken back.
             if not supplied(key):
                 return default
             raw = raw_value(key)
-            # int() would turn True into 1 and 1.5 into 1, both of which look
-            # like the valid "unblinded" choice. That would take the warning
-            # path away and write the default over a stored blind setting, so
-            # reject anything that is not already a whole number.
+            # int() would turn True into 1 and 1.5 into 1, both of which look like
+            # the valid "unblinded" choice.
             if isinstance(raw, bool) or (isinstance(raw, float) and not raw.is_integer()):
                 coerced = None
             else:
@@ -976,9 +916,8 @@ class SyncCourseRepo(CourseJob):
         provided_dates = set()
 
         def get_late_days():
-            # The site keeps late_days inside the dates block (Gradeable::
-            # getDates()), so its own exported JSON puts it there rather than
-            # in settings.
+            # The site keeps late_days inside the dates block (Gradeable::getDates),
+            # so its own exported JSON puts it there rather than in settings.
             if "late_days" in dates:
                 provided_keys.add("late_days")
                 return dates["late_days"]
@@ -986,10 +925,8 @@ class SyncCourseRepo(CourseJob):
 
         def get_date(key, fallback):
             raw = dates.get(key, manifest.get(key, None))
-            # An empty string is not a date. Counting it as provided meant the
-            # update path skipped preservation and wrote the relative default
-            # instead, so a stored deadline moved every time a pull ran on a
-            # later day. Treat it the same as an absent key.
+            # An empty string is not a date. Counted as provided it skipped
+            # preservation, so a stored deadline moved on every later pull.
             if isinstance(raw, str) and raw.strip() == "":
                 raw = None
             if raw is not None:
@@ -1004,9 +941,8 @@ class SyncCourseRepo(CourseJob):
                 "Gradeable id must contain only letters, numbers, underscore, or hyphen"
             )
 
-        # "Electronic File" is the spelling the site itself writes, both in
-        # AdminGradeableController and in the file "Download Gradeable JSON"
-        # produces, so a manifest exported from Submitty has to be accepted.
+        # The spelling the site itself writes, including in "Download Gradeable
+        # JSON", so a manifest exported from Submitty has to be accepted.
         gradeable_type = str(get_value("type", "electronic_file")).strip().lower()
         if gradeable_type not in {"electronic_file", "electronic file", "electronic", "0"}:
             raise RuntimeError(
@@ -1031,11 +967,8 @@ class SyncCourseRepo(CourseJob):
             "grade_inquiry_due_date", tonight + datetime.timedelta(days=21)
         )
 
-        # Deliberately not clamped here. On an update the job first replaces
-        # omitted dates with the stored schedule; clamping against the relative
-        # defaults first would move dates the manifest set explicitly, and the
-        # later clamp cannot undo that. _sync_gradeables clamps once it holds
-        # the final set, for inserts and updates alike.
+        # Not clamped here: _sync_gradeables clamps once it holds the final set,
+        # after omitted dates have been replaced with the stored schedule.
         clamped = self._unclamped_gradeable_dates(
             {
                 "ta_view_start_date": ta_view_start_date,
@@ -1059,15 +992,12 @@ class SyncCourseRepo(CourseJob):
         grade_inquiry_start_date = clamped["grade_inquiry_start_date"]
         grade_inquiry_due_date = clamped["grade_inquiry_due_date"]
 
-        # Read these whether or not the manifest also turns the feature on. The
-        # flag may already be on in the stored gradeable, and skipping the read
-        # left the supplied path unrecorded, so preservation put the old path
-        # back and the requested change was silently dropped.
-        # _apply_gradeable_invariants clears them if the merged flag is off.
+        # Read whether or not the manifest also turns the feature on: the flag
+        # may already be on in the stored gradeable. _apply_gradeable_invariants
+        # clears these if the merged flag is off.
         vcs = get_bool("vcs", False)
-        # No default path here. What the site stores depends on the host type
-        # and on teamness, and a partial manifest may leave either of those to
-        # the stored gradeable, so the default is filled in after the merge.
+        # No default path here. It depends on the host type and on teamness,
+        # either of which a partial manifest may leave to the stored gradeable.
         vcs_partial_path = get_text("vcs_partial_path", "")
         vcs_host_type_default = 0 if vcs else -1
         vcs_host_type = self._to_int(
@@ -1075,12 +1005,9 @@ class SyncCourseRepo(CourseJob):
         )
         using_subdirectory = get_bool("using_subdirectory", False)
         vcs_subdirectory = get_text("vcs_subdirectory", "")
-        # Deliberately not validated here. What these mean depends on the
-        # activation flags and the host type, and a partial manifest supplies
-        # only some of those; the rest come from the stored gradeable. Judging
-        # them now rejects valid partial updates and lets invalid merged ones
-        # through, so _validate_merged_vcs_settings does it once the merge is
-        # complete.
+        # Not validated here. What these mean depends on flags the manifest may
+        # leave to the stored gradeable, so _validate_merged_vcs_settings judges
+        # them once the merge is complete.
 
         grade_inquiry_allowed = get_bool("grade_inquiry_allowed", False)
         grade_inquiry_per_component_allowed = get_bool("grade_inquiry_per_component_allowed", False)
@@ -1156,10 +1083,8 @@ class SyncCourseRepo(CourseJob):
             "autograding_config_path": autograding_config_path,
         }
 
-        # Capture this only now. A dict literal evaluates its values in source
-        # order, so reading provided_keys inside the literal above snapshotted
-        # the set before the get_value() calls in that same literal had run,
-        # leaving it empty and making every preserved setting look omitted.
+        # Only now: a dict literal evaluates its values in source order, so
+        # reading this inside the literal above snapshotted an empty set.
         normalized["provided_keys"] = sorted(provided_keys)
         normalized["manifest_warnings"] = manifest_warnings
         return normalized
@@ -1185,8 +1110,7 @@ class SyncCourseRepo(CourseJob):
             return {"created": [], "updated": [], "synced": []}
 
         # A repository can commit "gradeables" as a symlink to another course's
-        # checkout, so the directory being scanned is itself an input that has
-        # to resolve inside this course's checkout.
+        # checkout, so the directory being scanned is itself an input.
         gradeables_root = self._resolve_within(checkout_path, gradeables_root, "gradeables")
 
         engine = create_engine(self._course_connection_string(semester, course))
@@ -1295,11 +1219,9 @@ class SyncCourseRepo(CourseJob):
             WHERE NOT EXISTS (SELECT 1 FROM gradeable_component WHERE g_id = :id)
         """)
 
-        # AdminGradeableController::genBlankComponent() gives every electronic
-        # gradeable's blank component a "No Credit" mark. Without one, the
-        # site's component query aggregates a bare NULL instead of a mark list,
-        # and rendering the gradeable list raises "Trying to access array offset
-        # on value of type null" for the whole course.
+        # genBlankComponent() gives every blank component a "No Credit" mark.
+        # Without one the site's component query aggregates a bare NULL and
+        # rendering the gradeable list raises for the whole course.
         ensure_component_mark_sql = text("""
             INSERT INTO gradeable_component_mark(gc_id, gcm_points, gcm_note, gcm_publish, gcm_order)
             SELECT gc.gc_id, 0, 'No Credit', FALSE, 0
@@ -1363,10 +1285,8 @@ class SyncCourseRepo(CourseJob):
 
                     exists = gradeable["id"] in existing_gradeables
                     if exists:
-                        # The sync only understands electronic gradeables. Treating
-                        # a numeric or checkpoint gradeable that happens to share an
-                        # id as an update would silently retype it and attach
-                        # electronic metadata to a record that cannot carry it.
+                        # Electronic only. Treating another type that shares an
+                        # id as an update would silently retype it.
                         stored_type = conn.execute(
                             text("SELECT g_gradeable_type FROM gradeable WHERE g_id = :id"),
                             {"id": gradeable["id"]},
@@ -1379,9 +1299,8 @@ class SyncCourseRepo(CourseJob):
                             touched.discard(gradeable["id"])
                             continue
 
-                        # A manifest that says nothing about a date must not move
-                        # it: the defaults are relative to now, so re-pulling the
-                        # same commit would otherwise walk the dates forward.
+                        # The defaults are relative to now, so re-pulling the same
+                        # commit would otherwise walk omitted dates forward.
                         omitted = [
                             field for field in self._DATE_COLUMNS if field not in provided_dates
                         ]
@@ -1406,11 +1325,7 @@ class SyncCourseRepo(CourseJob):
                                     if stored_dates[field] is not None:
                                         gradeable[field] = stored_dates[field]
 
-                        # Same rule for every other setting the course owns: a
-                        # manifest that does not mention late days, TA grading,
-                        # instructions or anonymity must leave what the
-                        # instructor set alone rather than write the default
-                        # over it.
+                        # Same rule for every other setting the course owns.
                         omitted_settings = [
                             field
                             for field in self._PRESERVED_SETTING_COLUMNS
@@ -1438,10 +1353,8 @@ class SyncCourseRepo(CourseJob):
                                     if stored_settings[field] is not None:
                                         gradeable[field] = stored_settings[field]
 
-                        # Teamness cannot change on an existing gradeable. The
-                        # site model forbids it outright, and submission and
-                        # grading rows are keyed by team or by user to match, so
-                        # flipping it strands the existing work.
+                        # Teamness cannot change: the site model forbids it, and
+                        # submission rows are keyed by team or by user to match.
                         stored_team = conn.execute(
                             text(
                                 "SELECT eg_team_assignment FROM electronic_gradeable "
@@ -1495,29 +1408,22 @@ class SyncCourseRepo(CourseJob):
         finally:
             engine.dispose()
 
-        # Only reached once the transaction above has committed. Writing these
-        # earlier would leave form configs on disk, and BuildConfig jobs queued,
-        # for gradeables a rollback removed from the database.
+        # Only once the transaction above has committed, so a rollback cannot
+        # leave form configs and queued builds behind.
         created_ids = set(created)
         for gradeable in pending_side_effects:
             self._write_form_config(course_path, gradeable)
             self._queue_gradeable_rebuild(semester, course, gradeable["id"])
-            # Only for gradeables this pull created. Re-running it on every
-            # pull would queue a generation job for every VCS gradeable in the
-            # course each time, and the site does not do it on update either:
-            # an instructor who turns VCS on afterwards uses Generate
-            # Repository, exactly as they do through the gradeable form.
+            # Only gradeables this pull created. The site does not do it on
+            # update either; an instructor uses Generate Repository instead.
             if gradeable["id"] not in created_ids:
                 continue
             repo_name = self._repository_to_generate(gradeable)
             if repo_name is None:
                 continue
-            # RunGenerateRepos inherits CourseGradeableJob, whose validator
-            # refuses any name that is not its own basename, so a nested name
-            # is thrown away by the daemon and the pull would report a success
-            # that generated nothing. The site's own form and its Generate
-            # Repository button cannot make these repositories either, so say
-            # what did not happen rather than widen the job's contract here.
+            # CourseGradeableJob's validator refuses any name that is not its own
+            # basename, so the daemon would throw a nested name away and the pull
+            # would report a success that generated nothing.
             if "/" in repo_name:
                 warnings.append(
                     f"gradeables/{gradeable['id']}: repositories were not generated for "
@@ -1661,9 +1567,8 @@ class SyncCourseRepo(CourseJob):
                 raise RuntimeError(
                     "Configured repository subdirectory does not exist in the pulled repository"
                 )
-            # The subdirectory cannot contain "..", but a symlink committed to the
-            # repository could still point the content root outside the checkout,
-            # and every later containment check is measured against this root.
+            # A symlink committed to the repository could still point the content
+            # root outside the checkout, and later checks are measured against it.
             repo_content_root = self._resolve_within(
                 checkout_path, repo_content_root, "Configured repository subdirectory"
             )
@@ -2058,12 +1963,9 @@ class CreateCourse(AbstractJob):
                 )
 
             if repo_url != "" and not course_created:
-                # create_course.sh writes config/config.json before it touches
-                # the database, and it deletes the master courses row when the
-                # initial migration fails. The leftover file is therefore not
-                # proof that the course exists. Without this check a refused
-                # creation would rewrite an existing course's repository
-                # settings and queue a pull against it.
+                # create_course.sh writes config/config.json before it touches the
+                # database and deletes the master row when migration fails, so the
+                # leftover file is not proof that the course exists.
                 print(
                     "Skipping initial course repository sync: course creation reported "
                     f"failure (exit status {create_result.returncode}).",

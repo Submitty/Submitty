@@ -737,6 +737,166 @@ class ConfigurationControllerTester extends \PHPUnit\Framework\TestCase {
         }
     }
 
+    /**
+     * A Core whose getUser() runs $hook once, which is the last thing
+     * pullCourseRepository() does between saving the repository settings and
+     * publishing the job. It stands in for another request saving the course
+     * configuration in that window.
+     */
+    private function coreWithSaveDuringPublish(callable $hook): Core {
+        $core = $this->getMockBuilder(Core::class)->onlyMethods(['getUser'])->getMock();
+        $instructor = new User($core);
+        $instructor->setId('instructor');
+        $fired = false;
+        $core->method('getUser')->willReturnCallback(
+            function () use ($instructor, $hook, &$fired): User {
+                if (!$fired) {
+                    $fired = true;
+                    $hook();
+                }
+                return $instructor;
+            }
+        );
+        return $core;
+    }
+
+    public function testPullCourseRepositoryRestoreKeepsAConcurrentSave(): void {
+        // The rollback must not carry this request's stale copy of
+        // course_details back to disk: a setting another instructor saved
+        // between the repository save and the failed publish has to survive.
+        $this->setUpConfig();
+        $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
+        FileUtils::createDir($queue_dir);
+        $course_config = $this->course_config;
+
+        $core = $this->coreWithSaveDuringPublish(function () use ($course_config): void {
+            $stored = json_decode(file_get_contents($course_config), true);
+            $stored['course_details']['course_name'] = 'Renamed by someone else';
+            file_put_contents($course_config, json_encode($stored));
+        });
+        $config = new Config($core);
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $course_config);
+        $core->setConfig($config);
+
+        chmod($queue_dir, 0o500);
+        $_POST['course_repo_url'] = 'https://example.com/replacement.git';
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $response = (new ConfigurationController($core))->pullCourseRepository();
+        }
+        finally {
+            restore_error_handler();
+            chmod($queue_dir, 0o700);
+        }
+
+        $this->assertEquals('fail', $response->json['status']);
+        $this->assertEquals('Unable to queue course repository pull', $response->json['message']);
+
+        $written = json_decode(file_get_contents($course_config), true);
+        // The repository field is rolled back, the concurrent rename is not.
+        $this->assertEquals('', $written['course_details']['course_repo_url']);
+        $this->assertEquals('Renamed by someone else', $written['course_details']['course_name']);
+    }
+
+    public function testPullCourseRepositoryRestoreLeavesANewerRepositoryValueAlone(): void {
+        // Another request saved a repository field after this one did. That
+        // value is newer than the one being rolled back, so it stays.
+        $this->setUpConfig();
+        $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
+        FileUtils::createDir($queue_dir);
+        $course_config = $this->course_config;
+
+        $core = $this->coreWithSaveDuringPublish(function () use ($course_config): void {
+            $stored = json_decode(file_get_contents($course_config), true);
+            $stored['course_details']['course_repo_url'] = 'https://example.com/newer.git';
+            file_put_contents($course_config, json_encode($stored));
+        });
+        $config = new Config($core);
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $course_config);
+        $core->setConfig($config);
+
+        chmod($queue_dir, 0o500);
+        $_POST['course_repo_url'] = 'https://example.com/replacement.git';
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $response = (new ConfigurationController($core))->pullCourseRepository();
+        }
+        finally {
+            restore_error_handler();
+            chmod($queue_dir, 0o700);
+        }
+
+        $this->assertEquals('fail', $response->json['status']);
+        $written = json_decode(file_get_contents($course_config), true);
+        $this->assertEquals(
+            'https://example.com/newer.git',
+            $written['course_details']['course_repo_url']
+        );
+    }
+
+    public function testPullCourseRepositoryReportsWhenTheSettingsCannotBePutBack(): void {
+        // Queueing fails and the rollback write fails too, so the posted
+        // settings are left on disk. The caller must say so: "Unable to queue"
+        // on its own would read as "nothing changed".
+        $this->setUpConfig();
+        $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
+        FileUtils::createDir($queue_dir);
+        $course_config = $this->course_config;
+
+        $core = new Core();
+        $writer = new Config($core);
+        $writer->loadMasterConfigs($this->master_configs_dir);
+        $writer->loadCourseJson('f19', 'sample', $course_config);
+
+        $config = $this->getMockBuilder(Config::class)
+            ->setConstructorArgs([$core])
+            ->onlyMethods(['saveCourseJson'])
+            ->getMock();
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $course_config);
+        // Save for real, then leave config.json read-only so the rollback,
+        // which writes the file directly, cannot put the settings back.
+        $config->method('saveCourseJson')->willReturnCallback(
+            function ($save) use ($writer, $course_config): bool {
+                $saved = $writer->saveCourseJson($save);
+                chmod($course_config, 0o400);
+                return $saved;
+            }
+        );
+        $core->setConfig($config);
+        $instructor = new User($core);
+        $instructor->setId('instructor');
+        $core->setUser($instructor);
+
+        chmod($queue_dir, 0o500);
+        $_POST['course_repo_url'] = 'https://example.com/replacement.git';
+        $_POST['course_repo_branch'] = 'replacement-branch';
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $response = (new ConfigurationController($core))->pullCourseRepository();
+        }
+        finally {
+            restore_error_handler();
+            chmod($queue_dir, 0o700);
+            chmod($course_config, 0o600);
+        }
+
+        $this->assertEquals('fail', $response->json['status']);
+        $this->assertEquals(
+            'Unable to queue course repository pull, and the posted repository settings could not be put back',
+            $response->json['message']
+        );
+
+        // The warning is accurate: the posted settings really are still stored.
+        $reloaded = new Config(new Core());
+        $reloaded->loadMasterConfigs($this->master_configs_dir);
+        $reloaded->loadCourseJson('f19', 'sample', $course_config);
+        $this->assertEquals('https://example.com/replacement.git', $reloaded->getCourseRepoUrl());
+        $this->assertEquals('replacement-branch', $reloaded->getCourseRepoBranch());
+    }
+
     public function testPullCourseRepositoryWithoutUrlFails(): void {
         $this->setUpConfig();
         FileUtils::createDir(FileUtils::joinPaths($this->test_dir, 'daemon_job_queue'));
