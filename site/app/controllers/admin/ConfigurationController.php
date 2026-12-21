@@ -352,10 +352,15 @@ class ConfigurationController extends AbstractController {
      * up when it is renamed into place, which is what the daemon's own
      * producers already do.
      *
+     * The staging name is unique per call. The checks above do not lock the
+     * course, so two requests can reach this point together; on one shared
+     * staging path each would overwrite the other's half-written file and
+     * rename it into place.
+     *
      * @param array<string, mixed> $job_data
      */
     private function publishDaemonJob(string $queue_file, array $job_data): bool {
-        $staging_file = $queue_file . '.tmp';
+        $staging_file = $queue_file . '.' . uniqid('', true) . '.tmp';
         if (!FileUtils::writeJsonFile($staging_file, $job_data)) {
             return false;
         }

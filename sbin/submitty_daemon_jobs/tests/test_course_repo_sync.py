@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+from submitty_jobs import jobs
 from submitty_jobs.jobs import SyncCourseRepo
 
 
@@ -501,6 +502,32 @@ class TestCourseRepoSync(unittest.TestCase):
             ),
             "hw1",
         )
+
+    def test_repository_generation_queue_filename_stays_flat(self):
+        # A host-type-1 name such as "projects/hw1" put straight into the
+        # filename made the atomic write fail on a directory that is not there,
+        # after the gradeables had already been committed. An ordinary name
+        # must still produce the filename the site writes.
+        with tempfile.TemporaryDirectory() as root:
+            queue_dir = os.path.join(root, "daemon_job_queue")
+            os.makedirs(queue_dir)
+            with mock.patch.object(jobs, "DATA_DIR", root):
+                for name in ("hw1", "projects/hw1"):
+                    SyncCourseRepo._queue_repository_generation("f19", "sample", name, "sub")
+            written = sorted(os.listdir(queue_dir))
+            self.assertEqual(
+                written,
+                [
+                    "generate_repos__f19__sample__hw1.json",
+                    "generate_repos__f19__sample__projects%2Fhw1.json",
+                ],
+            )
+            with open(os.path.join(queue_dir, written[1])) as handle:
+                payload = json.load(handle)
+            # The job still acts on the real name, not the encoded one.
+            self.assertEqual(payload["gradeable"], "projects/hw1")
+            self.assertEqual(payload["job"], "RunGenerateRepos")
+            self.assertEqual(payload["subdirectory"], "sub")
 
     def test_repository_generation_uses_the_configured_repository_name(self):
         # Host type 1 stores "<vcs_path>/{$user_id}", so the repository name is

@@ -16,7 +16,7 @@ import mimetypes
 import zoneinfo
 import docker
 import requests
-from urllib.parse import unquote, quote_plus, urlparse
+from urllib.parse import unquote, quote, quote_plus, urlparse
 from tempfile import TemporaryDirectory
 
 from . import regenerate_bulk_images
@@ -605,10 +605,18 @@ class SyncCourseRepo(CourseJob):
 
     @staticmethod
     def _queue_repository_generation(semester, course, repo_name, subdirectory):
+        # A host-type-1 repository name may hold a directory separator, e.g.
+        # "projects/hw1" from "projects/hw1/{$user_id}". Put that in a filename
+        # unencoded and the write fails on a directory that does not exist,
+        # after the gradeables have already been committed. Percent-encoding
+        # keeps the component flat and leaves an ordinary name untouched, so it
+        # still matches the filename the site would use. The name the job acts
+        # on is the unencoded one in the payload.
+        queue_name = quote(repo_name, safe="")
         queue_file = os.path.join(
             DATA_DIR,
             "daemon_job_queue",
-            f"generate_repos__{semester}__{course}__{repo_name}.json",
+            f"generate_repos__{semester}__{course}__{queue_name}.json",
         )
         payload = {
             "job": "RunGenerateRepos",

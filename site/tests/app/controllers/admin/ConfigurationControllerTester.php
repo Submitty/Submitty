@@ -632,7 +632,8 @@ class ConfigurationControllerTester extends \PHPUnit\Framework\TestCase {
         $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
         $job_file = FileUtils::joinPaths($queue_dir, 'sync_course_repo__f19__sample.json');
         $this->assertFileExists($job_file);
-        $this->assertFileDoesNotExist($job_file . '.tmp');
+        // The staging name is unique per publish, so look for any leftover.
+        $this->assertEmpty(glob(FileUtils::joinPaths($queue_dir, '*.tmp')));
         // The published file is complete, not a partial write.
         $written = json_decode(file_get_contents($job_file), true);
         $this->assertEquals('SyncCourseRepo', $written['job']);
