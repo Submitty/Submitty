@@ -2963,6 +2963,7 @@ class ElectronicGraderController extends AbstractController {
         }
         if ($page === '') {
             $this->core->getOutput()->renderJsonFail('Missing page parameter');
+            return;
         }
         if (!is_numeric($lower_clamp)) {
             $this->core->getOutput()->renderJsonFail('Invalid lower_clamp parameter');
@@ -2980,8 +2981,9 @@ class ElectronicGraderController extends AbstractController {
             $this->core->getOutput()->renderJsonFail('Invalid upper_clamp parameter');
             return;
         }
-        if (strval(intval($page)) !== $page) {
+        if (!is_string($page) || Component::normalizePage($page) === null) {
             $this->core->getOutput()->renderJsonFail('Invalid page parameter');
+            return;
         }
 
         // Get the gradeable
@@ -3173,16 +3175,16 @@ class ElectronicGraderController extends AbstractController {
                 throw new \InvalidArgumentException('Missing component id in pages array');
             }
             $page = $pages[$component->getId()];
-            if (!is_int($page)) {
-                throw new \InvalidArgumentException('All page values must be integers');
+            if (!is_int($page) && !is_string($page)) {
+                throw new \InvalidArgumentException('All page values must be integers or page lists');
             }
-            $component->setPage(max(intval($page), -1));
+            $component->setPage($page);
         }
     }
 
-    public function saveComponentsPage(Gradeable $gradeable, int $page) {
+    public function saveComponentsPage(Gradeable $gradeable, int|string $page) {
         foreach ($gradeable->getComponents() as $component) {
-            $component->setPage(max($page, -1));
+            $component->setPage($page);
         }
     }
 

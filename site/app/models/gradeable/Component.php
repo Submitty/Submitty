@@ -52,8 +52,9 @@ class Component extends AbstractModel {
      * @var int The order of this component in the gradeable */
     protected $order = -1;
     /** @prop
-     * @var int The pdf page this component will reside in */
-    protected $page = -1;
+     * @var string The pdf page(s) this component will reside in: '-1' (student-assigned), '0' (none),
+     *  or a comma-separated list of pages and ranges, e.g. '3', '3-5', '3,5', '3-4,10' */
+    protected $page = '-1';
 
     /** @prop
      * @var bool Whether this component is linked to some itempool or not */
@@ -73,10 +74,10 @@ class Component extends AbstractModel {
      * @var bool If any submitters have grades for this component */
     private $any_grades = false;
 
-    /** @var int Pass to setPage to indicate student-assigned pdf page */
-    const PDF_PAGE_STUDENT = -1;
-    /** @var int Pass to setPage to indicate no pdf page */
-    const PDF_PAGE_NONE = 0;
+    /** @var string Pass to setPage to indicate student-assigned pdf page */
+    const PDF_PAGE_STUDENT = '-1';
+    /** @var string Pass to setPage to indicate no pdf page */
+    const PDF_PAGE_NONE = '0';
 
     /**
      * Component constructor.
@@ -206,11 +207,68 @@ class Component extends AbstractModel {
     }
 
     /**
-     * Sets the page number for this component
-     * @param int $page
+     * Validates and normalizes a page specification.
+     *
+     * Valid values are '-1' (student-assigned), '0' (no page), or a comma-separated list of
+     * positive pages and ranges, e.g. '3', '3-5', '3,5', '3-4,10'.  Whitespace is ignored.
+     * Integers below -1 are clamped to -1 (the previous behavior of setPage).
+     *
+     * @param int|string $page
+     * @return string|null the normalized page specification, or null if invalid
      */
-    public function setPage(int $page) {
-        $this->page = max($page, -1);
+    public static function normalizePage(int|string $page): ?string {
+        if (is_int($page)) {
+            return (string) max($page, -1);
+        }
+        $page = preg_replace('/\s+/', '', $page);
+        if (preg_match('/^-?\d+$/', $page) === 1) {
+            $value = (int) $page;
+            if ($value > 0) {
+                return (string) $value;
+            }
+            return (string) max($value, -1);
+        }
+        $segments = [];
+        foreach (explode(',', $page) as $segment) {
+            if (preg_match('/^(\d+)(?:-(\d+))?$/', $segment, $matches) !== 1) {
+                return null;
+            }
+            $start = (int) $matches[1];
+            $end = isset($matches[2]) ? (int) $matches[2] : $start;
+            if ($start < 1 || $end < $start) {
+                return null;
+            }
+            $segments[] = $end === $start && !isset($matches[2]) ? (string) $start : "{$start}-{$end}";
+        }
+        return implode(',', $segments);
+    }
+
+    /**
+     * Gets the first page of a page specification, or the special value
+     * (-1 or 0) if the specification is not a list of pages.
+     *
+     * @param int|string $page
+     * @return int
+     */
+    public static function getFirstPage(int|string $page): int {
+        $normalized = self::normalizePage($page);
+        if ($normalized === null) {
+            return (int) self::PDF_PAGE_NONE;
+        }
+        return (int) $normalized;
+    }
+
+    /**
+     * Sets the page(s) for this component
+     * @param int|string $page see normalizePage() for the accepted formats
+     * @throws \InvalidArgumentException if the page specification is invalid
+     */
+    public function setPage(int|string $page) {
+        $normalized = self::normalizePage($page);
+        if ($normalized === null) {
+            throw new \InvalidArgumentException('Invalid page specification. Use a page, a range, or a comma-separated list, e.g. "3", "3-5", or "3-4,10"');
+        }
+        $this->page = $normalized;
         $this->modified = true;
     }
 
@@ -591,7 +649,7 @@ class Component extends AbstractModel {
         $this->modified = true;
     }
 
-    public function getPage(): int {
+    public function getPage(): string {
         return $this->page;
     }
 

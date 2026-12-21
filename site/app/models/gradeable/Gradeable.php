@@ -1038,7 +1038,7 @@ class Gradeable extends AbstractModel {
      * @param float $upper_clamp
      * @param bool $text
      * @param bool $peer
-     * @param int $pdf_page set to Component::PDF_PAGE_NONE if not a pdf assignment
+     * @param int|string $pdf_page set to Component::PDF_PAGE_NONE if not a pdf assignment
      * @return Component the created component
      */
     public function addComponent(
@@ -1051,7 +1051,7 @@ class Gradeable extends AbstractModel {
         float $upper_clamp,
         bool $text,
         bool $peer,
-        int $pdf_page,
+        int|string $pdf_page,
         bool $is_itempool_linked
     ) {
         $component = new Component($this->core, $this, [
