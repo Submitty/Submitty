@@ -504,9 +504,10 @@ class TestCourseRepoSync(unittest.TestCase):
                 self.assertEqual(g["limited_access_blind"], 2, f"{good!r} rejected")
                 self.assertIn("limited_access_blind", g["provided_keys"])
 
-    def test_self_hosted_vcs_path_accepts_an_external_url(self):
-        # The site puts an external repository URL in vcs_partial_path for a
-        # self-hosted gradeable, so the local-path rules must not reject it.
+    def test_vcs_paths_are_accepted_by_normalization_and_judged_after_merge(self):
+        # Normalization no longer rejects these: what they mean depends on the
+        # host type, which a partial manifest may leave to the stored
+        # gradeable. _validate_merged_vcs_settings decides once both are known.
         with tempfile.TemporaryDirectory() as root:
             g = self._manifest_fixture(
                 root,
@@ -518,30 +519,87 @@ class TestCourseRepoSync(unittest.TestCase):
                 },
             )
             self.assertEqual(g["vcs_partial_path"], "https://example.com/repo.git")
-            # A self-hosted entry still has to be a usable repository URL.
-            with self.assertRaisesRegex(RuntimeError, "allowed repository URL"):
-                self._manifest_fixture(
-                    root,
-                    {
-                        "id": "hw1",
-                        "vcs": True,
-                        "vcs_host_type": 4,
-                        "vcs_partial_path": "file:///etc",
-                    },
-                )
+            self.assertIsNone(SyncCourseRepo._validate_merged_vcs_settings(g))
 
     def test_submitty_hosted_vcs_path_still_blocks_traversal(self):
         with tempfile.TemporaryDirectory() as root:
-            with self.assertRaisesRegex(RuntimeError, "stay inside"):
-                self._manifest_fixture(
-                    root,
-                    {
-                        "id": "hw1",
-                        "vcs": True,
-                        "vcs_host_type": 0,
-                        "vcs_partial_path": "../../etc",
-                    },
-                )
+            g = self._manifest_fixture(
+                root,
+                {
+                    "id": "hw1",
+                    "vcs": True,
+                    "vcs_host_type": 0,
+                    "vcs_partial_path": "../../etc",
+                },
+            )
+            error = SyncCourseRepo._validate_merged_vcs_settings(g)
+            self.assertIsNotNone(error)
+            self.assertIn("stay inside", error)
+
+    def test_null_vcs_paths_are_not_recorded_as_provided(self):
+        # Regression: str(None) is "None", which looks like a real relative
+        # path, counted as provided, and so was written over the stored value.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(
+                root,
+                {"id": "hw1", "vcs_partial_path": None, "vcs_subdirectory": None},
+            )
+            self.assertNotIn("vcs_partial_path", g["provided_keys"])
+            self.assertNotIn("vcs_subdirectory", g["provided_keys"])
+            self.assertNotEqual(g["vcs_partial_path"], "None")
+            self.assertTrue(g["manifest_warnings"])
+
+    def test_non_string_vcs_paths_are_rejected_with_a_warning(self):
+        for bad in (5, True, [], {}):
+            with tempfile.TemporaryDirectory() as root:
+                g = self._manifest_fixture(root, {"id": "hw1", "vcs_partial_path": bad})
+                self.assertNotIn("vcs_partial_path", g["provided_keys"], f"{bad!r}")
+                self.assertTrue(g["manifest_warnings"], f"{bad!r}")
+
+    def test_self_hosted_vcs_path_rejects_embedded_credentials(self):
+        # This field is shown to students in the clone command and written to
+        # the checkout log, so a credential here leaks to the whole class.
+        error = SyncCourseRepo._validate_merged_vcs_settings(
+            {
+                "vcs": True,
+                "vcs_host_type": 4,
+                "vcs_partial_path": "https://user:token@example.com/repo.git",
+                "using_subdirectory": False,
+                "vcs_subdirectory": "",
+            }
+        )
+        self.assertIsNotNone(error)
+        self.assertIn("username or password", error)
+
+    def test_self_hosted_vcs_path_accepts_a_credential_free_url(self):
+        self.assertIsNone(
+            SyncCourseRepo._validate_merged_vcs_settings(
+                {
+                    "vcs": True,
+                    "vcs_host_type": 4,
+                    "vcs_partial_path": "https://example.com/repo.git",
+                    "using_subdirectory": False,
+                    "vcs_subdirectory": "",
+                }
+            )
+        )
+
+    def test_vcs_settings_are_not_checked_when_vcs_is_off(self):
+        self.assertIsNone(
+            SyncCourseRepo._validate_merged_vcs_settings({"vcs": False, "vcs_partial_path": ""})
+        )
+
+    def test_empty_date_string_is_treated_as_omitted(self):
+        # Regression: "" counted as provided, so the update path skipped
+        # preservation and wrote the relative default, moving a stored
+        # deadline every time a pull ran on a later day.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1", "dates": {"submission_due_date": "   "}})
+            self.assertNotIn("submission_due_date", g["provided_dates"])
+            g = self._manifest_fixture(
+                root, {"id": "hw1", "dates": {"submission_due_date": "2027-01-15 23:59:59"}}
+            )
+            self.assertIn("submission_due_date", g["provided_dates"])
 
     def test_preserved_setting_columns_cover_grading_anonymity(self):
         for key in ("instructor_blind", "limited_access_blind", "peer_blind"):

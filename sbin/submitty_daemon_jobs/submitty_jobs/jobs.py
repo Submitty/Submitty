@@ -714,6 +714,37 @@ class SyncCourseRepo(CourseJob):
         "vcs_subdirectory": "eg_vcs_subdirectory",
     }
 
+    @classmethod
+    def _validate_merged_vcs_settings(cls, values):
+        """Check the VCS fields once stored and manifest values are merged.
+
+        Returns an error message, or None when the settings are usable. This
+        runs after the merge because the meaning of vcs_partial_path depends on
+        the host type, and a partial manifest may supply the path while the
+        stored gradeable supplies the host type, or the other way round.
+        """
+        if not values.get("vcs"):
+            return None
+        partial_path = values.get("vcs_partial_path", "")
+        if values.get("vcs_host_type") == cls._VCS_HOST_TYPE_SELF_HOSTED:
+            if partial_path == "":
+                return "a self-hosted gradeable needs a vcs_partial_path"
+            # This field is not private. The submission page shows it to
+            # students in the clone command and the checkout writes it to its
+            # log, so a credential here is handed to the whole class. The
+            # course repository URL may carry one; this may not.
+            if cls._URL_CREDENTIALS_PATTERN.match(partial_path):
+                return "vcs_partial_path must not contain a username or password"
+            if not cls._validate_repo_url(partial_path, allow_empty=False):
+                return "vcs_partial_path must be an allowed repository URL"
+        elif not cls._validate_vcs_path(partial_path):
+            return "vcs_partial_path must stay inside the gradeable's repository"
+        if values.get("using_subdirectory") and not cls._validate_vcs_path(
+            values.get("vcs_subdirectory", "")
+        ):
+            return "vcs_subdirectory must stay inside the gradeable's repository"
+        return None
+
     @staticmethod
     def _apply_gradeable_invariants(values):
         """Enforce the rules the database and the site both require.
@@ -805,6 +836,22 @@ class SyncCourseRepo(CourseJob):
             provided_keys.add(key)
             return coerced
 
+        def get_text(key, default):
+            # A path has to arrive as a string. str() would turn None into
+            # "None", which looks like a real relative path, counts as
+            # provided, and so is written over the stored value.
+            if not supplied(key):
+                return default
+            raw = raw_value(key)
+            if not isinstance(raw, str):
+                manifest_warnings.append(
+                    f"ignored invalid {key} value {self._describe_bad_value(raw)}; "
+                    "kept the existing setting"
+                )
+                return default
+            provided_keys.add(key)
+            return raw.strip()
+
         def get_choice(key, default, allowed):
             # Same rule for the anonymity settings. Falling back to the
             # unblinded default while claiming the manifest provided it would
@@ -843,6 +890,12 @@ class SyncCourseRepo(CourseJob):
 
         def get_date(key, fallback):
             raw = dates.get(key, manifest.get(key, None))
+            # An empty string is not a date. Counting it as provided meant the
+            # update path skipped preservation and wrote the relative default
+            # instead, so a stored deadline moved every time a pull ran on a
+            # later day. Treat it the same as an absent key.
+            if isinstance(raw, str) and raw.strip() == "":
+                raw = None
             if raw is not None:
                 provided_dates.add(key)
             return self._parse_datetime(raw, fallback)
@@ -916,29 +969,19 @@ class SyncCourseRepo(CourseJob):
         # back and the requested change was silently dropped.
         # _apply_gradeable_invariants clears them if the merged flag is off.
         vcs = get_bool("vcs", False)
-        vcs_partial_path = str(
-            get_value("vcs_partial_path", f"{gradeable_id}/{{$user_id}}")
-        ).strip()
+        vcs_partial_path = get_text("vcs_partial_path", f"{gradeable_id}/{{$user_id}}")
         vcs_host_type_default = 0 if vcs else -1
         vcs_host_type = self._to_int(
             get_value("vcs_host_type", vcs_host_type_default), vcs_host_type_default
         )
-        # For a self-hosted gradeable the site stores an external repository URL
-        # in this field rather than a path inside the course's repositories
-        # (AdminGradeableController, host_button "self-hosted"), so the local
-        # path rules would reject a perfectly valid manifest.
-        if vcs_host_type == self._VCS_HOST_TYPE_SELF_HOSTED:
-            if vcs_partial_path != "" and not self._validate_repo_url(
-                vcs_partial_path, allow_empty=True
-            ):
-                raise RuntimeError("vcs_partial_path must be an allowed repository URL")
-        elif not self._validate_vcs_path(vcs_partial_path):
-            raise RuntimeError("vcs_partial_path must stay inside the gradeable's repository")
-
         using_subdirectory = get_bool("using_subdirectory", False)
-        vcs_subdirectory = str(get_value("vcs_subdirectory", "")).strip()
-        if not self._validate_vcs_path(vcs_subdirectory):
-            raise RuntimeError("vcs_subdirectory must stay inside the gradeable's repository")
+        vcs_subdirectory = get_text("vcs_subdirectory", "")
+        # Deliberately not validated here. What these mean depends on the
+        # activation flags and the host type, and a partial manifest supplies
+        # only some of those; the rest come from the stored gradeable. Judging
+        # them now rejects valid partial updates and lets invalid merged ones
+        # through, so _validate_merged_vcs_settings does it once the merge is
+        # complete.
 
         grade_inquiry_allowed = get_bool("grade_inquiry_allowed", False)
         grade_inquiry_per_component_allowed = get_bool("grade_inquiry_per_component_allowed", False)
@@ -1325,6 +1368,11 @@ class SyncCourseRepo(CourseJob):
                     )
                     # Likewise one invariant pass, over the merged values.
                     self._apply_gradeable_invariants(gradeable)
+
+                    vcs_error = self._validate_merged_vcs_settings(gradeable)
+                    if vcs_error is not None:
+                        warnings.append(f"gradeables/{entry.name} skipped: {vcs_error}")
+                        continue
 
                     if exists:
                         conn.execute(update_gradeable_sql, gradeable)

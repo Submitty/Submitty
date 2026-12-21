@@ -246,9 +246,17 @@ class ConfigurationController extends AbstractController {
         // first and rejecting afterwards left a posted empty URL written over
         // the configured one, so a refused pull silently cleared the setting
         // it was supposed to leave untouched.
-        $posted_repo_url = array_key_exists('course_repo_url', $_POST)
-            ? (string) $_POST['course_repo_url']
-            : $this->core->getConfig()->getCourseRepoUrl();
+        // Check the type before casting. In debug mode index.php reports
+        // E_ALL with display_errors on, so casting a posted course_repo_url[]
+        // would print "Array to string conversion" ahead of the JSON body and
+        // the client could not parse the response.
+        $posted_repo_url = $this->core->getConfig()->getCourseRepoUrl();
+        if (array_key_exists('course_repo_url', $_POST)) {
+            if (!is_string($_POST['course_repo_url'])) {
+                return JsonResponse::getFailResponse('Repository URL must be a string');
+            }
+            $posted_repo_url = $_POST['course_repo_url'];
+        }
         $prospective = $this->normalizeCourseRepositorySetting('course_repo_url', $posted_repo_url);
         if (array_key_exists('message', $prospective)) {
             return JsonResponse::getFailResponse($prospective['message']);
