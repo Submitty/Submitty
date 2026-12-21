@@ -221,6 +221,11 @@ class SyncCourseRepo(CourseJob):
     # "user:password@host" in the authority of a scheme URL. Git turns this into
     # HTTP Basic credentials, which http:// would then send in clear text.
     _URL_CREDENTIALS_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@")
+    # Any userinfo at all on an http(s) URL. A bare "token@host" carries no
+    # colon, so _URL_CREDENTIALS_PATTERN misses it even though git sends it as
+    # a Basic credential. ssh://user@host is a plain account name, not a
+    # secret, so this is deliberately limited to http and https.
+    _HTTP_USERINFO_PATTERN = re.compile(r"^https?://[^/@]*@", re.IGNORECASE)
     # Git is given a deadline so that an unreachable or very slow remote cannot
     # hold a daemon worker open indefinitely.
     _GIT_TIMEOUT_SECONDS = 300
@@ -599,6 +604,45 @@ class SyncCourseRepo(CourseJob):
         SyncCourseRepo._write_json_atomic(queue_file, payload)
 
     @staticmethod
+    def _queue_repository_generation(semester, course, repo_name, subdirectory):
+        queue_file = os.path.join(
+            DATA_DIR,
+            "daemon_job_queue",
+            f"generate_repos__{semester}__{course}__{repo_name}.json",
+        )
+        payload = {
+            "job": "RunGenerateRepos",
+            "semester": semester,
+            "course": course,
+            "gradeable": repo_name,
+            "subdirectory": subdirectory,
+        }
+        SyncCourseRepo._write_json_atomic(queue_file, payload)
+
+    @classmethod
+    def _repository_to_generate(cls, values):
+        """Name the repository a newly created gradeable needs, or None.
+
+        Mirrors AdminGradeableController, which generates repositories only for
+        the two Submitty-hosted types and only for individual gradeables; team
+        repositories are made when the teams are. The site stores
+        "<repo name>/{$user_id}", so the name is that path without the
+        placeholder it ends with.
+        """
+        if not values.get("vcs") or values.get("team_assignment"):
+            return None
+        if values.get("vcs_host_type") not in (
+            cls._VCS_HOST_TYPE_SUBMITTY,
+            cls._VCS_HOST_TYPE_SUBMITTY_URL,
+        ):
+            return None
+        partial_path = values.get("vcs_partial_path", "")
+        suffix = "/{$user_id}"
+        if partial_path.endswith(suffix):
+            partial_path = partial_path[: -len(suffix)]
+        return partial_path or None
+
+    @staticmethod
     def _resolve_within(boundary, candidate, description):
         # Every path the sync reads out of the checkout goes through here.
         # Checking the content root alone is not enough: a repository can commit
@@ -725,6 +769,14 @@ class SyncCourseRepo(CourseJob):
         the host type, and a partial manifest may supply the path while the
         stored gradeable supplies the host type, or the other way round.
         """
+        # Checked ahead of the vcs gate. _apply_gradeable_invariants only
+        # clears this field when using_subdirectory is off, so with the flag on
+        # and vcs off an unsafe value was stored untouched and took effect the
+        # moment vcs was turned on.
+        if values.get("using_subdirectory") and not cls._validate_vcs_path(
+            values.get("vcs_subdirectory", "")
+        ):
+            return "vcs_subdirectory must stay inside the gradeable's repository"
         if not values.get("vcs"):
             return None
         partial_path = values.get("vcs_partial_path", "")
@@ -735,16 +787,14 @@ class SyncCourseRepo(CourseJob):
             # students in the clone command and the checkout writes it to its
             # log, so a credential here is handed to the whole class. The
             # course repository URL may carry one; this may not.
-            if cls._URL_CREDENTIALS_PATTERN.match(partial_path):
+            if cls._URL_CREDENTIALS_PATTERN.match(partial_path) or cls._HTTP_USERINFO_PATTERN.match(
+                partial_path
+            ):
                 return "vcs_partial_path must not contain a username or password"
             if not cls._validate_repo_url(partial_path, allow_empty=False):
                 return "vcs_partial_path must be an allowed repository URL"
         elif not cls._validate_vcs_path(partial_path):
             return "vcs_partial_path must stay inside the gradeable's repository"
-        if values.get("using_subdirectory") and not cls._validate_vcs_path(
-            values.get("vcs_subdirectory", "")
-        ):
-            return "vcs_subdirectory must stay inside the gradeable's repository"
         return None
 
     @classmethod
@@ -1422,9 +1472,25 @@ class SyncCourseRepo(CourseJob):
         # Only reached once the transaction above has committed. Writing these
         # earlier would leave form configs on disk, and BuildConfig jobs queued,
         # for gradeables a rollback removed from the database.
+        created_ids = set(created)
         for gradeable in pending_side_effects:
             self._write_form_config(course_path, gradeable)
             self._queue_gradeable_rebuild(semester, course, gradeable["id"])
+            # Only for gradeables this pull created. Re-running it on every
+            # pull would queue a generation job for every VCS gradeable in the
+            # course each time, and the site does not do it on update either:
+            # an instructor who turns VCS on afterwards uses Generate
+            # Repository, exactly as they do through the gradeable form.
+            if gradeable["id"] not in created_ids:
+                continue
+            repo_name = self._repository_to_generate(gradeable)
+            if repo_name is not None:
+                self._queue_repository_generation(
+                    semester,
+                    course,
+                    repo_name,
+                    gradeable["vcs_subdirectory"] if gradeable["using_subdirectory"] else "",
+                )
 
         return {
             "created": sorted(created),

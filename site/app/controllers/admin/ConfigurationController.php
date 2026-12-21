@@ -26,6 +26,18 @@ class ConfigurationController extends AbstractController {
     const ALL_SELF_REGISTER = 2; // Self registration allowed, and all users who register are automatically added
 
     /**
+     * The course.json settings the repository sync reads. Kept in one place so
+     * that saving and the queued-pull check cannot drift apart.
+     *
+     * @var list<string>
+     */
+    private const COURSE_REPOSITORY_FIELDS = [
+        'course_repo_url',
+        'course_repo_branch',
+        'course_repo_subdirectory',
+    ];
+
+    /**
      * @return MultiResponse
      */
     #[Route("/api/courses/{_semester}/{_course}/config", methods: ["GET"])]
@@ -176,7 +188,7 @@ class ConfigurationController extends AbstractController {
                 return JsonResponse::getFailResponse($entry . ' is not a valid URL');
             }
         }
-        elseif (in_array($name, ['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'], true)) {
+        elseif (in_array($name, self::COURSE_REPOSITORY_FIELDS, true)) {
             // Autosaving a repository field must apply exactly the rules Pull
             // enforces, or the site stores a value the daemon then refuses.
             $normalized = $this->normalizeCourseRepositorySetting($name, $entry);
@@ -201,7 +213,7 @@ class ConfigurationController extends AbstractController {
         }
 
         $config_json = $this->core->getConfig()->getCourseJson();
-        $optional_course_detail_names = ['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'];
+        $optional_course_detail_names = self::COURSE_REPOSITORY_FIELDS;
         if (
             !isset($config_json['course_details'][$name])
             && !in_array($name, $optional_course_detail_names, true)
@@ -239,6 +251,15 @@ class ConfigurationController extends AbstractController {
             return JsonResponse::getFailResponse('A repository pull is already in progress');
         }
         if (is_file($queue_file)) {
+            // The queued job reads the settings from config.json when the
+            // daemon picks it up, so a request that posts different settings
+            // would be answered "queued" while the pull it described never
+            // runs. Saving them instead would change a queued job's input
+            // behind the caller's back. Say the request cannot be honoured.
+            $conflict = $this->rejectPostedCourseRepositoryChange();
+            if ($conflict !== null) {
+                return $conflict;
+            }
             return JsonResponse::getSuccessResponse(['queue_status' => 'queued']);
         }
 
@@ -284,7 +305,7 @@ class ConfigurationController extends AbstractController {
             'triggered_by' => $this->core->getUser()->getId(),
         ];
 
-        if (!FileUtils::writeJsonFile($queue_file, $job_data)) {
+        if (!$this->publishDaemonJob($queue_file, $job_data)) {
             return JsonResponse::getFailResponse('Unable to queue course repository pull');
         }
 
@@ -322,12 +343,66 @@ class ConfigurationController extends AbstractController {
         ]);
     }
 
-    private function savePostedCourseRepositorySettings(): ?JsonResponse {
-        $repo_fields = [
-            'course_repo_url',
-            'course_repo_branch',
-            'course_repo_subdirectory',
+    /**
+     * Write a daemon job so that a worker only ever sees it complete.
+     *
+     * writeJsonFile() creates the final name and then fills it, and the job
+     * handler dispatches on creation, so a worker could read a half-written
+     * file and delete it. The handler ignores a ".tmp" name and picks the job
+     * up when it is renamed into place, which is what the daemon's own
+     * producers already do.
+     *
+     * @param array<string, mixed> $job_data
+     */
+    private function publishDaemonJob(string $queue_file, array $job_data): bool {
+        $staging_file = $queue_file . '.tmp';
+        if (!FileUtils::writeJsonFile($staging_file, $job_data)) {
+            return false;
+        }
+        if (!rename($staging_file, $queue_file)) {
+            // Leaving the staging file behind would be picked up as an
+            // interrupted publish on the next daemon restart.
+            unlink($staging_file);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Refuse a request that posts repository settings the queued job will not
+     * use. Returns null when the request would change nothing, so an unchanged
+     * or absent setting still reports the queued status.
+     */
+    private function rejectPostedCourseRepositoryChange(): ?JsonResponse {
+        $stored = [
+            'course_repo_url' => $this->core->getConfig()->getCourseRepoUrl(),
+            'course_repo_branch' => $this->core->getConfig()->getCourseRepoBranch(),
+            'course_repo_subdirectory' => $this->core->getConfig()->getCourseRepoSubdirectory(),
         ];
+        foreach (self::COURSE_REPOSITORY_FIELDS as $field) {
+            if (!array_key_exists($field, $_POST)) {
+                continue;
+            }
+            // Report an unusable value the same way the ordinary path does,
+            // rather than calling it a conflict.
+            if (!is_string($_POST[$field])) {
+                return JsonResponse::getFailResponse("{$field} must be a string");
+            }
+            $normalized = $this->normalizeCourseRepositorySetting($field, $_POST[$field]);
+            if (array_key_exists('message', $normalized)) {
+                return JsonResponse::getFailResponse($normalized['message']);
+            }
+            if ($normalized['value'] !== $stored[$field]) {
+                return JsonResponse::getFailResponse(
+                    "A repository pull is already queued; {$field} was not applied"
+                );
+            }
+        }
+        return null;
+    }
+
+    private function savePostedCourseRepositorySettings(): ?JsonResponse {
+        $repo_fields = self::COURSE_REPOSITORY_FIELDS;
 
         $has_repo_field = false;
         foreach ($repo_fields as $field) {

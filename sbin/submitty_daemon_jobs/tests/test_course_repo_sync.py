@@ -484,6 +484,61 @@ class TestCourseRepoSync(unittest.TestCase):
         SyncCourseRepo._apply_gradeable_invariants(values)
         return values
 
+    def test_repository_generation_is_queued_for_new_submitty_hosted_gradeables(self):
+        # The site queues RunGenerateRepos alongside the build when it creates
+        # one of these. Without it the gradeable exists but every student sees
+        # "Your repository does not exist" until someone presses Generate
+        # Repository by hand.
+        self.assertEqual(
+            SyncCourseRepo._repository_to_generate(
+                {
+                    "id": "hw1",
+                    "vcs": True,
+                    "vcs_host_type": 0,
+                    "vcs_partial_path": "hw1/{$user_id}",
+                    "team_assignment": False,
+                }
+            ),
+            "hw1",
+        )
+
+    def test_repository_generation_uses_the_configured_repository_name(self):
+        # Host type 1 stores "<vcs_path>/{$user_id}", so the repository name is
+        # not always the gradeable id.
+        self.assertEqual(
+            SyncCourseRepo._repository_to_generate(
+                {
+                    "id": "hw1",
+                    "vcs": True,
+                    "vcs_host_type": 1,
+                    "vcs_partial_path": "shared-repo/{$user_id}",
+                    "team_assignment": False,
+                }
+            ),
+            "shared-repo",
+        )
+
+    def test_repository_generation_is_skipped_where_the_site_skips_it(self):
+        base = {
+            "id": "hw1",
+            "vcs": True,
+            "vcs_host_type": 0,
+            "vcs_partial_path": "hw1/{$user_id}",
+            "team_assignment": False,
+        }
+        cases = {
+            "vcs off": {"vcs": False},
+            "team gradeable": {"team_assignment": True, "vcs_partial_path": "hw1/{$team_id}"},
+            "public github": {"vcs_host_type": 2, "vcs_partial_path": ""},
+            "private github": {"vcs_host_type": 3, "vcs_partial_path": ""},
+            "self hosted": {"vcs_host_type": 4, "vcs_partial_path": "https://example.com/r.git"},
+        }
+        for name, override in cases.items():
+            with self.subTest(case=name):
+                values = dict(base)
+                values.update(override)
+                self.assertIsNone(SyncCourseRepo._repository_to_generate(values))
+
     def test_turning_vcs_on_without_a_host_type_defaults_to_submitty_hosted(self):
         # A manifest with only {"vcs": true} leaves the host type to the stored
         # gradeable, which still holds the "off" sentinel. Writing -1 back with
@@ -617,6 +672,70 @@ class TestCourseRepoSync(unittest.TestCase):
                 g = self._manifest_fixture(root, {"id": "hw1", "vcs_partial_path": bad})
                 self.assertNotIn("vcs_partial_path", g["provided_keys"], f"{bad!r}")
                 self.assertTrue(g["manifest_warnings"], f"{bad!r}")
+
+    def test_self_hosted_vcs_path_rejects_token_only_userinfo(self):
+        # "https://TOKEN@host/repo.git" carries no colon, so the generic
+        # credentials pattern misses it, but git still sends it as a Basic
+        # credential and the clone command puts it in front of the class.
+        for url in (
+            "https://TOKEN@example.com/repo.git",
+            "http://TOKEN@example.com/repo.git",
+            "HTTPS://TOKEN@example.com/repo.git",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(
+                    SyncCourseRepo._validate_merged_vcs_settings(
+                        {
+                            "vcs": True,
+                            "vcs_host_type": 4,
+                            "vcs_partial_path": url,
+                            "using_subdirectory": False,
+                            "vcs_subdirectory": "",
+                        }
+                    ),
+                    "vcs_partial_path must not contain a username or password",
+                )
+
+    def test_self_hosted_vcs_path_still_accepts_an_ssh_account_name(self):
+        # An ssh account name is not a secret, and rejecting it would break the
+        # ordinary way of pointing at a private repository.
+        for url in ("ssh://git@example.com/repo.git", "git@example.com:owner/repo.git"):
+            with self.subTest(url=url):
+                self.assertIsNone(
+                    SyncCourseRepo._validate_merged_vcs_settings(
+                        {
+                            "vcs": True,
+                            "vcs_host_type": 4,
+                            "vcs_partial_path": url,
+                            "using_subdirectory": False,
+                            "vcs_subdirectory": "",
+                        }
+                    )
+                )
+
+    def test_subdirectory_is_checked_even_when_vcs_is_off(self):
+        # The invariants only clear this field when using_subdirectory is off,
+        # so with the flag on and vcs off an unsafe value was stored untouched
+        # and took effect as soon as vcs was turned on.
+        for subdirectory in ("../../etc", "/etc/passwd"):
+            with self.subTest(subdirectory=subdirectory):
+                self.assertEqual(
+                    SyncCourseRepo._validate_merged_vcs_settings(
+                        {
+                            "vcs": False,
+                            "using_subdirectory": True,
+                            "vcs_subdirectory": subdirectory,
+                        }
+                    ),
+                    "vcs_subdirectory must stay inside the gradeable's repository",
+                )
+
+    def test_an_unused_subdirectory_is_still_not_checked_when_vcs_is_off(self):
+        self.assertIsNone(
+            SyncCourseRepo._validate_merged_vcs_settings(
+                {"vcs": False, "using_subdirectory": False, "vcs_subdirectory": "../../etc"}
+            )
+        )
 
     def test_self_hosted_vcs_path_rejects_embedded_credentials(self):
         # This field is shown to students in the clone command and written to

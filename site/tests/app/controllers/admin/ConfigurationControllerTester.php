@@ -520,6 +520,127 @@ class ConfigurationControllerTester extends \PHPUnit\Framework\TestCase {
         $this->assertFileExists($job_file);
     }
 
+    /**
+     * @return array{Core, ConfigurationController}
+     */
+    private function setUpQueuedPull(): array {
+        $this->setUpConfig();
+        FileUtils::createDir(FileUtils::joinPaths($this->test_dir, 'daemon_job_queue'));
+
+        $core = new Core();
+        $config = new Config($core);
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+        $core->setConfig($config);
+        $instructor = new User($core);
+        $instructor->setId('instructor');
+        $core->setUser($instructor);
+
+        $_POST['name'] = 'course_repo_url';
+        $_POST['entry'] = 'https://example.com/course.git';
+        $controller = new ConfigurationController($core);
+        $controller->updateConfiguration();
+        $_POST = [];
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+
+        // A job is already waiting for the daemon.
+        FileUtils::writeJsonFile(
+            FileUtils::joinPaths($this->test_dir, 'daemon_job_queue', 'sync_course_repo__f19__sample.json'),
+            ['job' => 'SyncCourseRepo', 'semester' => 'f19', 'course' => 'sample']
+        );
+
+        return [$core, new ConfigurationController($core)];
+    }
+
+    public function testPullCourseRepositoryWhileQueuedRejectsChangedSettings(): void {
+        // The queued job reads config.json when the daemon runs it, so
+        // answering "queued" here would report success for a pull that never
+        // uses the posted URL.
+        [, $controller] = $this->setUpQueuedPull();
+        $_POST['course_repo_url'] = 'https://example.com/other.git';
+        $response = $controller->pullCourseRepository();
+
+        $this->assertEquals('fail', $response->json['status']);
+        $this->assertStringContainsString('already queued', $response->json['message']);
+        $this->assertStringContainsString('course_repo_url', $response->json['message']);
+        // The refused request must not have written the posted URL either.
+        $config = new Config(new Core());
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+        $this->assertEquals('https://example.com/course.git', $config->getCourseRepoUrl());
+    }
+
+    public function testPullCourseRepositoryWhileQueuedRejectsChangedBranch(): void {
+        [, $controller] = $this->setUpQueuedPull();
+        $_POST['course_repo_branch'] = 'other-branch';
+        $response = $controller->pullCourseRepository();
+
+        $this->assertEquals('fail', $response->json['status']);
+        $this->assertStringContainsString('course_repo_branch', $response->json['message']);
+    }
+
+    public function testPullCourseRepositoryWhileQueuedAcceptsUnchangedSettings(): void {
+        [, $controller] = $this->setUpQueuedPull();
+        $_POST['course_repo_url'] = 'https://example.com/course.git';
+        $response = $controller->pullCourseRepository();
+
+        $this->assertEquals('success', $response->json['status']);
+        $this->assertEquals('queued', $response->json['data']['queue_status']);
+    }
+
+    public function testPullCourseRepositoryWhileQueuedAcceptsNoPostedSettings(): void {
+        [, $controller] = $this->setUpQueuedPull();
+        $response = $controller->pullCourseRepository();
+
+        $this->assertEquals('success', $response->json['status']);
+        $this->assertEquals('queued', $response->json['data']['queue_status']);
+    }
+
+    public function testPullCourseRepositoryWhileQueuedRejectsNonStringSettings(): void {
+        [, $controller] = $this->setUpQueuedPull();
+        $_POST['course_repo_url'] = ['https://example.com/course.git'];
+        $response = $controller->pullCourseRepository();
+
+        $this->assertEquals('fail', $response->json['status']);
+        $this->assertEquals('course_repo_url must be a string', $response->json['message']);
+    }
+
+    public function testPullCourseRepositoryLeavesNoStagingFile(): void {
+        // The job is published by renaming a ".tmp" file into place. A staging
+        // file left behind would be treated as an interrupted publish.
+        $this->setUpConfig();
+        FileUtils::createDir(FileUtils::joinPaths($this->test_dir, 'daemon_job_queue'));
+
+        $core = new Core();
+        $config = new Config($core);
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+        $core->setConfig($config);
+        $instructor = new User($core);
+        $instructor->setId('instructor');
+        $core->setUser($instructor);
+
+        $_POST['name'] = 'course_repo_url';
+        $_POST['entry'] = 'https://example.com/course.git';
+        (new ConfigurationController($core))->updateConfiguration();
+        $_POST = [];
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+
+        $response = (new ConfigurationController($core))->pullCourseRepository();
+        $this->assertEquals('success', $response->json['status']);
+
+        $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
+        $job_file = FileUtils::joinPaths($queue_dir, 'sync_course_repo__f19__sample.json');
+        $this->assertFileExists($job_file);
+        $this->assertFileDoesNotExist($job_file . '.tmp');
+        // The published file is complete, not a partial write.
+        $written = json_decode(file_get_contents($job_file), true);
+        $this->assertEquals('SyncCourseRepo', $written['job']);
+        $this->assertEquals('f19', $written['semester']);
+        $this->assertEquals('sample', $written['course']);
+        $this->assertEquals('instructor', $written['triggered_by']);
+    }
+
     public function testPullCourseRepositoryWithoutUrlFails(): void {
         $this->setUpConfig();
         FileUtils::createDir(FileUtils::joinPaths($this->test_dir, 'daemon_job_queue'));
