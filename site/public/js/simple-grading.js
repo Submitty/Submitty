@@ -248,10 +248,10 @@ function flushCheckpointQueue(queueKey) {
         }
         else {
             elem.data('score', parseFloat(elem.attr('data-score')) || 0);
-            elem.removeClass('simple-full-credit simple-half-credit');
-            elem.addClass('simple-save-error');
             elem.find('.fa-hourglass').css('visibility', 'hidden');
         }
+        elem.removeClass('simple-full-credit simple-half-credit');
+        elem.addClass('simple-save-error');
         queue.inFlightCompId = null;
         flushCheckpointQueue(queueKey);
     }
@@ -274,6 +274,10 @@ function flushCheckpointQueue(queueKey) {
             }
             queue.inFlightCompId = null;
             const returnedVersion = Number(returned_data?.data?.version) || 0;
+            entry.elem.attr('data-score', entry.newScore);
+            if (returnedVersion > (entry.elem.data('lastSettledVersion') ?? 0)) {
+                entry.elem.data('lastSettledVersion', returnedVersion);
+            }
             if (!queue.pending.has(compId)) {
                 const deferred = queue.deferredSocketUpdates.get(compId);
                 queue.deferredSocketUpdates.delete(compId);
