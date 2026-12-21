@@ -1080,6 +1080,49 @@ STRING;
         $this->assertEquals($expected, FileUtils::getAllFiles($this->path));
     }
 
+    public function testRemoveEmptyDirRemovesEmptyDirectory(): void {
+        FileUtils::createDir($this->path);
+        $this->assertDirectoryExists($this->path);
+        $this->assertTrue(FileUtils::removeEmptyDir($this->path));
+        $this->assertDirectoryDoesNotExist($this->path);
+    }
+
+    public function testRemoveEmptyDirKeepsNonEmptyDirectoryWithUnreadableOrTmpFile(): void {
+        FileUtils::createDir($this->path);
+        $tmp_file = FileUtils::joinPaths($this->path, '.decoded_test.tmp');
+        file_put_contents($tmp_file, '{}');
+        chmod($tmp_file, 0000);
+        try {
+            $this->assertTrue(FileUtils::removeEmptyDir($this->path));
+            $this->assertDirectoryExists($this->path);
+            $this->assertFileExists($tmp_file);
+        }
+        finally {
+            if (file_exists($tmp_file)) {
+                chmod($tmp_file, 0600);
+            }
+        }
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testRemoveEmptyDirReturnsFalseWhenScandirFails(): void {
+        FileUtils::createDir($this->path);
+        $kept_file = FileUtils::joinPaths($this->path, 'kept.pdf');
+        file_put_contents($kept_file, 'pdf');
+
+        $scandir_mock = $this->getFunctionMock('app\libraries', 'scandir');
+        $scandir_mock->expects($this->once())
+            ->with($this->path)
+            ->willReturn(false);
+
+        $this->assertFalse(FileUtils::removeEmptyDir($this->path));
+        $this->assertDirectoryExists($this->path);
+        $this->assertFileExists($kept_file);
+    }
+
     public static function areWordsInFileProvider() {
         return [
             ["this is a test\nfile that has some words in it", [], false],

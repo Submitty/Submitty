@@ -91,6 +91,27 @@ class FileUtils {
     }
 
     /**
+     * Remove a directory only if it is completely empty.
+     * Does not call recursive deletion on an incomplete or failed listing.
+     *
+     * @param string $dir
+     * @return bool True if removed or not empty; false if listing or removal failed.
+     */
+    public static function removeEmptyDir(string $dir): bool {
+        if (!is_dir($dir)) {
+            return true;
+        }
+        $entries = @scandir($dir);
+        if ($entries === false) {
+            return false;
+        }
+        if (count(array_diff($entries, ['.', '..'])) === 0) {
+            return rmdir($dir);
+        }
+        return true;
+    }
+
+    /**
      * Recursively goes through a directory deleting everything in it before deleting the folder itself. Returns
      * true if successful, false otherwise.
      *
