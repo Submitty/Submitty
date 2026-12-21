@@ -77,6 +77,55 @@ class TestBulkUploadPermissions(unittest.TestCase):
         mode = stat.S_IMODE(os.stat(kept_file).st_mode)
         self.assertEqual(mode, 0o660)
 
+    def test_add_permissions_skips_symlink_to_external_file(self):
+        with tempfile.TemporaryDirectory() as external_dir:
+            external_target = os.path.join(external_dir, "secret.txt")
+            with open(external_target, "w", encoding="utf-8") as f:
+                f.write("secret")
+            os.chmod(external_target, 0o600)
+
+            link_path = os.path.join(self.tmp_dir.name, "link.pdf")
+            os.symlink(external_target, link_path)
+
+            self.job.add_permissions(link_path, stat.S_IRGRP | stat.S_IWGRP)
+
+            mode = stat.S_IMODE(os.stat(external_target).st_mode)
+            self.assertEqual(mode, 0o600)
+
+    def test_add_permissions_skips_dangling_symlink(self):
+        missing_target = os.path.join(self.tmp_dir.name, "does_not_exist.pdf")
+        dangling_link = os.path.join(self.tmp_dir.name, "dangling.pdf")
+        os.symlink(missing_target, dangling_link)
+
+        self.job.add_permissions(dangling_link, stat.S_IRGRP | stat.S_IWGRP)
+
+    def test_add_permissions_updates_regular_owned_file(self):
+        regular_file = os.path.join(self.tmp_dir.name, "regular.pdf")
+        with open(regular_file, "w", encoding="utf-8") as f:
+            f.write("pdf")
+        os.chmod(regular_file, 0o600)
+
+        self.job.add_permissions(regular_file, stat.S_IRGRP | stat.S_IWGRP)
+
+        mode = stat.S_IMODE(os.stat(regular_file).st_mode)
+        self.assertEqual(mode, 0o660)
+
+    def test_add_permissions_repairs_unreadable_owned_file(self):
+        unreadable_file = os.path.join(self.tmp_dir.name, "unreadable.pdf")
+        with open(unreadable_file, "w", encoding="utf-8") as f:
+            f.write("pdf")
+        os.chmod(unreadable_file, 0o000)
+        try:
+            self.job.add_permissions(
+                unreadable_file,
+                stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IWGRP,
+            )
+            mode = stat.S_IMODE(os.stat(unreadable_file).st_mode)
+            self.assertEqual(mode, 0o660)
+        finally:
+            if os.path.exists(unreadable_file):
+                os.chmod(unreadable_file, 0o600)
+
 
 if __name__ == "__main__":
     unittest.main()

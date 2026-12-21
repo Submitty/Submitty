@@ -252,7 +252,9 @@ class BulkUpload(CourseJob):
 
     def add_permissions(self, item, perms):
         try:
-            st = os.stat(item)
+            st = os.stat(item, follow_symlinks=False)
+            if stat.S_ISLNK(st.st_mode):
+                return
             if os.getuid() == st.st_uid:
                 os.chmod(item, st.st_mode | perms)
         except FileNotFoundError:
