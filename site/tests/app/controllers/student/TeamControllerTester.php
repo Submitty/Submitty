@@ -294,6 +294,10 @@ class TeamControllerTester extends BaseUnitTest {
                     'rotating_section' => 2,
                     'team_name' => 'subA',
                     'member_ids' => ['student1', 'student2'],
+                    'member_sections' => [
+                        'student1' => ['registration_section' => '1', 'rotating_section' => 2],
+                        'student2' => ['registration_section' => '1', 'rotating_section' => 3],
+                    ],
                 ],
                 [
                     'leader_id' => 'student3',
@@ -301,6 +305,9 @@ class TeamControllerTester extends BaseUnitTest {
                     'rotating_section' => 4,
                     'team_name' => 'subB',
                     'member_ids' => ['student3'],
+                    'member_sections' => [
+                        'student3' => ['registration_section' => '2', 'rotating_section' => 4],
+                    ],
                 ],
             ])
             ->willReturn(['00000_student1', '00001_student3']);
@@ -350,7 +357,7 @@ class TeamControllerTester extends BaseUnitTest {
             ->willReturn(['00002_submitted']);
         $this->core->getQueries()->expects($this->once())
             ->method('deleteTeams')
-            ->with(['00003_delete1', '00004_delete2'])
+            ->with('test', ['00003_delete1', '00004_delete2'])
             ->willReturn(['deleted' => ['00003_delete1', '00004_delete2'], 'blocked' => []]);
 
         $controller = new TeamController($this->core);
@@ -371,7 +378,7 @@ class TeamControllerTester extends BaseUnitTest {
         $this->core->getQueries()->method('getTeamIdsWithSubmissions')->with('test')->willReturn([]);
         $this->core->getQueries()->expects($this->once())
             ->method('deleteTeams')
-            ->with(['00001_clean', '00002_accessed'])
+            ->with('test', ['00001_clean', '00002_accessed'])
             ->willReturn(['deleted' => ['00001_clean'], 'blocked' => ['00002_accessed']]);
 
         $controller = new TeamController($this->core);

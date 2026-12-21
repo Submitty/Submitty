@@ -604,8 +604,18 @@ class TeamController extends AbstractController {
             // use the first subsection member as team leader
             $team_leader = array_shift($members);
             $team_member_ids = [$team_leader->getId()];
+            $member_sections = [
+                $team_leader->getId() => [
+                    'registration_section' => $team_leader->getRegistrationSection(),
+                    'rotating_section' => $team_leader->getRotatingSection(),
+                ],
+            ];
             foreach ($members as $member) {
                 $team_member_ids[] = $member->getId();
+                $member_sections[$member->getId()] = [
+                    'registration_section' => $member->getRegistrationSection(),
+                    'rotating_section' => $member->getRotatingSection(),
+                ];
             }
 
             $teams_data[] = [
@@ -614,6 +624,7 @@ class TeamController extends AbstractController {
                 'rotating_section' => $team_leader->getRotatingSection(),
                 'team_name' => $team_leader->getRegistrationSubsection(),
                 'member_ids' => $team_member_ids,
+                'member_sections' => $member_sections,
             ];
         }
 
@@ -679,7 +690,7 @@ class TeamController extends AbstractController {
         }
 
         try {
-            $delete_result = $this->core->getQueries()->deleteTeams($teams_to_delete);
+            $delete_result = $this->core->getQueries()->deleteTeams($gradeable_id, $teams_to_delete);
         }
         catch (\Exception $e) {
             $result = $e->getMessage();

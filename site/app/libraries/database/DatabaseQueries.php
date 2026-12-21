@@ -3914,7 +3914,8 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
      *     registration_section: string|null,
      *     rotating_section: int|null,
      *     team_name: string|null,
-     *     member_ids: string[]
+     *     member_ids: string[],
+     *     member_sections?: array<string, array{registration_section: string|null, rotating_section: int|null}>
      * }> $teams_data
      * @return string[] Created team IDs
      */
@@ -3959,10 +3960,12 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
                 if (count($eligible_members) === 0) {
                     continue;
                 }
+                $new_leader_id = $eligible_members[0];
+                $leader_sections = $team['member_sections'][$new_leader_id] ?? null;
                 $eligible_teams[] = [
-                    'leader_id' => $eligible_members[0],
-                    'registration_section' => $team['registration_section'],
-                    'rotating_section' => $team['rotating_section'],
+                    'leader_id' => $new_leader_id,
+                    'registration_section' => $leader_sections !== null ? $leader_sections['registration_section'] : $team['registration_section'],
+                    'rotating_section' => $leader_sections !== null ? $leader_sections['rotating_section'] : $team['rotating_section'],
                     'team_name' => $team['team_name'],
                     'member_ids' => $eligible_members,
                 ];
@@ -4079,16 +4082,17 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
     }
 
     /**
-     * Deletes multiple teams from the database and removes user associations.
-     * Teams referenced by non-cascading foreign keys (gradeable_access,
-     * grade_inquiries, gradeable_data, electronic_gradeable_version,
+     * Deletes multiple teams for a gradeable from the database and removes user associations.
+     * Teams with instructor members or referenced by non-cascading foreign keys
+     * (gradeable_access, grade_inquiries, gradeable_data, electronic_gradeable_version,
      * electronic_gradeable_data) are preserved and returned as blocked.
      *
+     * @param string $g_id
      * @param string[] $team_ids
      * @return array{deleted: string[], blocked: string[]}
      * @throws \Exception
      */
-    public function deleteTeams(array $team_ids): array {
+    public function deleteTeams(string $g_id, array $team_ids): array {
         if (count($team_ids) === 0) {
             return ['deleted' => [], 'blocked' => []];
         }
@@ -4107,8 +4111,10 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
                     SELECT team_id FROM electronic_gradeable_version WHERE team_id IN {$placeholders}
                     UNION ALL
                     SELECT team_id FROM electronic_gradeable_data WHERE team_id IN {$placeholders}
+                    UNION ALL
+                    SELECT t.team_id FROM teams AS t INNER JOIN users AS u ON u.user_id = t.user_id WHERE t.team_id IN {$placeholders} AND u.user_group = ?
                 ) AS blocking",
-                array_merge($team_ids, $team_ids, $team_ids, $team_ids, $team_ids)
+                array_merge($team_ids, $team_ids, $team_ids, $team_ids, $team_ids, $team_ids, [User::GROUP_INSTRUCTOR])
             );
             $blocked_lookup = array_flip(array_column($this->course_db->rows(), 'team_id'));
 
@@ -4127,8 +4133,8 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
                 $delete_placeholders = $this->createParameterList(count($deletable_ids));
                 // teams.team_id has ON DELETE CASCADE referencing gradeable_teams.team_id
                 $this->course_db->query(
-                    "DELETE FROM gradeable_teams WHERE team_id IN {$delete_placeholders}",
-                    $deletable_ids
+                    "DELETE FROM gradeable_teams WHERE g_id = ? AND team_id IN {$delete_placeholders}",
+                    array_merge([$g_id], $deletable_ids)
                 );
             }
 
