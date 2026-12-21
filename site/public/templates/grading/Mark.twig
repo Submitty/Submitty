@@ -7,6 +7,7 @@ Required Input:
     edit_component_enabled: True if 'instructor' edit mode is enabled
     mark_disabled: True if the mark should appear uneditable in 'edit' mode
     show_publish: True to show the 'publish' option
+    peer_component: True if the component is a peer grading component
 #}
 <div id="mark-{{ mark.id }}" class="mark-container key_to_click row {{ mark.publish ? 'mark-publish' : '' }} {{ first_mark ? 'mark-first' : '' }} {{ not edit_marks_enabled and mark_disabled ? 'mark-disabled' : '' }} {{ mark.deleted ? 'mark-deleted' : '' }}" tabindex="0" data-component_id="{{ component.id }}" data-mark_id="{{ mark.id }}" data-publish="{{ mark.publish }}" onclick="{{ edit_marks_enabled or mark_disabled ? '' : 'onToggleMark(this)' }}">
     {% if edit_marks_enabled %}
@@ -80,6 +81,11 @@ Required Input:
     {% if not peer_component %}
         <span class="col-no-gutters mark-tools key_to_click" tabindex="0" onclick="onGetMarkStats(this);event.stopPropagation()">
             <i class="fas fa-users icon-mark-stats" title="See who got this mark"></i>
+        </span>
+    {% else %}
+        {# Hide mark stats for peer components while keeping the tools aligned #}
+        <span class="col-no-gutters mark-tools">
+            <i class="fas fa-users hidden"></i>
         </span>
     {% endif %}
     {% if edit_marks_enabled %}
