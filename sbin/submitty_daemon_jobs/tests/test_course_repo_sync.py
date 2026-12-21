@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 
+import datetime
 import json
 import os
 import stat
 import tempfile
 import unittest
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from submitty_jobs.jobs import SyncCourseRepo
 
@@ -309,7 +311,7 @@ class TestCourseRepoSync(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             g = self._manifest_fixture(root, {"id": "hw1"})
             provided = set(g["provided_keys"])
-            for key in SyncCourseRepo._PRESERVED_ACCESS_COLUMNS:
+            for key in SyncCourseRepo._PRESERVED_SETTING_COLUMNS:
                 self.assertNotIn(key, provided)
 
     def test_unusable_access_value_is_not_recorded_as_provided(self):
@@ -433,9 +435,124 @@ class TestCourseRepoSync(unittest.TestCase):
                 good,
             )
 
-    def test_preserved_access_columns_cover_grading_anonymity(self):
+    def test_preserved_setting_columns_cover_grading_anonymity(self):
         for key in ("instructor_blind", "limited_access_blind", "peer_blind"):
-            self.assertIn(key, SyncCourseRepo._PRESERVED_ACCESS_COLUMNS)
+            self.assertIn(key, SyncCourseRepo._PRESERVED_SETTING_COLUMNS)
+
+    def test_preserved_setting_columns_cover_every_course_owned_setting(self):
+        # A re-pull used to write the manifest's defaults over anything the
+        # manifest did not mention, so late days went back to 0, TA grading
+        # back on and the TA instructions were blanked. Every column an update
+        # writes that the course owns has to be preserved, not just access.
+        for key in (
+            "title",
+            "instructions_url",
+            "ta_instructions",
+            "grader_assignment_method",
+            "min_grading_group",
+            "syllabus_bucket",
+            "allow_custom_marks",
+            "ta_grading",
+            "late_days",
+            "late_submission_allowed",
+            "precision",
+            "grade_inquiry_allowed",
+            "grade_inquiry_per_component_allowed",
+            "team_size_max",
+            "has_due_date",
+            "has_release_date",
+        ):
+            self.assertIn(key, SyncCourseRepo._PRESERVED_SETTING_COLUMNS, key)
+
+    def test_preserved_setting_columns_exclude_repository_owned_state(self):
+        # The repository layout owns the autograding config path, and teamness
+        # cannot change on an existing gradeable at all.
+        for key in ("autograding_config_path", "team_assignment"):
+            self.assertNotIn(key, SyncCourseRepo._PRESERVED_SETTING_COLUMNS, key)
+
+    def test_naive_manifest_dates_use_the_server_timezone(self):
+        # A naive date means the course's wall time, the same as a date typed
+        # into the site. Stamping it UTC moved every date by the server's
+        # offset, so 23:59 became 18:59 in America/New_York.
+        fallback = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+        with mock.patch.object(
+            SyncCourseRepo,
+            "_server_timezone",
+            classmethod(lambda cls: ZoneInfo("America/New_York")),
+        ):
+            parsed = SyncCourseRepo._parse_datetime("2027-01-15 23:59:59", fallback)
+        self.assertEqual(parsed.hour, 23)
+        self.assertEqual(parsed.minute, 59)
+        self.assertEqual(
+            parsed.utcoffset(), datetime.timedelta(hours=-5), "January is EST, not UTC"
+        )
+
+    def test_explicit_offsets_in_manifest_dates_are_kept(self):
+        parsed = SyncCourseRepo._parse_datetime(
+            "2027-01-15T23:59:59+05:30", datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+        )
+        self.assertEqual(parsed.utcoffset(), datetime.timedelta(hours=5, minutes=30))
+
+    def test_server_timezone_falls_back_to_the_site_default(self):
+        with mock.patch.object(SyncCourseRepo, "_safe_read_json", staticmethod(lambda path: {})):
+            self.assertEqual(str(SyncCourseRepo._server_timezone()), "America/New_York")
+        with mock.patch.object(
+            SyncCourseRepo,
+            "_safe_read_json",
+            staticmethod(lambda path: {"timezone": "Nowhere/Bad"}),
+        ):
+            self.assertEqual(str(SyncCourseRepo._server_timezone()), "America/New_York")
+        with mock.patch.object(
+            SyncCourseRepo,
+            "_safe_read_json",
+            staticmethod(lambda path: {"timezone": "Asia/Kolkata"}),
+        ):
+            self.assertEqual(str(SyncCourseRepo._server_timezone()), "Asia/Kolkata")
+
+    def test_site_exported_gradeable_type_is_accepted(self):
+        # "Electronic File" is the spelling Submitty's own "Download Gradeable
+        # JSON" writes, so its export must not be rejected as unsupported.
+        with tempfile.TemporaryDirectory() as root:
+            for spelling in ("Electronic File", "electronic_file", "electronic", "0"):
+                g = self._manifest_fixture(root, {"id": "hw1", "type": spelling})
+                self.assertEqual(g["id"], "hw1")
+            with self.assertRaisesRegex(RuntimeError, "Only electronic_file"):
+                self._manifest_fixture(root, {"id": "hw1", "type": "Checkpoints"})
+
+    def test_late_days_may_come_from_the_dates_block(self):
+        # Gradeable::getDates() keeps late_days alongside the dates, so the
+        # site's own export puts it there rather than in settings.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1", "dates": {"late_days": 3}})
+            self.assertEqual(g["late_days"], 3)
+            self.assertIn("late_days", g["provided_keys"])
+            g = self._manifest_fixture(root, {"id": "hw1"})
+            self.assertEqual(g["late_days"], 0)
+            self.assertNotIn("late_days", g["provided_keys"])
+
+    def test_room_seating_gradeable_id_requires_a_generated_report(self):
+        # getGradeableSeatingOptions() only offers gradeables that have a
+        # seating report, and updateConfiguration() refuses anything else. A
+        # repository must not be able to store what the UI would reject.
+        with tempfile.TemporaryDirectory() as course_path:
+            os.makedirs(os.path.join(course_path, "reports", "seating", "hw01"))
+            self.assertEqual(
+                SyncCourseRepo._normalize_course_detail_setting(
+                    "room_seating_gradeable_id", "hw01", "", course_path
+                ),
+                "hw01",
+            )
+            with self.assertRaisesRegex(RuntimeError, "no seating report"):
+                SyncCourseRepo._normalize_course_detail_setting(
+                    "room_seating_gradeable_id", "does_not_exist", "", course_path
+                )
+            # Clearing the setting stays allowed.
+            self.assertEqual(
+                SyncCourseRepo._normalize_course_detail_setting(
+                    "room_seating_gradeable_id", "", "", course_path
+                ),
+                "",
+            )
 
     def test_gradeable_id_rejects_option_like_names(self):
         for bad in ("--clean", "-n", "--no-build", "-"):

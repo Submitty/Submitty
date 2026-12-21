@@ -51,7 +51,7 @@ class ConfigurationController extends AbstractController {
             'forum_create_thread_message'    => $this->core->getConfig()->getForumCreateThreadMessage(),
             'grade_inquiry_message'          => $this->core->getConfig()->getGradeInquiryMessage(),
             'private_repository'             => $this->core->getConfig()->getPrivateRepository(),
-            'course_repo_url'                => $this->core->getConfig()->getCourseRepoUrl(),
+            'course_repo_url'                => Utils::maskCourseRepositoryUrlCredentials($this->core->getConfig()->getCourseRepoUrl()),
             'course_repo_branch'             => $this->core->getConfig()->getCourseRepoBranch(),
             'course_repo_subdirectory'       => $this->core->getConfig()->getCourseRepoSubdirectory(),
             'room_seating_gradeable_id'      => $this->core->getConfig()->getRoomSeatingGradeableId(),
@@ -368,11 +368,26 @@ class ConfigurationController extends AbstractController {
             return ['message' => "{$name} must be valid UTF-8"];
         }
         if ($name === 'course_repo_url') {
+            // The settings page renders the stored URL with its password
+            // masked, so an instructor who saves without touching the field
+            // posts back the mask. Treat that as "unchanged" rather than
+            // writing the literal mask over a working credential.
+            $stored_repo_url = $this->core->getConfig()->getCourseRepoUrl();
+            if ($entry === Utils::maskCourseRepositoryUrlCredentials($stored_repo_url) && $entry !== $stored_repo_url) {
+                return ['value' => $stored_repo_url];
+            }
             if (preg_match('/\s/', $entry)) {
                 return ['message' => 'Repository URL cannot contain whitespace'];
             }
             if ($entry !== '' && str_starts_with($entry, '-')) {
                 return ['message' => 'Repository URL cannot start with "-"'];
+            }
+            // Say why a credentialed URL was refused. The generic scheme
+            // message sends instructors looking for a typo in a URL whose
+            // scheme is fine; the real problem is the password riding on an
+            // unencrypted transport.
+            if ($entry !== '' && preg_match(Utils::URL_CREDENTIALS_PATTERN, $entry) === 1 && !str_starts_with(strtolower($entry), 'https://')) {
+                return ['message' => 'A repository URL that embeds a username and password may only use https://'];
             }
             if ($entry !== '' && !Utils::isAllowedCourseRepositoryUrl($entry)) {
                 return ['message' => 'Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form'];

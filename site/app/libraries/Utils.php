@@ -47,6 +47,30 @@ class Utils {
         return preg_match(self::SCP_LIKE_REPO_PATTERN, $url) === 1;
     }
 
+    /** Stands in for a repository password or token that is already stored. */
+    const REPO_CREDENTIAL_MASK = '****';
+
+    /**
+     * A course repository URL with any embedded password or token masked.
+     *
+     * The stored URL may carry an access token, and the course settings page is
+     * readable by every instructor in the course. Showing the token there, and
+     * in the page source of every settings load, hands it to anyone who can
+     * open the page. The username is kept so an instructor can still tell which
+     * credential is configured.
+     */
+    public static function maskCourseRepositoryUrlCredentials(string $url): string {
+        if ($url === '' || preg_match(self::URL_CREDENTIALS_PATTERN, $url) !== 1) {
+            return $url;
+        }
+        return preg_replace(
+            '#^([A-Za-z][A-Za-z0-9+.-]*://[^/@]*):[^/@]*@#',
+            '$1:' . self::REPO_CREDENTIAL_MASK . '@',
+            $url,
+            1
+        );
+    }
+
     /**
      * Defines a new default str_pad that's useful for things like parts of a datetime
      *

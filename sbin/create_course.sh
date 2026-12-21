@@ -6,7 +6,7 @@
 # this script must be run by root or sudo
 if [[ "$UID" -ne "0" ]] ; then
     echo "ERROR: This script must be run by root or sudo"
-    exit 1
+    exit
 fi
 
 ########################################################################################################################
@@ -42,7 +42,7 @@ CONN_STRING="-h ${DATABASE_HOST} -U ${DATABASE_USER} -p ${DATABASE_PORT}"
 PGPASSWORD="${DATABASE_PASS}" psql ${CONN_STRING} -lqt | cut -d \| -f 1 | grep -qw submitty
 if [[ "$?" -ne "0" ]] ; then
     echo "ERROR: Submitty master database doesn't exist."
-    exit 1
+    exit
 fi
 
 #Ensure that tables exist within Submitty Master DB.
@@ -50,7 +50,7 @@ sql="SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename IN (
 table_count=`PGPASSWORD="${DATABASE_PASS}" psql ${CONN_STRING} -d submitty -tAc "${sql}"`
 if [[ "$table_count" -ne "5" ]] ; then
     echo "ERROR: Submitty Master DB is invalid."
-    exit 1
+    exit
 fi
 archived=0
 self_registration_type=0
@@ -78,7 +78,7 @@ done
 if [[ "$#" -ne "4" ]] ; then
     echo "ERROR: Usage, wrong number of arguments"
     echo "   create_course.sh  [--all-self-registration|--request-self-registration|--archive] <semester>  <course>  <instructor username>  <ta group>"
-    exit 1
+    exit
 fi
 
 semester="$1"
@@ -99,42 +99,49 @@ echo -e "  self_registration_type: $self_registration_type\n"
 ########################################################################################################################
 # ERROR CHECKING ON THE ARGUMENTS
 
+# the term and course are part of the course's paths and database name, so they
+# may only contain lowercase letters, digits, and the underscore character
+if [[ ! "$semester" =~ ^[[:lower:][:digit:]_]+$ ]] || [[ ! "$course" =~ ^[[:lower:][:digit:]_]+$ ]] ; then
+    echo -e "ERROR: the term and course may only contain lowercase letters, digits, and underscores\n"
+    exit
+fi
+
 # confirm that the instructor user exists
 if ! id -u "$instructor" >/dev/null 2>&1 ; then
     echo -e "ERROR: $instructor user does not exist\n"
-    exit 1
+    exit
 fi
 
 # confirm that the ta_www_group exists
 if ! getent group "$ta_www_group" >/dev/null 2>&1 ; then
     echo -e "ERROR: $ta_www_group group does not exist\n"
-    exit 1
+    exit
 fi
 
 
 # confirm that the instructor is a member of the $COURSE_BUILDERS_GROUP
 if ! groups "$instructor" | grep -q "\b${COURSE_BUILDERS_GROUP}\b" ; then
     echo -e "ERROR: $instructor is not in group $COURSE_BUILDERS_GROUP\n"
-    exit 1
+    exit
 fi
 
 # confirm that the instructor, submitty_daemon, submitty_php, and submitty_cgi are members of the
 # ta_www_group
 if ! groups "$instructor" | grep -q "\b${ta_www_group}\b" ; then
     echo -e "ERROR: $instructor is not in group $ta_www_group\n"
-    exit 1
+    exit
 fi
 if ! groups "$PHP_USER" | grep -q "\b${ta_www_group}\b" ; then
     echo -e "ERROR: $PHP_USER is not in group $ta_www_group\n"
-    exit 1
+    exit
 fi
 if ! groups "$DAEMON_USER" | grep -q "\b${ta_www_group}\b" ; then
     echo -e "ERROR: $DAEMON_USER is not in group $ta_www_group\n"
-    exit 1
+    exit
 fi
 if ! groups "$CGI_USER" | grep -q "\b${ta_www_group}\b" ; then
     echo -e "ERROR: $CGI_USER is not in group $ta_www_group\n"
-    exit 1
+    exit
 fi
 
 # NOTE: the ta_www_group should also contain the usernames of any
@@ -145,14 +152,8 @@ TERM_EXISTS=$(PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d submitty -AXtc 
 
 if [[ "$TERM_EXISTS" -eq "0" ]] ; then
     echo "ERROR: Provided term ${semester} doesn't exist."
-    exit 1
+    exit
 fi
-
-# FIXME: add some error checking on the $semester and $course
-#        variables
-#
-#   (not clear how to do this since these variables could have quite
-#   different structure at different schools)
 
 ########################################################################################################################
 ########################################################################################################################
@@ -161,7 +162,7 @@ course_dir="$SUBMITTY_DATA_DIR/courses/$semester/$course"
 
 if [ -d "$course_dir" ]; then
     echo -e "ERROR: specific course directory $course_dir already exists"
-    exit 1
+    exit
 fi
 
 
@@ -193,12 +194,12 @@ function replace_fillin_variables {
 
 if [ ! -d "$SUBMITTY_DATA_DIR" ]; then
     echo -e "ERROR: base directory  $SUBMITTY_DATA_DIR  does not exist\n"
-    exit 1
+    exit
 fi
 
 if [ ! -d "$SUBMITTY_DATA_DIR/courses" ]; then
     echo -e "ERROR: courses directory  $SUBMITTY_DATA_DIR/courses  does not exist\n"
-    exit 1
+    exit
 fi
 
 if [ ! -d "$SUBMITTY_DATA_DIR/courses/$semester" ]; then
@@ -319,18 +320,18 @@ echo -e "Creating database ${DATABASE_NAME}\n"
 PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d postgres -c "CREATE DATABASE ${DATABASE_NAME}"
 if [[ "$?" -ne "0" ]] ; then
     echo "ERROR: Failed to create database ${DATABASE_NAME}"
-    exit 1
+    exit
 fi
 
 PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d ${DATABASE_NAME} -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${DATABASE_COURSE_USER};"
 if [[ "$?" -ne "0" ]] ; then
     echo "ERROR: Failed to grant table privileges to course database user"
-    exit 1
+    exit
 fi
 PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d ${DATABASE_NAME} -c "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, UPDATE ON SEQUENCES TO ${DATABASE_COURSE_USER};"
 if [[ "$?" -ne "0" ]] ; then
     echo "ERROR: Failed to grant sequence privileges to course database user"
-    exit 1
+    exit
 fi
 
 PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d submitty -c "INSERT INTO courses (term, course, group_name, owner_name, self_registration_type)
@@ -340,7 +341,7 @@ if [[ "$?" -ne "0" ]] ; then
     echo "HINT:  'insert or update on table \"courses\" violates foreign key constraint...'"
     echo "       may indicate that term ${semester} does not exist in master DB."
     echo "       To fix, try running 'create_term.sh'."
-    exit 1
+    exit
 fi
 
 source "${SUBMITTY_INSTALL_DIR}/venv/bin/activate"
@@ -349,7 +350,7 @@ python3 "${SUBMITTY_REPOSITORY_DIR}/migration/run_migrator.py" -e course --cours
 if [[ $? -ne "0" ]] ; then
     PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d submitty -c "DELETE FROM courses WHERE term='${semester}' AND course='${course}';"
     echo "ERROR: Failed to create tables within database ${DATABASE_NAME}"
-    exit 1
+    exit
 fi
 
 PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d ${DATABASE_NAME} -c "INSERT INTO categories_list (category_desc, rank, visible_date) VALUES ('General Questions', 0, NULL);
@@ -358,7 +359,7 @@ INSERT INTO categories_list (category_desc, rank, visible_date) VALUES ('Quizzes
 INSERT INTO categories_list (category_desc, rank, visible_date) VALUES ('Tests', 3, NULL);"
 if [[ "$?" -ne "0" ]] ; then
     echo "ERROR: Failed create default discussion forum categories."
-    exit 1
+    exit
 fi
 
 if [[ "$archived" -eq "1" ]] ; then 

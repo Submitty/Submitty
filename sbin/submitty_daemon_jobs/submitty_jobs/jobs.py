@@ -5,6 +5,7 @@ Module that contains all of the jobs that the Submitty Daemon can do
 from abc import ABC, abstractmethod
 import os
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -12,7 +13,7 @@ import stat
 import traceback
 import datetime
 import mimetypes
-import re
+import zoneinfo
 import docker
 import requests
 from urllib.parse import unquote, quote_plus, urlparse
@@ -376,8 +377,28 @@ class SyncCourseRepo(CourseJob):
         except Exception:
             return default
 
-    @staticmethod
-    def _parse_datetime(value, fallback):
+    # Config.php reads this same key and falls back to the same zone, so a
+    # naive date in a manifest means the same instant to the daemon and to the
+    # site. Stamping naive values UTC instead would silently move every date by
+    # the server's offset.
+    _DEFAULT_TIMEZONE = "America/New_York"
+
+    @classmethod
+    def _server_timezone(cls):
+        try:
+            submitty_config = cls._safe_read_json(os.path.join(CONFIG_PATH, "submitty.json"))
+        except Exception:
+            submitty_config = {}
+        name = submitty_config.get("timezone", cls._DEFAULT_TIMEZONE)
+        if not isinstance(name, str) or name.strip() == "":
+            name = cls._DEFAULT_TIMEZONE
+        try:
+            return zoneinfo.ZoneInfo(name)
+        except Exception:
+            return zoneinfo.ZoneInfo(cls._DEFAULT_TIMEZONE)
+
+    @classmethod
+    def _parse_datetime(cls, value, fallback):
         if value is None or value == "":
             return fallback
         if isinstance(value, datetime.datetime):
@@ -409,7 +430,9 @@ class SyncCourseRepo(CourseJob):
             raise ValueError(f"Unsupported datetime value type '{type(value)}'")
 
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+            # A manifest that writes "2027-01-15 23:59:59" means that wall time
+            # for the course, the same as a date typed into the site.
+            parsed = parsed.replace(tzinfo=cls._server_timezone())
         return parsed
 
     @staticmethod
@@ -421,7 +444,7 @@ class SyncCourseRepo(CourseJob):
         return {}
 
     @staticmethod
-    def _normalize_course_detail_setting(key, value, current=None):
+    def _normalize_course_detail_setting(key, value, current=None, course_path=None):
         # Config::setConfigValues() treats a null as a missing required setting
         # and refuses to load the course, so a manifest must never be able to
         # blank one out. Keeping the value's type in step with what is already
@@ -441,14 +464,23 @@ class SyncCourseRepo(CourseJob):
 
         if key == "room_seating_gradeable_id":
             # ConfigurationController::updateConfiguration() only accepts a
-            # gradeable that is actually eligible for seating. The daemon
-            # cannot repeat that lookup here, but the site uses this value as a
-            # path component when it looks for seating reports, so it must at
-            # least be an id rather than a path.
+            # gradeable that is actually eligible for seating, and the site uses
+            # this value as a path component when it looks for seating reports,
+            # so it must be an id rather than a path.
             if not isinstance(value, str):
                 raise RuntimeError("room_seating_gradeable_id must be a string")
-            if value != "" and SyncCourseRepo._GRADEABLE_ID_PATTERN.match(value) is None:
+            if value == "":
+                return value
+            if SyncCourseRepo._GRADEABLE_ID_PATTERN.match(value) is None:
                 raise RuntimeError("room_seating_gradeable_id must be a valid gradeable id")
+            # Same eligibility test as getGradeableSeatingOptions(): the
+            # gradeable must have a generated seating report. Without this a
+            # repository could store an id the UI refuses outright, and the
+            # seating page would then look for a directory that is not there.
+            if course_path is not None:
+                seating_dir = os.path.join(course_path, "reports", "seating", value)
+                if not os.path.isdir(seating_dir):
+                    raise RuntimeError(f"no seating report exists for gradeable '{value}'")
             return value
         if key == "course_home_url":
             if value == "":
@@ -630,11 +662,41 @@ class SyncCourseRepo(CourseJob):
     # config.json, so the site keeps access to anything the sync creates.
     _NEW_FILE_MODE = 0o660
 
-    _PRESERVED_ACCESS_COLUMNS = {
+    # Every column an update writes that the course, not the repository, owns.
+    # The manifest's defaults are absolute values, not "leave alone" markers, so
+    # writing them for a key the manifest never mentioned silently reverts
+    # whatever the instructor set in the UI: late days go back to 0, TA grading
+    # back on, a blinded gradeable back to unblinded. On an update the stored
+    # value is read back for every key the manifest omitted, which is what keeps
+    # "the course stays the source of truth for anything the repo is silent on"
+    # true. Dates are handled separately because they are relative to now.
+    # Excluded on purpose: eg_config_path, which the repository layout owns;
+    # eg_team_assignment, which cannot change at all;
+    # and eg_thread_ids, eg_has_discussion and eg_hidden_files, which an update
+    # never writes.
+    _PRESERVED_SETTING_COLUMNS = {
+        "title": "g_title",
+        "instructions_url": "g_instructions_url",
+        "ta_instructions": "g_overall_ta_instructions",
+        "grader_assignment_method": "g_grader_assignment_method",
+        "min_grading_group": "g_min_grading_group",
+        "syllabus_bucket": "g_syllabus_bucket",
+        "allow_custom_marks": "g_allow_custom_marks",
+        "team_size_max": "eg_max_team_size",
+        "ta_grading": "eg_use_ta_grading",
+        # Student access defaults to the permissive value, so writing the
+        # default would lift a restriction the gradeable already enforced.
         "student_view": "eg_student_view",
         "student_view_after_grades": "eg_student_view_after_grades",
         "student_download": "eg_student_download",
         "student_submit": "eg_student_submit",
+        "has_due_date": "eg_has_due_date",
+        "has_release_date": "eg_has_release_date",
+        "late_days": "eg_late_days",
+        "late_submission_allowed": "eg_allow_late_submission",
+        "precision": "eg_precision",
+        "grade_inquiry_allowed": "eg_grade_inquiry_allowed",
+        "grade_inquiry_per_component_allowed": "eg_grade_inquiry_per_component_allowed",
         # Grading anonymity belongs here for the same reason: these default to
         # the unblinded value, so a manifest that says nothing about them would
         # write that default over an existing blind setting. An identity already
@@ -642,6 +704,11 @@ class SyncCourseRepo(CourseJob):
         "instructor_blind": "eg_instructor_blind",
         "limited_access_blind": "eg_limited_access_blind",
         "peer_blind": "eg_peer_blind",
+        "vcs": "eg_is_repository",
+        "vcs_partial_path": "eg_vcs_partial_path",
+        "vcs_host_type": "eg_vcs_host_type",
+        "using_subdirectory": "eg_using_subdirectory",
+        "vcs_subdirectory": "eg_vcs_subdirectory",
     }
 
     @staticmethod
@@ -733,6 +800,15 @@ class SyncCourseRepo(CourseJob):
 
         provided_dates = set()
 
+        def get_late_days():
+            # The site keeps late_days inside the dates block (Gradeable::
+            # getDates()), so its own exported JSON puts it there rather than
+            # in settings.
+            if "late_days" in dates:
+                provided_keys.add("late_days")
+                return dates["late_days"]
+            return get_value("late_days", 0)
+
         def get_date(key, fallback):
             raw = dates.get(key, manifest.get(key, None))
             if raw is not None:
@@ -747,8 +823,11 @@ class SyncCourseRepo(CourseJob):
                 "Gradeable id must contain only letters, numbers, underscore, or hyphen"
             )
 
+        # "Electronic File" is the spelling the site itself writes, both in
+        # AdminGradeableController and in the file "Download Gradeable JSON"
+        # produces, so a manifest exported from Submitty has to be accepted.
         gradeable_type = str(get_value("type", "electronic_file")).strip().lower()
-        if gradeable_type not in {"electronic_file", "electronic", "0"}:
+        if gradeable_type not in {"electronic_file", "electronic file", "electronic", "0"}:
             raise RuntimeError(
                 "Only electronic_file gradeables are currently supported by course repository sync"
             )
@@ -879,9 +958,7 @@ class SyncCourseRepo(CourseJob):
             "student_submit": get_bool("student_submit", True),
             "has_due_date": get_bool("has_due_date", True),
             "has_release_date": get_bool("has_release_date", True),
-            "late_days": min(
-                self._MAX_LATE_DAYS, max(0, self._to_int(get_value("late_days", 0), 0))
-            ),
+            "late_days": min(self._MAX_LATE_DAYS, max(0, self._to_int(get_late_days(), 0))),
             "late_submission_allowed": get_bool("late_submission_allowed", True),
             "precision": max(0.0, self._to_float(get_value("precision", 0.5), 0.5)),
             "instructor_blind": instructor_blind,
@@ -1145,23 +1222,26 @@ class SyncCourseRepo(CourseJob):
                                     if stored_dates[field] is not None:
                                         gradeable[field] = stored_dates[field]
 
-                        # Same rule for student access: a manifest that does not
-                        # address file visibility or download must leave the
-                        # existing restrictions in place.
-                        omitted_access = [
+                        # Same rule for every other setting the course owns: a
+                        # manifest that does not mention late days, TA grading,
+                        # instructions or anonymity must leave what the
+                        # instructor set alone rather than write the default
+                        # over it.
+                        omitted_settings = [
                             field
-                            for field in self._PRESERVED_ACCESS_COLUMNS
+                            for field in self._PRESERVED_SETTING_COLUMNS
                             if field not in provided_keys
                         ]
-                        if omitted_access:
-                            access_columns = ", ".join(
-                                f"{self._PRESERVED_ACCESS_COLUMNS[field]} AS {field}"
-                                for field in omitted_access
+                        if omitted_settings:
+                            setting_columns = ", ".join(
+                                f"{self._PRESERVED_SETTING_COLUMNS[field]} AS {field}"
+                                for field in omitted_settings
                             )
-                            stored_access = (
+                            stored_settings = (
                                 conn.execute(
                                     text(
-                                        f"SELECT {access_columns} FROM electronic_gradeable "
+                                        f"SELECT {setting_columns} FROM gradeable "
+                                        "LEFT JOIN electronic_gradeable USING (g_id) "
                                         "WHERE g_id = :id"
                                     ),
                                     {"id": gradeable["id"]},
@@ -1169,10 +1249,10 @@ class SyncCourseRepo(CourseJob):
                                 .mappings()
                                 .first()
                             )
-                            if stored_access is not None:
-                                for field in omitted_access:
-                                    if stored_access[field] is not None:
-                                        gradeable[field] = stored_access[field]
+                            if stored_settings is not None:
+                                for field in omitted_settings:
+                                    if stored_settings[field] is not None:
+                                        gradeable[field] = stored_settings[field]
 
                         # Teamness cannot change on an existing gradeable. The
                         # site model forbids it outright, and submission and
@@ -1399,7 +1479,7 @@ class SyncCourseRepo(CourseJob):
                         if key in allowed_keys and key not in protected_keys:
                             try:
                                 normalized = self._normalize_course_detail_setting(
-                                    key, value, course_details.get(key)
+                                    key, value, course_details.get(key), course_path
                                 )
                                 if (
                                     key == "default_student_late_days"
@@ -1686,6 +1766,8 @@ class GeneratePdfImages(AbstractJob):
 # pylint: disable=abstract-method
 class CreateCourse(AbstractJob):
     def validate_job_details(self):
+        if not self._validate_course_repo_details():
+            return False
         for key in ["semester", "course", "head_instructor", "group_name"]:
             if key not in self.job_details or self.job_details[key] is None:
                 return False
@@ -1693,23 +1775,10 @@ class CreateCourse(AbstractJob):
                 return False
             if self.job_details[key] != os.path.basename(self.job_details[key]):
                 return False
-
-        repo_url = str(self.job_details.get("course_repo_url", "")).strip()
-        repo_branch = str(self.job_details.get("course_repo_branch", "main")).strip() or "main"
-        repo_subdirectory = (
-            str(self.job_details.get("course_repo_subdirectory", "")).strip().strip("/")
-        )
-
-        if not SyncCourseRepo._validate_repo_url(repo_url, allow_empty=True):
-            return False
-        if not SyncCourseRepo._validate_branch(repo_branch):
-            return False
-        if not SyncCourseRepo._validate_subdirectory(repo_subdirectory):
-            return False
-
-        self.job_details["course_repo_url"] = repo_url
-        self.job_details["course_repo_branch"] = repo_branch
-        self.job_details["course_repo_subdirectory"] = repo_subdirectory
+        # the term and course are part of the course's paths and database name
+        for key in ["semester", "course"]:
+            if not re.fullmatch(r"[a-z0-9_]+", self.job_details[key]):
+                return False
         return True
 
     def run_job(self):
@@ -1814,6 +1883,30 @@ class CreateCourse(AbstractJob):
                         f"Failed to configure initial course repository sync: {exc}",
                         file=output_file,
                     )
+
+    def _validate_course_repo_details(self):
+        """Check the repository fields a course may be created with.
+
+        Creation accepts the same repository settings the course settings page
+        does, so they have to pass the same checks before the course exists.
+        """
+        repo_url = str(self.job_details.get("course_repo_url", "")).strip()
+        repo_branch = str(self.job_details.get("course_repo_branch", "main")).strip() or "main"
+        repo_subdirectory = (
+            str(self.job_details.get("course_repo_subdirectory", "")).strip().strip("/")
+        )
+
+        if not SyncCourseRepo._validate_repo_url(repo_url, allow_empty=True):
+            return False
+        if not SyncCourseRepo._validate_branch(repo_branch):
+            return False
+        if not SyncCourseRepo._validate_subdirectory(repo_subdirectory):
+            return False
+
+        self.job_details["course_repo_url"] = repo_url
+        self.job_details["course_repo_branch"] = repo_branch
+        self.job_details["course_repo_subdirectory"] = repo_subdirectory
+        return True
 
     def cleanup_job(self):
         pass
