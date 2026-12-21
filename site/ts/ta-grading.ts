@@ -907,7 +907,7 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
     if (fileFullPanelOptions[panel]['pdf'] && extension === 'pdf') {
         hidePageControls();
         currentImagePath = null;
-        imageLoadId++;
+        const pdfLoadId = ++imageLoadId;
         const gradeable_id = document.getElementById(
             fileFullPanelOptions[panel]['panel'].substring(1),
         )!.dataset.gradeableId;
@@ -927,6 +927,9 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                 csrf_token: window.csrfToken,
             },
             success: function (data: string) {
+                if (pdfLoadId !== imageLoadId) {
+                    return;
+                }
                 // Clear previous PDF content before appending new content
                 $('#file-content').empty();
                 $('#file-content').append(data);
@@ -946,7 +949,8 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                 fileFullPanelOptions[panel]['panel'].substring(1),
             )!.dataset.anonSubmitterId;
             $(fileFullPanelOptions[panel]['saveStatus']).show();
-            const loadId = ++imageLoadId;
+            const isSubmissionPanel = panel === 'submission';
+            const loadId = isSubmissionPanel ? ++imageLoadId : imageLoadId;
             const requestedPath = safeDecode(path);
 
             return $.ajax({
@@ -960,10 +964,12 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     csrf_token: window.csrfToken,
                 },
                 success: function (data: string) {
-                    if (loadId !== imageLoadId) {
+                    if (isSubmissionPanel && loadId !== imageLoadId) {
                         return;
                     }
-                    currentImagePath = requestedPath;
+                    if (isSubmissionPanel) {
+                        currentImagePath = requestedPath;
+                    }
                     $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
                     // Clean up annotation editor and reset manager before loading new content
                     if (typeof window.cleanupAnnotationEditor === 'function') {
@@ -976,15 +982,19 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     if (panel === 'submission') {
                         window.initImageZoom();
                     }
-                    updatePageControls();
+                    if (isSubmissionPanel) {
+                        updatePageControls();
+                    }
                 },
             });
         }
         else {
             $(fileFullPanelOptions[panel]['saveStatus']).hide();
-            hidePageControls();
-            currentImagePath = null;
-            imageLoadId++;
+            if (panel === 'submission') {
+                hidePageControls();
+                currentImagePath = null;
+                imageLoadId++;
+            }
             // For other file types, use the original iframe approach
             $(fileFullPanelOptions[panel]['fileContent']).append(
                 `<div id="file_viewer_${fileFullPanelOptions[panel]['fullPanel']}" class="full_panel" data-file_name="" data-file_url=""></div>`,
@@ -1024,9 +1034,11 @@ window.zoomFile = function (delta: number) {
 
 window.collapseFile = function (rawPanel: string = 'submission') {
     const panel: FileFullPanelOptions = rawPanel as FileFullPanelOptions;
-    currentImagePath = null;
-    imageLoadId++;
-    hidePageControls();
+    if (panel === 'submission') {
+        currentImagePath = null;
+        imageLoadId++;
+        hidePageControls();
+    }
     // Removing these two to reset the full panel viewer.
     $(`#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}`).remove();
     // Also remove image annotation containers
