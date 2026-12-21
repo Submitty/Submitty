@@ -958,6 +958,10 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
             };
         }
 
+        // Always reset page state first, so annotations from a previously viewed page cannot carry over
+        annotationManager.currentAnnotations = null;
+        annotationManager.annotatedImageDataUrl = null;
+
         // Load existing annotations if available
         if (existingAnnotations && existingAnnotations.markers) {
             annotationManager.currentAnnotations = existingAnnotations;

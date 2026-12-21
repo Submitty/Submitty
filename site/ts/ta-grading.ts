@@ -837,6 +837,17 @@ export function viewFileFullPanel(name: string, path: string, page_num = 0, pane
 window.viewFileFullPanel = viewFileFullPanel;
 
 let currentImagePath: string | null = null;
+// incremented on every file load so stale image responses can be discarded
+let imageLoadId = 0;
+
+function safeDecode(value: string): string {
+    try {
+        return decodeURIComponent(value);
+    }
+    catch {
+        return value;
+    }
+}
 
 function hidePageControls() {
     document.getElementById('file-page-controls')?.classList.add('hide');
@@ -850,7 +861,7 @@ function getPageLinks(): HTMLElement[] {
 
 function findCurrentPageIndex(links: HTMLElement[]): number {
     return links.findIndex(
-        (l) => decodeURIComponent(l.getAttribute('file-url')!) === currentImagePath,
+        (l) => safeDecode(l.getAttribute('file-url')!) === currentImagePath,
     );
 }
 
@@ -879,13 +890,11 @@ window.changeImagePage = function (delta: number) {
     }
     const name = target.dataset.file_name!;
     const path = target.getAttribute('file-url')!;
-    $(fileFullPanelOptions.submission.gradingFileName).text(name);
     loadFileForFullView(name, path, 0, 'submission');
 };
 
 function loadFileForFullView(name: string, path: string, page_num: number, panelStr: string = 'submission') {
     const panel = panelStr as FileFullPanelOptions;
-    currentImagePath = decodeURIComponent(path);
     // Store the file name of the last opened file for scrolling when switching between students
     localStorage.setItem('ta-grading-files-full-view-last-opened', name);
 
@@ -897,6 +906,8 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
     const extension = name.split('.').pop();
     if (fileFullPanelOptions[panel]['pdf'] && extension === 'pdf') {
         hidePageControls();
+        currentImagePath = null;
+        imageLoadId++;
         const gradeable_id = document.getElementById(
             fileFullPanelOptions[panel]['panel'].substring(1),
         )!.dataset.gradeableId;
@@ -935,6 +946,8 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                 fileFullPanelOptions[panel]['panel'].substring(1),
             )!.dataset.anonSubmitterId;
             $(fileFullPanelOptions[panel]['saveStatus']).show();
+            const loadId = ++imageLoadId;
+            const requestedPath = safeDecode(path);
 
             return $.ajax({
                 type: 'POST',
@@ -947,6 +960,11 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     csrf_token: window.csrfToken,
                 },
                 success: function (data: string) {
+                    if (loadId !== imageLoadId) {
+                        return;
+                    }
+                    currentImagePath = requestedPath;
+                    $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
                     // Clean up annotation editor and reset manager before loading new content
                     if (typeof window.cleanupAnnotationEditor === 'function') {
                         window.cleanupAnnotationEditor();
@@ -965,6 +983,8 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
         else {
             $(fileFullPanelOptions[panel]['saveStatus']).hide();
             hidePageControls();
+            currentImagePath = null;
+            imageLoadId++;
             // For other file types, use the original iframe approach
             $(fileFullPanelOptions[panel]['fileContent']).append(
                 `<div id="file_viewer_${fileFullPanelOptions[panel]['fullPanel']}" class="full_panel" data-file_name="" data-file_url=""></div>`,
@@ -1005,6 +1025,7 @@ window.zoomFile = function (delta: number) {
 window.collapseFile = function (rawPanel: string = 'submission') {
     const panel: FileFullPanelOptions = rawPanel as FileFullPanelOptions;
     currentImagePath = null;
+    imageLoadId++;
     hidePageControls();
     // Removing these two to reset the full panel viewer.
     $(`#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}`).remove();
