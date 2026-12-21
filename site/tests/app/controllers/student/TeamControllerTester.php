@@ -241,12 +241,6 @@ class TeamControllerTester extends BaseUnitTest {
                 ],
             ])
             ->willReturn(['00000_student1', '00001_student2']);
-        $this->core->getQueries()->expects($this->once())
-            ->method('declineAllTeamInvitationsForUsers')
-            ->with('test', ['student1', 'student2']);
-        $this->core->getQueries()->expects($this->once())
-            ->method('removeUsersFromSeekingTeam')
-            ->with('test', ['student1', 'student2']);
 
         $controller = new TeamController($this->core);
         $response = $controller->createSingleStudentTeams('test');
@@ -310,12 +304,6 @@ class TeamControllerTester extends BaseUnitTest {
                 ],
             ])
             ->willReturn(['00000_student1', '00001_student3']);
-        $this->core->getQueries()->expects($this->once())
-            ->method('declineAllTeamInvitationsForUsers')
-            ->with('test', ['student1', 'student2', 'student3']);
-        $this->core->getQueries()->expects($this->once())
-            ->method('removeUsersFromSeekingTeam')
-            ->with('test', ['student1', 'student2', 'student3']);
 
         $controller = new TeamController($this->core);
         $response = $controller->createTeamsFromSubsections('test');
@@ -362,13 +350,35 @@ class TeamControllerTester extends BaseUnitTest {
             ->willReturn(['00002_submitted']);
         $this->core->getQueries()->expects($this->once())
             ->method('deleteTeams')
-            ->with(['00003_delete1', '00004_delete2']);
+            ->with(['00003_delete1', '00004_delete2'])
+            ->willReturn(['deleted' => ['00003_delete1', '00004_delete2'], 'blocked' => []]);
 
         $controller = new TeamController($this->core);
         $response = $controller->deleteTeams('test');
         $this->assertEquals([
             'status' => 'success',
             'data' => 'Successfully deleted 2 teams. Skipped 1 teams with submissions. Skipped 1 teams with instructor-level users.',
+        ], $response);
+    }
+
+    public function testDeleteTeamsWithBlockedReferences(): void {
+        $teams = [
+            $this->createTestTeam('00001_clean', [$this->createTestUser('s1')]),
+            $this->createTestTeam('00002_accessed', [$this->createTestUser('s2')]),
+        ];
+
+        $this->core->getQueries()->method('getTeamsByGradeableId')->with('test')->willReturn($teams);
+        $this->core->getQueries()->method('getTeamIdsWithSubmissions')->with('test')->willReturn([]);
+        $this->core->getQueries()->expects($this->once())
+            ->method('deleteTeams')
+            ->with(['00001_clean', '00002_accessed'])
+            ->willReturn(['deleted' => ['00001_clean'], 'blocked' => ['00002_accessed']]);
+
+        $controller = new TeamController($this->core);
+        $response = $controller->deleteTeams('test');
+        $this->assertEquals([
+            'status' => 'success',
+            'data' => 'Successfully deleted 1 teams. Skipped 0 teams with submissions. Skipped 0 teams with instructor-level users. Skipped 1 teams with existing records: 00002_accessed.',
         ], $response);
     }
 

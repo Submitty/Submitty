@@ -525,25 +525,6 @@ class TeamController extends AbstractController {
     }
 
     /**
-     * Helper to batch-create teams and clear pending invitations/seeking status for all members.
-     *
-     * @param string $gradeable_id
-     * @param array<int, array{
-     *     leader_id: string,
-     *     registration_section: string|null,
-     *     rotating_section: int|null,
-     *     team_name: string|null,
-     *     member_ids: string[]
-     * }> $teams_data
-     * @param string[] $user_ids
-     */
-    private function createTeamsAndClearPendingState(string $gradeable_id, array $teams_data, array $user_ids): void {
-        $this->core->getQueries()->createTeams($gradeable_id, $teams_data);
-        $this->core->getQueries()->declineAllTeamInvitationsForUsers($gradeable_id, $user_ids);
-        $this->core->getQueries()->removeUsersFromSeekingTeam($gradeable_id, $user_ids);
-    }
-
-    /**
      * Function to create single-student teams for all students without a team
      *
      * @param string $gradeable_id
@@ -555,7 +536,6 @@ class TeamController extends AbstractController {
         $students = $this->core->getQueries()->getAllUsers();
         $users_on_teams = array_flip($this->core->getQueries()->getUsersOnTeamsByGradeableId($gradeable_id));
         $teams_data = [];
-        $user_ids = [];
 
         foreach ($students as $student) {
             // Skip null registration section users or users already on a team for this gradeable
@@ -571,7 +551,6 @@ class TeamController extends AbstractController {
                 'team_name' => null,
                 'member_ids' => [$user_id],
             ];
-            $user_ids[] = $user_id;
         }
 
         if (count($teams_data) === 0) {
@@ -579,9 +558,13 @@ class TeamController extends AbstractController {
             return $this->core->getOutput()->renderResultMessage($result, false);
         }
 
-        $this->createTeamsAndClearPendingState($gradeable_id, $teams_data, $user_ids);
+        $created_team_ids = $this->core->getQueries()->createTeams($gradeable_id, $teams_data);
+        $teams_created_count = count($created_team_ids);
+        if ($teams_created_count === 0) {
+            $result = "No new teams created. All registered students are already on teams.";
+            return $this->core->getOutput()->renderResultMessage($result, false);
+        }
 
-        $teams_created_count = count($teams_data);
         $result = "Successfully created {$teams_created_count} single-student teams.";
         return $this->core->getOutput()->renderResultMessage($result, true);
     }
@@ -616,16 +599,13 @@ class TeamController extends AbstractController {
         }
 
         $teams_data = [];
-        $user_ids = [];
 
         foreach ($subsections as $members) {
             // use the first subsection member as team leader
             $team_leader = array_shift($members);
             $team_member_ids = [$team_leader->getId()];
-            $user_ids[] = $team_leader->getId();
             foreach ($members as $member) {
                 $team_member_ids[] = $member->getId();
-                $user_ids[] = $member->getId();
             }
 
             $teams_data[] = [
@@ -637,9 +617,13 @@ class TeamController extends AbstractController {
             ];
         }
 
-        $this->createTeamsAndClearPendingState($gradeable_id, $teams_data, $user_ids);
+        $created_team_ids = $this->core->getQueries()->createTeams($gradeable_id, $teams_data);
+        $teams_created_count = count($created_team_ids);
+        if ($teams_created_count === 0) {
+            $result = "No new teams created. All students are already on teams or aren't assigned subsections.";
+            return $this->core->getOutput()->renderResultMessage($result, false);
+        }
 
-        $teams_created_count = count($teams_data);
         $result = "Successfully created {$teams_created_count} teams from registration subsections.";
         return $this->core->getOutput()->renderResultMessage($result, true);
     }
@@ -695,15 +679,19 @@ class TeamController extends AbstractController {
         }
 
         try {
-            $this->core->getQueries()->deleteTeams($teams_to_delete);
+            $delete_result = $this->core->getQueries()->deleteTeams($teams_to_delete);
         }
         catch (\Exception $e) {
             $result = $e->getMessage();
             return $this->core->getOutput()->renderResultMessage($result, false);
         }
 
-        $deleted_count = count($teams_to_delete);
+        $deleted_count = count($delete_result['deleted']);
+        $blocked_ids = $delete_result['blocked'];
         $result = "Successfully deleted {$deleted_count} teams. Skipped {$skipped_count} teams with submissions. Skipped {$instructor_skipped_count} teams with instructor-level users.";
+        if (count($blocked_ids) > 0) {
+            $result .= " Skipped " . count($blocked_ids) . " teams with existing records: " . implode(', ', $blocked_ids) . ".";
+        }
         return $this->core->getOutput()->renderResultMessage($result, true);
     }
 

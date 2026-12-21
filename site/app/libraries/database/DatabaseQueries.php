@@ -3905,6 +3905,8 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Batch create teams and their member associations for a gradeable.
+     * Re-checks current team memberships and clears pending invitations and
+     * seeking status atomically in the same transaction.
      *
      * @param string $g_id
      * @param array<int, array{
@@ -3921,67 +3923,114 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
             return [];
         }
 
-        $this->course_db->query("SELECT team_id, anon_id FROM gradeable_teams");
-        $rows = $this->course_db->rows();
-        $team_count = count($rows);
-        $existing_team_ids = [];
-        $existing_anon_ids = [];
-        foreach ($rows as $row) {
-            $existing_team_ids[$row['team_id']] = true;
-            if ($row['anon_id'] !== null) {
-                $existing_anon_ids[$row['anon_id']] = true;
-            }
-        }
-
-        $alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
-        $alpha_length = strlen($alpha) - 1;
-
-        $created_team_ids = [];
-        $gradeable_teams_placeholders = [];
-        $gradeable_teams_params = [];
-        $teams_placeholders = [];
-        $teams_params = [];
-
+        $candidate_user_ids = [];
         foreach ($teams_data as $team) {
-            $leader_id = $team['leader_id'];
-            do {
-                $team_id_prefix = str_pad(strval($team_count), 5, "0", STR_PAD_LEFT);
-                $team_id = "{$team_id_prefix}_{$leader_id}";
-                $team_count++;
-            } while (isset($existing_team_ids[$team_id]));
-            $existing_team_ids[$team_id] = true;
-
-            do {
-                $anon_id = "";
-                for ($i = 0; $i < 15; $i++) {
-                    /** @noinspection PhpUnhandledExceptionInspection */
-                    $anon_id .= $alpha[random_int(0, $alpha_length)];
-                }
-            } while (isset($existing_anon_ids[$anon_id]));
-            $existing_anon_ids[$anon_id] = true;
-
-            $created_team_ids[] = $team_id;
-            $gradeable_teams_placeholders[] = "(?, ?, ?, ?, ?, ?)";
-            $gradeable_teams_params[] = $team_id;
-            $gradeable_teams_params[] = $g_id;
-            $gradeable_teams_params[] = $anon_id;
-            $gradeable_teams_params[] = $team['registration_section'];
-            $gradeable_teams_params[] = $team['rotating_section'];
-            $gradeable_teams_params[] = $team['team_name'];
-
-            $member_ids = array_values(array_unique(array_merge([$leader_id], $team['member_ids'])));
-            foreach ($member_ids as $member_id) {
-                $teams_placeholders[] = "(?, ?, 1)";
-                $teams_params[] = $team_id;
-                $teams_params[] = $member_id;
+            $candidate_user_ids[] = $team['leader_id'];
+            foreach ($team['member_ids'] as $member_id) {
+                $candidate_user_ids[] = $member_id;
             }
         }
-
-        $gradeable_teams_values = implode(", ", $gradeable_teams_placeholders);
-        $teams_values = implode(", ", $teams_placeholders);
+        $candidate_user_ids = array_values(array_unique($candidate_user_ids));
 
         $this->course_db->beginTransaction();
         try {
+            $user_placeholders = $this->createParameterList(count($candidate_user_ids));
+            $this->course_db->query(
+                "SELECT DISTINCT t.user_id
+                 FROM teams AS t
+                 INNER JOIN gradeable_teams AS gt ON gt.team_id = t.team_id
+                 WHERE gt.g_id = ? AND t.state = 1 AND t.user_id IN {$user_placeholders}",
+                array_merge([$g_id], $candidate_user_ids)
+            );
+            $already_teamed = array_flip(array_column($this->course_db->rows(), 'user_id'));
+
+            $eligible_teams = [];
+            $enrolled_user_ids = [];
+            foreach ($teams_data as $team) {
+                $member_ids = array_values(array_unique(array_merge([$team['leader_id']], $team['member_ids'])));
+                $eligible_members = [];
+                foreach ($member_ids as $member_id) {
+                    if (!isset($already_teamed[$member_id])) {
+                        $eligible_members[] = $member_id;
+                        $already_teamed[$member_id] = true;
+                        $enrolled_user_ids[] = $member_id;
+                    }
+                }
+                if (count($eligible_members) === 0) {
+                    continue;
+                }
+                $eligible_teams[] = [
+                    'leader_id' => $eligible_members[0],
+                    'registration_section' => $team['registration_section'],
+                    'rotating_section' => $team['rotating_section'],
+                    'team_name' => $team['team_name'],
+                    'member_ids' => $eligible_members,
+                ];
+            }
+
+            if (count($eligible_teams) === 0) {
+                $this->course_db->commit();
+                return [];
+            }
+
+            $this->course_db->query("SELECT team_id, anon_id FROM gradeable_teams");
+            $rows = $this->course_db->rows();
+            $team_count = count($rows);
+            $existing_team_ids = [];
+            $existing_anon_ids = [];
+            foreach ($rows as $row) {
+                $existing_team_ids[$row['team_id']] = true;
+                if ($row['anon_id'] !== null) {
+                    $existing_anon_ids[$row['anon_id']] = true;
+                }
+            }
+
+            $alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+            $alpha_length = strlen($alpha) - 1;
+
+            $created_team_ids = [];
+            $gradeable_teams_placeholders = [];
+            $gradeable_teams_params = [];
+            $teams_placeholders = [];
+            $teams_params = [];
+
+            foreach ($eligible_teams as $team) {
+                $leader_id = $team['leader_id'];
+                do {
+                    $team_id_prefix = str_pad(strval($team_count), 5, "0", STR_PAD_LEFT);
+                    $team_id = "{$team_id_prefix}_{$leader_id}";
+                    $team_count++;
+                } while (isset($existing_team_ids[$team_id]));
+                $existing_team_ids[$team_id] = true;
+
+                do {
+                    $anon_id = "";
+                    for ($i = 0; $i < 15; $i++) {
+                        /** @noinspection PhpUnhandledExceptionInspection */
+                        $anon_id .= $alpha[random_int(0, $alpha_length)];
+                    }
+                } while (isset($existing_anon_ids[$anon_id]));
+                $existing_anon_ids[$anon_id] = true;
+
+                $created_team_ids[] = $team_id;
+                $gradeable_teams_placeholders[] = "(?, ?, ?, ?, ?, ?)";
+                $gradeable_teams_params[] = $team_id;
+                $gradeable_teams_params[] = $g_id;
+                $gradeable_teams_params[] = $anon_id;
+                $gradeable_teams_params[] = $team['registration_section'];
+                $gradeable_teams_params[] = $team['rotating_section'];
+                $gradeable_teams_params[] = $team['team_name'];
+
+                foreach ($team['member_ids'] as $member_id) {
+                    $teams_placeholders[] = "(?, ?, 1)";
+                    $teams_params[] = $team_id;
+                    $teams_params[] = $member_id;
+                }
+            }
+
+            $gradeable_teams_values = implode(", ", $gradeable_teams_placeholders);
+            $teams_values = implode(", ", $teams_placeholders);
+
             $this->course_db->query(
                 "INSERT INTO gradeable_teams (team_id, g_id, anon_id, registration_section, rotating_section, team_name) VALUES {$gradeable_teams_values}",
                 $gradeable_teams_params
@@ -3990,6 +4039,8 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
                 "INSERT INTO teams (team_id, user_id, state) VALUES {$teams_values}",
                 $teams_params
             );
+            $this->declineAllTeamInvitationsForUsers($g_id, $enrolled_user_ids);
+            $this->removeUsersFromSeekingTeam($g_id, $enrolled_user_ids);
             $this->course_db->commit();
         }
         catch (\Exception $e) {
@@ -4029,28 +4080,60 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Deletes multiple teams from the database and removes user associations.
-     * THIS FUNCTION SHOULD ONLY BE USED ON TEAMS WITHOUT SUBMISSIONS
+     * Teams referenced by non-cascading foreign keys (gradeable_access,
+     * grade_inquiries, gradeable_data, electronic_gradeable_version,
+     * electronic_gradeable_data) are preserved and returned as blocked.
      *
      * @param string[] $team_ids
+     * @return array{deleted: string[], blocked: string[]}
      * @throws \Exception
      */
-    public function deleteTeams(array $team_ids): void {
+    public function deleteTeams(array $team_ids): array {
         if (count($team_ids) === 0) {
-            return;
+            return ['deleted' => [], 'blocked' => []];
         }
         $team_ids = array_values($team_ids);
         $placeholders = $this->createParameterList(count($team_ids));
         try {
             $this->course_db->beginTransaction();
             $this->course_db->query(
-                "DELETE FROM gradeable_teams WHERE team_id IN {$placeholders}",
-                $team_ids
+                "SELECT DISTINCT team_id FROM (
+                    SELECT team_id FROM gradeable_access WHERE team_id IN {$placeholders}
+                    UNION ALL
+                    SELECT team_id FROM grade_inquiries WHERE team_id IN {$placeholders}
+                    UNION ALL
+                    SELECT gd_team_id AS team_id FROM gradeable_data WHERE gd_team_id IN {$placeholders}
+                    UNION ALL
+                    SELECT team_id FROM electronic_gradeable_version WHERE team_id IN {$placeholders}
+                    UNION ALL
+                    SELECT team_id FROM electronic_gradeable_data WHERE team_id IN {$placeholders}
+                ) AS blocking",
+                array_merge($team_ids, $team_ids, $team_ids, $team_ids, $team_ids)
             );
-            $this->course_db->query(
-                "DELETE FROM teams WHERE team_id IN {$placeholders}",
-                $team_ids
-            );
+            $blocked_lookup = array_flip(array_column($this->course_db->rows(), 'team_id'));
+
+            $deletable_ids = [];
+            $blocked_ids = [];
+            foreach ($team_ids as $team_id) {
+                if (isset($blocked_lookup[$team_id])) {
+                    $blocked_ids[] = $team_id;
+                }
+                else {
+                    $deletable_ids[] = $team_id;
+                }
+            }
+
+            if (count($deletable_ids) > 0) {
+                $delete_placeholders = $this->createParameterList(count($deletable_ids));
+                // teams.team_id has ON DELETE CASCADE referencing gradeable_teams.team_id
+                $this->course_db->query(
+                    "DELETE FROM gradeable_teams WHERE team_id IN {$delete_placeholders}",
+                    $deletable_ids
+                );
+            }
+
             $this->course_db->commit();
+            return ['deleted' => $deletable_ids, 'blocked' => $blocked_ids];
         }
         catch (\Exception $e) {
             if ($this->course_db->inTransaction()) {
