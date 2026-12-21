@@ -2933,6 +2933,26 @@ SELECT round(AVG(g_score),2) AS manual_avg_score, round((AVG(g_score) + AVG(auto
         return array_key_exists('active_version', $query_result) ? $query_result['active_version'] : 0;
     }
 
+    /**
+     * Get all team IDs that have an active or cancelled submission for a gradeable.
+     *
+     * @param string $gradeable_id
+     * @return string[]
+     */
+    public function getTeamIdsWithSubmissions(string $gradeable_id): array {
+        $this->course_db->query(
+            "SELECT DISTINCT team_id
+             FROM electronic_gradeable_version
+             WHERE g_id = ? AND team_id IS NOT NULL AND active_version > 0
+             UNION
+             SELECT DISTINCT team_id
+             FROM electronic_gradeable_data
+             WHERE g_id = ? AND team_id IS NOT NULL",
+            [$gradeable_id, $gradeable_id]
+        );
+        return array_column($this->course_db->rows(), 'team_id');
+    }
+
     public function getNumUsersGraded($g_id) {
         $this->course_db->query(
             "
@@ -3884,6 +3904,105 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
     }
 
     /**
+     * Batch create teams and their member associations for a gradeable.
+     *
+     * @param string $g_id
+     * @param array<int, array{
+     *     leader_id: string,
+     *     registration_section: string|null,
+     *     rotating_section: int|null,
+     *     team_name: string|null,
+     *     member_ids: string[]
+     * }> $teams_data
+     * @return string[] Created team IDs
+     */
+    public function createTeams(string $g_id, array $teams_data): array {
+        if (count($teams_data) === 0) {
+            return [];
+        }
+
+        $this->course_db->query("SELECT team_id, anon_id FROM gradeable_teams");
+        $rows = $this->course_db->rows();
+        $team_count = count($rows);
+        $existing_team_ids = [];
+        $existing_anon_ids = [];
+        foreach ($rows as $row) {
+            $existing_team_ids[$row['team_id']] = true;
+            if ($row['anon_id'] !== null) {
+                $existing_anon_ids[$row['anon_id']] = true;
+            }
+        }
+
+        $alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+        $alpha_length = strlen($alpha) - 1;
+
+        $created_team_ids = [];
+        $gradeable_teams_placeholders = [];
+        $gradeable_teams_params = [];
+        $teams_placeholders = [];
+        $teams_params = [];
+
+        foreach ($teams_data as $team) {
+            $leader_id = $team['leader_id'];
+            do {
+                $team_id_prefix = str_pad(strval($team_count), 5, "0", STR_PAD_LEFT);
+                $team_id = "{$team_id_prefix}_{$leader_id}";
+                $team_count++;
+            } while (isset($existing_team_ids[$team_id]));
+            $existing_team_ids[$team_id] = true;
+
+            do {
+                $anon_id = "";
+                for ($i = 0; $i < 15; $i++) {
+                    /** @noinspection PhpUnhandledExceptionInspection */
+                    $anon_id .= $alpha[random_int(0, $alpha_length)];
+                }
+            } while (isset($existing_anon_ids[$anon_id]));
+            $existing_anon_ids[$anon_id] = true;
+
+            $created_team_ids[] = $team_id;
+            $gradeable_teams_placeholders[] = "(?, ?, ?, ?, ?, ?)";
+            $gradeable_teams_params[] = $team_id;
+            $gradeable_teams_params[] = $g_id;
+            $gradeable_teams_params[] = $anon_id;
+            $gradeable_teams_params[] = $team['registration_section'];
+            $gradeable_teams_params[] = $team['rotating_section'];
+            $gradeable_teams_params[] = $team['team_name'];
+
+            $member_ids = array_values(array_unique(array_merge([$leader_id], $team['member_ids'])));
+            foreach ($member_ids as $member_id) {
+                $teams_placeholders[] = "(?, ?, 1)";
+                $teams_params[] = $team_id;
+                $teams_params[] = $member_id;
+            }
+        }
+
+        $gradeable_teams_values = implode(", ", $gradeable_teams_placeholders);
+        $teams_values = implode(", ", $teams_placeholders);
+
+        $this->course_db->beginTransaction();
+        try {
+            $this->course_db->query(
+                "INSERT INTO gradeable_teams (team_id, g_id, anon_id, registration_section, rotating_section, team_name) VALUES {$gradeable_teams_values}",
+                $gradeable_teams_params
+            );
+            $this->course_db->query(
+                "INSERT INTO teams (team_id, user_id, state) VALUES {$teams_values}",
+                $teams_params
+            );
+            $this->course_db->commit();
+        }
+        catch (\Exception $e) {
+            if ($this->course_db->inTransaction()) {
+                $this->course_db->rollback();
+            }
+            throw $e;
+        }
+
+        return $created_team_ids;
+    }
+
+    /**
      * Deletes a team from the database and removes user associations.
      * THIS FUNCTION SHOULD ONLY BE USED ON TEAMS WITHOUT SUBMISSIONS
      *
@@ -3905,6 +4024,39 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
         catch (\Exception $e) {
             $this->course_db->rollback();
             throw new \Exception("An error occurred while attempting to delete the team " . $team_id . ".");
+        }
+    }
+
+    /**
+     * Deletes multiple teams from the database and removes user associations.
+     * THIS FUNCTION SHOULD ONLY BE USED ON TEAMS WITHOUT SUBMISSIONS
+     *
+     * @param string[] $team_ids
+     * @throws \Exception
+     */
+    public function deleteTeams(array $team_ids): void {
+        if (count($team_ids) === 0) {
+            return;
+        }
+        $team_ids = array_values($team_ids);
+        $placeholders = $this->createParameterList(count($team_ids));
+        try {
+            $this->course_db->beginTransaction();
+            $this->course_db->query(
+                "DELETE FROM gradeable_teams WHERE team_id IN {$placeholders}",
+                $team_ids
+            );
+            $this->course_db->query(
+                "DELETE FROM teams WHERE team_id IN {$placeholders}",
+                $team_ids
+            );
+            $this->course_db->commit();
+        }
+        catch (\Exception $e) {
+            if ($this->course_db->inTransaction()) {
+                $this->course_db->rollback();
+            }
+            throw new \Exception("An error occurred while attempting to delete teams.");
         }
     }
 
@@ -4025,6 +4177,26 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
             "DELETE FROM teams AS t USING gradeable_teams AS gt
           WHERE gt.g_id=? AND gt.team_id = t.team_id AND t.user_id=? AND t.state=0",
             [$g_id, $user_id]
+        );
+    }
+
+    /**
+     * Decline all pending team invitations for a list of users on a gradeable.
+     *
+     * @param string $g_id
+     * @param string[] $user_ids
+     */
+    public function declineAllTeamInvitationsForUsers(string $g_id, array $user_ids): void {
+        if (count($user_ids) === 0) {
+            return;
+        }
+        $user_ids = array_values($user_ids);
+        $placeholders = $this->createParameterList(count($user_ids));
+        $params = array_merge([$g_id], $user_ids);
+        $this->course_db->query(
+            "DELETE FROM teams AS t USING gradeable_teams AS gt
+             WHERE gt.g_id=? AND gt.team_id = t.team_id AND t.user_id IN {$placeholders} AND t.state=0",
+            $params
         );
     }
 
@@ -4161,6 +4333,23 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
         return $teams;
     }
 
+    /**
+     * Get all user IDs currently on a team for the given gradeable.
+     *
+     * @param string $g_id
+     * @return string[]
+     */
+    public function getUsersOnTeamsByGradeableId(string $g_id): array {
+        $this->course_db->query(
+            "SELECT DISTINCT t.user_id
+             FROM teams AS t
+             INNER JOIN gradeable_teams AS gt ON gt.team_id = t.team_id
+             WHERE gt.g_id = ? AND t.state = 1",
+            [$g_id]
+        );
+        return array_column($this->course_db->rows(), 'user_id');
+    }
+
 
     /**
      * Return an array of team_ids for a gradeable that have at least one user in the team
@@ -4206,6 +4395,25 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
      */
     public function removeFromSeekingTeam($g_id, $user_id) {
         $this->course_db->query("DELETE FROM seeking_team WHERE g_id=? AND user_id=?", [$g_id, $user_id]);
+    }
+
+    /**
+     * Remove a list of users from seeking_team for a gradeable.
+     *
+     * @param string $g_id
+     * @param string[] $user_ids
+     */
+    public function removeUsersFromSeekingTeam(string $g_id, array $user_ids): void {
+        if (count($user_ids) === 0) {
+            return;
+        }
+        $user_ids = array_values($user_ids);
+        $placeholders = $this->createParameterList(count($user_ids));
+        $params = array_merge([$g_id], $user_ids);
+        $this->course_db->query(
+            "DELETE FROM seeking_team WHERE g_id=? AND user_id IN {$placeholders}",
+            $params
+        );
     }
 
     /**

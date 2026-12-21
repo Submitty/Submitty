@@ -8,7 +8,6 @@ use app\libraries\FileUtils;
 use app\libraries\response\RedirectResponse;
 use app\models\User;
 use app\models\Team;
-use app\models\gradeable\LateDayInfo;
 use Symfony\Component\Routing\Annotation\Route;
 use app\libraries\routers\AccessControl;
 
@@ -526,6 +525,25 @@ class TeamController extends AbstractController {
     }
 
     /**
+     * Helper to batch-create teams and clear pending invitations/seeking status for all members.
+     *
+     * @param string $gradeable_id
+     * @param array<int, array{
+     *     leader_id: string,
+     *     registration_section: string|null,
+     *     rotating_section: int|null,
+     *     team_name: string|null,
+     *     member_ids: string[]
+     * }> $teams_data
+     * @param string[] $user_ids
+     */
+    private function createTeamsAndClearPendingState(string $gradeable_id, array $teams_data, array $user_ids): void {
+        $this->core->getQueries()->createTeams($gradeable_id, $teams_data);
+        $this->core->getQueries()->declineAllTeamInvitationsForUsers($gradeable_id, $user_ids);
+        $this->core->getQueries()->removeUsersFromSeekingTeam($gradeable_id, $user_ids);
+    }
+
+    /**
      * Function to create single-student teams for all students without a team
      *
      * @param string $gradeable_id
@@ -535,45 +553,35 @@ class TeamController extends AbstractController {
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/create_single_student_teams", methods: ["POST"])]
     public function createSingleStudentTeams($gradeable_id) {
         $students = $this->core->getQueries()->getAllUsers();
-        $students_needing_teams = [];
+        $users_on_teams = array_flip($this->core->getQueries()->getUsersOnTeamsByGradeableId($gradeable_id));
+        $teams_data = [];
+        $user_ids = [];
 
         foreach ($students as $student) {
-            // Skip null registration section users
-            if ($student->getRegistrationSection() === null) {
+            // Skip null registration section users or users already on a team for this gradeable
+            if ($student->getRegistrationSection() === null || isset($users_on_teams[$student->getId()])) {
                 continue;
             }
 
-            // Skip if user is already on a team for this gradeable
-            if ($this->core->getQueries()->getTeamByGradeableAndUser($gradeable_id, $student->getId()) !== null) {
-                continue;
-            }
-
-            $students_needing_teams[] = $student;
+            $user_id = $student->getId();
+            $teams_data[] = [
+                'leader_id' => $user_id,
+                'registration_section' => $student->getRegistrationSection(),
+                'rotating_section' => $student->getRotatingSection(),
+                'team_name' => null,
+                'member_ids' => [$user_id],
+            ];
+            $user_ids[] = $user_id;
         }
 
-        if (count($students_needing_teams) === 0) {
+        if (count($teams_data) === 0) {
             $result = "No new teams created. All registered students are already on teams.";
             return $this->core->getOutput()->renderResultMessage($result, false);
         }
 
-        $teams_created_count = 0;
+        $this->createTeamsAndClearPendingState($gradeable_id, $teams_data, $user_ids);
 
-        // Create a single-person team for each remaining student
-        foreach ($students_needing_teams as $student) {
-            $this->core->getQueries()->createTeam(
-                $gradeable_id,
-                $student->getId(),
-                $student->getRegistrationSection(),
-                $student->getRotatingSection(),
-                null
-            );
-
-            $this->core->getQueries()->declineAllTeamInvitations($gradeable_id, $student->getId());
-            $this->core->getQueries()->removeFromSeekingTeam($gradeable_id, $student->getId());
-
-            $teams_created_count++;
-        }
-
+        $teams_created_count = count($teams_data);
         $result = "Successfully created {$teams_created_count} single-student teams.";
         return $this->core->getOutput()->renderResultMessage($result, true);
     }
@@ -588,18 +596,14 @@ class TeamController extends AbstractController {
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/create_teams_from_subsections", methods: ["POST"])]
     public function createTeamsFromSubsections($gradeable_id) {
         $users = $this->core->getQueries()->getAllUsers();
+        $users_on_teams = array_flip($this->core->getQueries()->getUsersOnTeamsByGradeableId($gradeable_id));
         $subsections = [];
 
         // Group users by their subsection
         foreach ($users as $user) {
             $section = $user->getRegistrationSection();
             $subsection = $user->getRegistrationSubsection();
-            if ($section === null || $subsection === '') {
-                continue;
-            }
-
-            // Skip if user is already on a team
-            if ($this->core->getQueries()->getTeamByGradeableAndUser($gradeable_id, $user->getId()) !== null) {
+            if ($section === null || $subsection === '' || isset($users_on_teams[$user->getId()])) {
                 continue;
             }
 
@@ -611,33 +615,31 @@ class TeamController extends AbstractController {
             return $this->core->getOutput()->renderResultMessage($result, false);
         }
 
-        $teams_created_count = 0;
+        $teams_data = [];
+        $user_ids = [];
 
         foreach ($subsections as $members) {
             // use the first subsection member as team leader
             $team_leader = array_shift($members);
-
-            $team_id = $this->core->getQueries()->createTeam(
-                $gradeable_id,
-                $team_leader->getId(),
-                $team_leader->getRegistrationSection(),
-                $team_leader->getRotatingSection(),
-                null
-            );
-
-            // set team name to subsection
-            $this->core->getQueries()->updateTeamName($team_id, $team_leader->getRegistrationSubsection());
-
-            // add remaining subsection members to the team
+            $team_member_ids = [$team_leader->getId()];
+            $user_ids[] = $team_leader->getId();
             foreach ($members as $member) {
-                $this->core->getQueries()->declineAllTeamInvitations($gradeable_id, $member->getId());
-                $this->core->getQueries()->removeFromSeekingTeam($gradeable_id, $member->getId());
-
-                $this->core->getQueries()->acceptTeamInvitation($team_id, $member->getId());
+                $team_member_ids[] = $member->getId();
+                $user_ids[] = $member->getId();
             }
 
-            $teams_created_count++;
+            $teams_data[] = [
+                'leader_id' => $team_leader->getId(),
+                'registration_section' => $team_leader->getRegistrationSection(),
+                'rotating_section' => $team_leader->getRotatingSection(),
+                'team_name' => $team_leader->getRegistrationSubsection(),
+                'member_ids' => $team_member_ids,
+            ];
         }
+
+        $this->createTeamsAndClearPendingState($gradeable_id, $teams_data, $user_ids);
+
+        $teams_created_count = count($teams_data);
         $result = "Successfully created {$teams_created_count} teams from registration subsections.";
         return $this->core->getOutput()->renderResultMessage($result, true);
     }
@@ -653,7 +655,6 @@ class TeamController extends AbstractController {
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/team/delete_all_teams", methods: ["POST"])]
     public function deleteTeams($gradeable_id) {
-
         $teams = $this->core->getQueries()->getTeamsByGradeableId($gradeable_id);
 
         if (count($teams) === 0) {
@@ -661,36 +662,22 @@ class TeamController extends AbstractController {
             return $this->core->getOutput()->renderResultMessage($result, false);
         }
 
-        $deleted_count = 0;
+        $teams_with_submissions = array_flip($this->core->getQueries()->getTeamIdsWithSubmissions($gradeable_id));
+        $teams_to_delete = [];
         $skipped_count = 0;
         $instructor_skipped_count = 0;
 
         foreach ($teams as $team) {
-            $team_id = $team->getId();
-            $is_empty = $team->getSize() === 0;
-            // Check if the team has a submission.
-            $has_submission = $this->core->getQueries()->getActiveVersionForTeam($gradeable_id, $team_id) > 0;
-
-            $gradeable = $this->tryGetGradeable($gradeable_id, false);
-            $cancelled_submission = false;
-
-            // Perform checks then delete team
-            $members = $team->getMemberUsers();
-            $is_instructor_team = false;
-            foreach ($members as $member) {
-                // Check if this is the instructor team
-                if ($member->getGroup() === User::GROUP_INSTRUCTOR) {
-                    $is_instructor_team = true;
-                }
-
-                // Check if the team has a cancelled submission
-                $user_id = $member->getId();
-                $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id);
-                $cancelled_submission = ($graded_gradeable->getAutoGradedGradeable()->getActiveVersion() === LateDayInfo::STATUS_NO_ACTIVE_VERSION) && ($graded_gradeable->getAutoGradedGradeable()->hasSubmission());
+            if ($team->getSize() === 0) {
+                continue;
             }
 
-            if ($is_empty) {
-                continue;
+            $is_instructor_team = false;
+            foreach ($team->getMemberUsers() as $member) {
+                if ($member->getGroup() === User::GROUP_INSTRUCTOR) {
+                    $is_instructor_team = true;
+                    break;
+                }
             }
 
             if ($is_instructor_team) {
@@ -698,21 +685,24 @@ class TeamController extends AbstractController {
                 continue;
             }
 
-            if ($cancelled_submission || $has_submission) {
+            $team_id = $team->getId();
+            if (isset($teams_with_submissions[$team_id])) {
                 $skipped_count++;
                 continue;
             }
 
-            try {
-                $this->core->getQueries()->deleteTeam($team_id);
-            }
-            catch (\Exception $e) {
-                $result = $e->getMessage();
-                return $this->core->getOutput()->renderResultMessage($result, false);
-            }
-            $deleted_count++;
+            $teams_to_delete[] = $team_id;
         }
 
+        try {
+            $this->core->getQueries()->deleteTeams($teams_to_delete);
+        }
+        catch (\Exception $e) {
+            $result = $e->getMessage();
+            return $this->core->getOutput()->renderResultMessage($result, false);
+        }
+
+        $deleted_count = count($teams_to_delete);
         $result = "Successfully deleted {$deleted_count} teams. Skipped {$skipped_count} teams with submissions. Skipped {$instructor_skipped_count} teams with instructor-level users.";
         return $this->core->getOutput()->renderResultMessage($result, true);
     }

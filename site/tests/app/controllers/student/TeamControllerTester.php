@@ -5,6 +5,7 @@ namespace tests\app\controllers\student;
 use app\models\gradeable\GradedGradeable;
 use app\models\gradeable\Submitter;
 use app\models\Team;
+use app\models\User;
 use tests\BaseUnitTest;
 use app\controllers\student\TeamController;
 use app\models\gradeable\Gradeable;
@@ -156,5 +157,251 @@ class TeamControllerTester extends BaseUnitTest {
             'assert converts all chars to lowercase' => ['      RcSiD    ', 'rcsid'],
             'assert keeps numbers' => ['rcsid1', 'rcsid1'],
         ];
+    }
+
+    private function createTestUser(
+        string $id,
+        ?string $registration_section = '1',
+        int $rotating_section = 1,
+        string $registration_subsection = '',
+        int $group = User::GROUP_STUDENT
+    ): User {
+        return new User($this->core, [
+            'user_id' => $id,
+            'user_givenname' => 'Test',
+            'user_familyname' => $id,
+            'user_pronouns' => '',
+            'display_pronouns' => false,
+            'user_email' => "{$id}@example.com",
+            'user_email_secondary' => '',
+            'user_email_secondary_notify' => false,
+            'registration_section' => $registration_section,
+            'rotating_section' => $rotating_section,
+            'registration_subsection' => $registration_subsection,
+            'user_group' => $group,
+        ]);
+    }
+
+    private function createTestTeam(string $team_id, array $users): Team {
+        $team_users = [];
+        foreach ($users as $user) {
+            $team_users[] = [
+                'state' => 1,
+                'user_id' => $user->getId(),
+                'user_givenname' => $user->getLegalGivenName(),
+                'user_familyname' => $user->getLegalFamilyName(),
+                'user_pronouns' => '',
+                'display_pronouns' => false,
+                'user_email' => $user->getEmail(),
+                'user_email_secondary' => null,
+                'user_email_secondary_notify' => false,
+                'user_group' => $user->getGroup(),
+            ];
+        }
+        return new Team($this->core, [
+            'team_id' => $team_id,
+            'registration_section' => '1',
+            'rotating_section' => 1,
+            'team_name' => null,
+            'users' => $team_users,
+        ]);
+    }
+
+    public function testCreateSingleStudentTeams(): void {
+        $users = [
+            $this->createTestUser('unregistered', null),
+            $this->createTestUser('already_teamed', '1'),
+            $this->createTestUser('student1', '1', 2),
+            $this->createTestUser('student2', '2', 3),
+        ];
+
+        $this->core->getQueries()->expects($this->once())
+            ->method('getAllUsers')
+            ->willReturn($users);
+        $this->core->getQueries()->expects($this->once())
+            ->method('getUsersOnTeamsByGradeableId')
+            ->with('test')
+            ->willReturn(['already_teamed']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('createTeams')
+            ->with('test', [
+                [
+                    'leader_id' => 'student1',
+                    'registration_section' => '1',
+                    'rotating_section' => 2,
+                    'team_name' => null,
+                    'member_ids' => ['student1'],
+                ],
+                [
+                    'leader_id' => 'student2',
+                    'registration_section' => '2',
+                    'rotating_section' => 3,
+                    'team_name' => null,
+                    'member_ids' => ['student2'],
+                ],
+            ])
+            ->willReturn(['00000_student1', '00001_student2']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('declineAllTeamInvitationsForUsers')
+            ->with('test', ['student1', 'student2']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('removeUsersFromSeekingTeam')
+            ->with('test', ['student1', 'student2']);
+
+        $controller = new TeamController($this->core);
+        $response = $controller->createSingleStudentTeams('test');
+        $this->assertEquals([
+            'status' => 'success',
+            'data' => 'Successfully created 2 single-student teams.',
+        ], $response);
+    }
+
+    public function testCreateSingleStudentTeamsNoneNeeded(): void {
+        $users = [
+            $this->createTestUser('unregistered', null),
+            $this->createTestUser('already_teamed', '1'),
+        ];
+
+        $this->core->getQueries()->method('getAllUsers')->willReturn($users);
+        $this->core->getQueries()->method('getUsersOnTeamsByGradeableId')->with('test')->willReturn(['already_teamed']);
+        $this->core->getQueries()->expects($this->never())->method('createTeams');
+
+        $controller = new TeamController($this->core);
+        $response = $controller->createSingleStudentTeams('test');
+        $this->assertEquals([
+            'status' => 'fail',
+            'message' => 'No new teams created. All registered students are already on teams.',
+        ], $response);
+    }
+
+    public function testCreateTeamsFromSubsections(): void {
+        $users = [
+            $this->createTestUser('unregistered', null, 1, 'subA'),
+            $this->createTestUser('no_sub', '1', 1, ''),
+            $this->createTestUser('already_teamed', '1', 1, 'subA'),
+            $this->createTestUser('student1', '1', 2, 'subA'),
+            $this->createTestUser('student2', '1', 3, 'subA'),
+            $this->createTestUser('student3', '2', 4, 'subB'),
+        ];
+
+        $this->core->getQueries()->expects($this->once())
+            ->method('getAllUsers')
+            ->willReturn($users);
+        $this->core->getQueries()->expects($this->once())
+            ->method('getUsersOnTeamsByGradeableId')
+            ->with('test')
+            ->willReturn(['already_teamed']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('createTeams')
+            ->with('test', [
+                [
+                    'leader_id' => 'student1',
+                    'registration_section' => '1',
+                    'rotating_section' => 2,
+                    'team_name' => 'subA',
+                    'member_ids' => ['student1', 'student2'],
+                ],
+                [
+                    'leader_id' => 'student3',
+                    'registration_section' => '2',
+                    'rotating_section' => 4,
+                    'team_name' => 'subB',
+                    'member_ids' => ['student3'],
+                ],
+            ])
+            ->willReturn(['00000_student1', '00001_student3']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('declineAllTeamInvitationsForUsers')
+            ->with('test', ['student1', 'student2', 'student3']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('removeUsersFromSeekingTeam')
+            ->with('test', ['student1', 'student2', 'student3']);
+
+        $controller = new TeamController($this->core);
+        $response = $controller->createTeamsFromSubsections('test');
+        $this->assertEquals([
+            'status' => 'success',
+            'data' => 'Successfully created 2 teams from registration subsections.',
+        ], $response);
+    }
+
+    public function testCreateTeamsFromSubsectionsNoneNeeded(): void {
+        $users = [
+            $this->createTestUser('no_sub', '1', 1, ''),
+            $this->createTestUser('already_teamed', '1', 1, 'subA'),
+        ];
+
+        $this->core->getQueries()->method('getAllUsers')->willReturn($users);
+        $this->core->getQueries()->method('getUsersOnTeamsByGradeableId')->with('test')->willReturn(['already_teamed']);
+        $this->core->getQueries()->expects($this->never())->method('createTeams');
+
+        $controller = new TeamController($this->core);
+        $response = $controller->createTeamsFromSubsections('test');
+        $this->assertEquals([
+            'status' => 'fail',
+            'message' => "No new teams created. All students are already on teams or aren't assigned subsections.",
+        ], $response);
+    }
+
+    public function testDeleteTeams(): void {
+        $teams = [
+            $this->createTestTeam('00000_empty', []),
+            $this->createTestTeam('00001_instructor', [$this->createTestUser('inst', '1', 1, '', User::GROUP_INSTRUCTOR)]),
+            $this->createTestTeam('00002_submitted', [$this->createTestUser('s1')]),
+            $this->createTestTeam('00003_delete1', [$this->createTestUser('s2')]),
+            $this->createTestTeam('00004_delete2', [$this->createTestUser('s3'), $this->createTestUser('s4')]),
+        ];
+
+        $this->core->getQueries()->expects($this->once())
+            ->method('getTeamsByGradeableId')
+            ->with('test')
+            ->willReturn($teams);
+        $this->core->getQueries()->expects($this->once())
+            ->method('getTeamIdsWithSubmissions')
+            ->with('test')
+            ->willReturn(['00002_submitted']);
+        $this->core->getQueries()->expects($this->once())
+            ->method('deleteTeams')
+            ->with(['00003_delete1', '00004_delete2']);
+
+        $controller = new TeamController($this->core);
+        $response = $controller->deleteTeams('test');
+        $this->assertEquals([
+            'status' => 'success',
+            'data' => 'Successfully deleted 2 teams. Skipped 1 teams with submissions. Skipped 1 teams with instructor-level users.',
+        ], $response);
+    }
+
+    public function testDeleteTeamsNoTeams(): void {
+        $this->core->getQueries()->expects($this->once())
+            ->method('getTeamsByGradeableId')
+            ->with('test')
+            ->willReturn([]);
+        $this->core->getQueries()->expects($this->never())->method('deleteTeams');
+
+        $controller = new TeamController($this->core);
+        $response = $controller->deleteTeams('test');
+        $this->assertEquals([
+            'status' => 'fail',
+            'message' => 'No teams exist to delete.',
+        ], $response);
+    }
+
+    public function testDeleteTeamsHandlesException(): void {
+        $teams = [
+            $this->createTestTeam('00001_delete', [$this->createTestUser('s1')]),
+        ];
+
+        $this->core->getQueries()->method('getTeamsByGradeableId')->with('test')->willReturn($teams);
+        $this->core->getQueries()->method('getTeamIdsWithSubmissions')->with('test')->willReturn([]);
+        $this->core->getQueries()->method('deleteTeams')
+            ->willThrowException(new \Exception('An error occurred while attempting to delete teams.'));
+
+        $controller = new TeamController($this->core);
+        $response = $controller->deleteTeams('test');
+        $this->assertEquals([
+            'status' => 'fail',
+            'message' => 'An error occurred while attempting to delete teams.',
+        ], $response);
     }
 }
