@@ -361,13 +361,13 @@ class ConfigurationController extends AbstractController {
      */
     private function publishDaemonJob(string $queue_file, array $job_data): bool {
         $staging_file = $queue_file . '.' . uniqid('', true) . '.tmp';
-        if (!FileUtils::writeJsonFile($staging_file, $job_data)) {
-            return false;
-        }
-        if (!rename($staging_file, $queue_file)) {
-            // Leaving the staging file behind would be picked up as an
-            // interrupted publish on the next daemon restart.
-            unlink($staging_file);
+        // Nothing ever consumes a staging file, so one left behind by a failed
+        // publish would only accumulate. writeJsonFile() returns before it
+        // creates anything when the encode fails, hence the file_exists guard.
+        if (!FileUtils::writeJsonFile($staging_file, $job_data) || !rename($staging_file, $queue_file)) {
+            if (file_exists($staging_file)) {
+                unlink($staging_file);
+            }
             return false;
         }
         return true;

@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import stat
 import traceback
 import datetime
@@ -330,27 +331,44 @@ class SyncCourseRepo(CourseJob):
         if os.path.exists(path):
             previous_stat = os.stat(path)
 
-        tmp_path = f"{path}.tmp"
-        with open(tmp_path, "w", encoding="utf-8") as outfile:
-            json.dump(obj, outfile, indent=4)
-            outfile.write("\n")
+        # A unique staging name per write. On one fixed "<path>.tmp" two
+        # writers to the same destination share an inode: the first replace
+        # publishes a file the second is still filling, and a shorter second
+        # payload leaves the first one's trailing bytes behind as invalid JSON.
+        # The ".tmp" suffix is what the job handler skips, so it is kept.
+        directory = os.path.dirname(path) or "."
+        handle, tmp_path = tempfile.mkstemp(
+            dir=directory, prefix=f"{os.path.basename(path)}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as outfile:
+                json.dump(obj, outfile, indent=4)
+                outfile.write("\n")
 
-        if previous_stat is not None:
-            os.chmod(tmp_path, stat.S_IMODE(previous_stat.st_mode))
+            if previous_stat is not None:
+                os.chmod(tmp_path, stat.S_IMODE(previous_stat.st_mode))
+                try:
+                    os.chown(tmp_path, previous_stat.st_uid, previous_stat.st_gid)
+                except PermissionError:
+                    # Not running as a user that may hand the file to another
+                    # owner; the mode above still keeps group access intact.
+                    pass
+            else:
+                # A file the sync creates has no mode to inherit, and the
+                # daemon's umask would leave it without group write. The site
+                # runs as PHP_USER and reaches these files through the course
+                # group, so it could never rewrite a gradeable the sync created.
+                os.chmod(tmp_path, SyncCourseRepo._NEW_FILE_MODE)
+
+            os.replace(tmp_path, path)
+        except Exception:
+            # Nothing ever consumes a staging file, so one left behind by a
+            # failure would only accumulate.
             try:
-                os.chown(tmp_path, previous_stat.st_uid, previous_stat.st_gid)
-            except PermissionError:
-                # Not running as a user that may hand the file to another owner;
-                # the mode above still keeps group access intact.
+                os.unlink(tmp_path)
+            except OSError:
                 pass
-        else:
-            # A file the sync creates has no mode to inherit, and the daemon's
-            # umask would leave it without group write. The site runs as
-            # PHP_USER and reaches these files through the course group, so it
-            # could never rewrite a gradeable the sync created.
-            os.chmod(tmp_path, SyncCourseRepo._NEW_FILE_MODE)
-
-        os.replace(tmp_path, path)
+            raise
 
     @staticmethod
     def _to_bool(value, default=False):
@@ -1492,13 +1510,27 @@ class SyncCourseRepo(CourseJob):
             if gradeable["id"] not in created_ids:
                 continue
             repo_name = self._repository_to_generate(gradeable)
-            if repo_name is not None:
-                self._queue_repository_generation(
-                    semester,
-                    course,
-                    repo_name,
-                    gradeable["vcs_subdirectory"] if gradeable["using_subdirectory"] else "",
+            if repo_name is None:
+                continue
+            # RunGenerateRepos inherits CourseGradeableJob, whose validator
+            # refuses any name that is not its own basename, so a nested name
+            # is thrown away by the daemon and the pull would report a success
+            # that generated nothing. The site's own form and its Generate
+            # Repository button cannot make these repositories either, so say
+            # what did not happen rather than widen the job's contract here.
+            if "/" in repo_name:
+                warnings.append(
+                    f"gradeables/{gradeable['id']}: repositories were not generated for "
+                    f"'{repo_name}' because the repository name contains a '/'; "
+                    "use Generate Repository once the name is a single path segment."
                 )
+                continue
+            self._queue_repository_generation(
+                semester,
+                course,
+                repo_name,
+                gradeable["vcs_subdirectory"] if gradeable["using_subdirectory"] else "",
+            )
 
         return {
             "created": sorted(created),

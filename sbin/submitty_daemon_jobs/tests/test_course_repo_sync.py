@@ -503,6 +503,54 @@ class TestCourseRepoSync(unittest.TestCase):
             "hw1",
         )
 
+    def test_generate_repos_rejects_a_nested_repository_name(self):
+        # Why the sync skips these instead of queueing them: RunGenerateRepos
+        # inherits CourseGradeableJob, whose validator refuses any name that is
+        # not its own basename, so the daemon would drop the job and the pull
+        # would report a success that generated nothing. If this job ever gets
+        # its own validator, this test fails and the skip can go.
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, "courses", "f19", "sample"))
+            with mock.patch.object(jobs, "DATA_DIR", root):
+                for name, expected in (("hw1", True), ("projects/hw1", False)):
+                    with self.subTest(name=name):
+                        job = jobs.RunGenerateRepos(
+                            {
+                                "job": "RunGenerateRepos",
+                                "semester": "f19",
+                                "course": "sample",
+                                "gradeable": name,
+                                "subdirectory": "",
+                            }
+                        )
+                        self.assertEqual(job.validate_job_details(), expected)
+
+    def test_write_json_atomic_does_not_reuse_a_fixed_staging_name(self):
+        # Two writers to one destination sharing "<path>.tmp" meant the first
+        # replace published a file the second was still filling.
+        with tempfile.TemporaryDirectory() as root:
+            destination = os.path.join(root, "course.json")
+            squatter = destination + ".tmp"
+            with open(squatter, "w") as handle:
+                handle.write("another writer's half-written file")
+
+            SyncCourseRepo._write_json_atomic(destination, {"a": 1})
+
+            with open(destination) as handle:
+                self.assertEqual(json.load(handle), {"a": 1})
+            # The fixed name was not touched, so no second writer was clobbered.
+            with open(squatter) as handle:
+                self.assertEqual(handle.read(), "another writer's half-written file")
+
+    def test_write_json_atomic_removes_its_staging_file_on_failure(self):
+        with tempfile.TemporaryDirectory() as root:
+            destination = os.path.join(root, "course.json")
+            with mock.patch.object(jobs.json, "dump", side_effect=RuntimeError("boom")):
+                with self.assertRaises(RuntimeError):
+                    SyncCourseRepo._write_json_atomic(destination, {"a": 1})
+            # Nothing consumes a staging file, so one left behind only piles up.
+            self.assertEqual(os.listdir(root), [])
+
     def test_repository_generation_queue_filename_stays_flat(self):
         # A host-type-1 name such as "projects/hw1" put straight into the
         # filename made the atomic write fail on a directory that is not there,
