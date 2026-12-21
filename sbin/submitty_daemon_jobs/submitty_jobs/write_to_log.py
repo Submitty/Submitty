@@ -54,7 +54,7 @@ def write_to_json(json_path, json_data):
         with tempfile.NamedTemporaryFile(
             mode="w",
             dir=parent_dir,
-            prefix=".decoded_",
+            prefix=f".{os.path.basename(abs_json_path)}.",
             suffix=".tmp",
             delete=False,
             encoding="utf-8",
@@ -67,6 +67,7 @@ def write_to_json(json_path, json_data):
         os.chmod(tmp_path, mode)
         os.replace(tmp_path, abs_json_path)
         tmp_path = None
+        os.fsync(dir_fd)
     finally:
         if tmp_path is not None:
             try:
