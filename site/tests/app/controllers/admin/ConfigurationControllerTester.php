@@ -642,6 +642,101 @@ class ConfigurationControllerTester extends \PHPUnit\Framework\TestCase {
         $this->assertEquals('instructor', $written['triggered_by']);
     }
 
+    public function testPullCourseRepositoryRestoresSettingsWhenQueueingFails(): void {
+        // The settings have to be saved before the job is queued, because the
+        // daemon reads config.json when it runs it. If the queue write then
+        // fails there is no job to read them, so a failed request must not
+        // leave the course pointing at a repository it never pulled.
+        $this->setUpConfig();
+        $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
+        FileUtils::createDir($queue_dir);
+
+        $core = new Core();
+        $config = new Config($core);
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+        $core->setConfig($config);
+        $instructor = new User($core);
+        $instructor->setId('instructor');
+        $core->setUser($instructor);
+
+        $_POST['name'] = 'course_repo_url';
+        $_POST['entry'] = 'https://example.com/original.git';
+        (new ConfigurationController($core))->updateConfiguration();
+        $_POST = [];
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+
+        // Make the publish fail: a read-only queue directory cannot take the
+        // staging file.
+        chmod($queue_dir, 0o500);
+        $_POST['course_repo_url'] = 'https://example.com/replacement.git';
+        $_POST['course_repo_branch'] = 'replacement-branch';
+        // file_put_contents() warns on the refused write. That warning is the
+        // condition under test, not a defect, so keep it out of the run.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $response = (new ConfigurationController($core))->pullCourseRepository();
+        }
+        finally {
+            restore_error_handler();
+            chmod($queue_dir, 0o700);
+        }
+
+        $this->assertEquals('fail', $response->json['status']);
+        $this->assertEquals('Unable to queue course repository pull', $response->json['message']);
+
+        // Both the posted settings are back as they were, and no job exists.
+        $reloaded = new Config(new Core());
+        $reloaded->loadMasterConfigs($this->master_configs_dir);
+        $reloaded->loadCourseJson('f19', 'sample', $this->course_config);
+        $this->assertEquals('https://example.com/original.git', $reloaded->getCourseRepoUrl());
+        $this->assertEquals('main', $reloaded->getCourseRepoBranch());
+        $this->assertFileDoesNotExist(FileUtils::joinPaths($queue_dir, 'sync_course_repo__f19__sample.json'));
+        $this->assertEmpty(glob(FileUtils::joinPaths($queue_dir, '*.tmp')));
+    }
+
+    public function testPullCourseRepositoryRestoreLeavesUnsetFieldsUnset(): void {
+        // A course created before this feature has no repository keys at all.
+        // Restoring must drop them again rather than leave an empty string,
+        // which is a value the course never had.
+        $this->setUpConfig();
+        $queue_dir = FileUtils::joinPaths($this->test_dir, 'daemon_job_queue');
+        FileUtils::createDir($queue_dir);
+
+        $stored = json_decode(file_get_contents($this->course_config), true);
+        foreach (['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'] as $field) {
+            unset($stored['course_details'][$field]);
+        }
+        file_put_contents($this->course_config, json_encode($stored));
+
+        $core = new Core();
+        $config = new Config($core);
+        $config->loadMasterConfigs($this->master_configs_dir);
+        $config->loadCourseJson('f19', 'sample', $this->course_config);
+        $core->setConfig($config);
+        $instructor = new User($core);
+        $instructor->setId('instructor');
+        $core->setUser($instructor);
+
+        chmod($queue_dir, 0o500);
+        $_POST['course_repo_url'] = 'https://example.com/course.git';
+        $_POST['course_repo_branch'] = 'feature';
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $response = (new ConfigurationController($core))->pullCourseRepository();
+        }
+        finally {
+            restore_error_handler();
+            chmod($queue_dir, 0o700);
+        }
+
+        $this->assertEquals('fail', $response->json['status']);
+        $written = json_decode(file_get_contents($this->course_config), true);
+        foreach (['course_repo_url', 'course_repo_branch', 'course_repo_subdirectory'] as $field) {
+            $this->assertArrayNotHasKey($field, $written['course_details'], $field);
+        }
+    }
+
     public function testPullCourseRepositoryWithoutUrlFails(): void {
         $this->setUpConfig();
         FileUtils::createDir(FileUtils::joinPaths($this->test_dir, 'daemon_job_queue'));

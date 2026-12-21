@@ -293,6 +293,12 @@ class ConfigurationController extends AbstractController {
             return JsonResponse::getFailResponse('Repository URL must start with https://, http://, ssh:// or git://, or use the git@host:path form');
         }
 
+        // The daemon reads config.json when it picks the job up, so the posted
+        // settings have to be on disk before the job is queued. Keep what they
+        // were, because if the queue write then fails there is no job to read
+        // them and the request is answered as a failure: leaving them in place
+        // would break the promise above that a refused pull changes nothing.
+        $settings_snapshot = $this->courseRepositorySettingsSnapshot();
         $save_response = $this->savePostedCourseRepositorySettings();
         if ($save_response !== null) {
             return $save_response;
@@ -306,6 +312,7 @@ class ConfigurationController extends AbstractController {
         ];
 
         if (!$this->publishDaemonJob($queue_file, $job_data)) {
+            $this->restoreCourseRepositorySettings($settings_snapshot);
             return JsonResponse::getFailResponse('Unable to queue course repository pull');
         }
 
@@ -404,6 +411,67 @@ class ConfigurationController extends AbstractController {
             }
         }
         return null;
+    }
+
+    /**
+     * The stored repository settings, so a failed publish can put them back.
+     * A field the course does not set is recorded as null, which is how
+     * Config::setConfigValues() already reads a missing key.
+     *
+     * @return array<string, mixed>
+     */
+    private function courseRepositorySettingsSnapshot(): array {
+        $config_json = $this->core->getConfig()->getCourseJson();
+        $course_details = $config_json['course_details'] ?? [];
+        $snapshot = [];
+        foreach (self::COURSE_REPOSITORY_FIELDS as $field) {
+            $snapshot[$field] = is_array($course_details) && array_key_exists($field, $course_details)
+                ? $course_details[$field]
+                : null;
+        }
+        return $snapshot;
+    }
+
+    /**
+     * Put the repository settings back as the snapshot found them. Writes
+     * nothing when they already match, so an ordinary failure with no posted
+     * settings does not rewrite config.json.
+     *
+     * @param array<string, mixed> $snapshot
+     */
+    private function restoreCourseRepositorySettings(array $snapshot): void {
+        $config_json = $this->core->getConfig()->getCourseJson();
+        $course_details = $config_json['course_details'] ?? [];
+        if (!is_array($course_details)) {
+            return;
+        }
+
+        $changed = false;
+        foreach ($snapshot as $field => $value) {
+            $present = array_key_exists($field, $course_details);
+            if ($value === null) {
+                if ($present) {
+                    unset($course_details[$field]);
+                    $changed = true;
+                }
+                continue;
+            }
+            if (!$present || $course_details[$field] !== $value) {
+                $course_details[$field] = $value;
+                $changed = true;
+            }
+        }
+        if (!$changed) {
+            return;
+        }
+
+        if ($this->core->getConfig()->saveCourseJson(['course_details' => $course_details])) {
+            $this->core->getConfig()->loadCourseJson(
+                $this->core->getConfig()->getTerm(),
+                $this->core->getConfig()->getCourse(),
+                $this->core->getConfig()->getCourseJsonPath()
+            );
+        }
     }
 
     private function savePostedCourseRepositorySettings(): ?JsonResponse {
