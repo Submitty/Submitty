@@ -69,11 +69,17 @@ class FileUtils {
                     }
                 }
                 elseif (is_file($path) && !in_array(strtolower($entry), $disallowed_files)) {
+                    try {
+                        $size = $file->getSize();
+                    }
+                    catch (\RuntimeException $e) {
+                        continue;
+                    }
                     // add file to array
                     $return[$entry] = [
                         'name' => $entry,
                         'path' => $path,
-                        'size' => $file->getSize(),
+                        'size' => $size,
                         'relative_name' => $entry
                     ];
                 }
