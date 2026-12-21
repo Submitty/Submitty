@@ -468,6 +468,68 @@ class TestCourseRepoSync(unittest.TestCase):
         self.assertEqual(values["vcs_host_type"], -1)
         self.assertEqual(values["vcs_subdirectory"], "")
 
+    def _invariants(self, **overrides):
+        values = {
+            "id": "hw1",
+            "vcs": True,
+            "vcs_host_type": 0,
+            "vcs_partial_path": "",
+            "vcs_subdirectory": "",
+            "using_subdirectory": False,
+            "team_assignment": False,
+            "grade_inquiry_allowed": True,
+            "grade_inquiry_per_component_allowed": True,
+        }
+        values.update(overrides)
+        SyncCourseRepo._apply_gradeable_invariants(values)
+        return values
+
+    def test_turning_vcs_on_without_a_host_type_defaults_to_submitty_hosted(self):
+        # A manifest with only {"vcs": true} leaves the host type to the stored
+        # gradeable, which still holds the "off" sentinel. Writing -1 back with
+        # vcs on saved a repository with no host.
+        values = self._invariants(vcs_host_type=-1)
+        self.assertEqual(values["vcs_host_type"], 0)
+        self.assertEqual(values["vcs_partial_path"], "hw1/{$user_id}")
+
+    def test_submitty_hosted_team_gradeables_get_the_team_placeholder(self):
+        # The site substitutes {$team_id} for a team assignment; {$user_id}
+        # resolves to nothing there, so the checkout points at no repository.
+        values = self._invariants(team_assignment=True)
+        self.assertEqual(values["vcs_partial_path"], "hw1/{$team_id}")
+
+    def test_submitty_hosted_url_gradeables_use_the_user_placeholder(self):
+        # Host type 1 is per-user even for a team assignment, matching
+        # AdminGradeableController.
+        values = self._invariants(vcs_host_type=1, team_assignment=True)
+        self.assertEqual(values["vcs_partial_path"], "hw1/{$user_id}")
+
+    def test_github_host_types_keep_an_empty_vcs_path(self):
+        for host_type in (2, 3):
+            with self.subTest(host_type=host_type):
+                values = self._invariants(vcs_host_type=host_type)
+                self.assertEqual(values["vcs_partial_path"], "")
+
+    def test_a_supplied_vcs_path_is_not_replaced_by_the_default(self):
+        values = self._invariants(vcs_partial_path="custom/{$user_id}")
+        self.assertEqual(values["vcs_partial_path"], "custom/{$user_id}")
+
+    def test_self_hosted_without_a_url_is_rejected_rather_than_defaulted(self):
+        values = self._invariants(vcs_host_type=4)
+        self.assertEqual(values["vcs_partial_path"], "")
+        self.assertEqual(
+            SyncCourseRepo._validate_merged_vcs_settings(values),
+            "a self-hosted gradeable needs a vcs_partial_path",
+        )
+
+    def test_an_omitted_vcs_path_is_not_recorded_as_provided(self):
+        # It has to stay unprovided so the stored path survives a partial
+        # manifest; the default is only filled in after the merge.
+        with tempfile.TemporaryDirectory() as root:
+            g = self._manifest_fixture(root, {"id": "hw1", "vcs": True})
+            self.assertNotIn("vcs_partial_path", g["provided_keys"])
+            self.assertEqual(g["vcs_partial_path"], "")
+
     def test_vcs_paths_are_recorded_even_when_the_flag_is_omitted(self):
         # The stored gradeable may already have vcs on. Skipping the read left
         # a supplied path unrecorded, so preservation put the old one back and

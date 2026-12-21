@@ -215,6 +215,8 @@ class SyncCourseRepo(CourseJob):
     _SCP_LIKE_REPO_PATTERN = re.compile(r"^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$")
     # The site's "self-hosted" choice, which puts an external repository URL in
     # vcs_partial_path instead of a path inside the course's repositories.
+    _VCS_HOST_TYPE_SUBMITTY = 0
+    _VCS_HOST_TYPE_SUBMITTY_URL = 1
     _VCS_HOST_TYPE_SELF_HOSTED = 4
     # "user:password@host" in the authority of a scheme URL. Git turns this into
     # HTTP Basic credentials, which http:// would then send in clear text.
@@ -745,8 +747,8 @@ class SyncCourseRepo(CourseJob):
             return "vcs_subdirectory must stay inside the gradeable's repository"
         return None
 
-    @staticmethod
-    def _apply_gradeable_invariants(values):
+    @classmethod
+    def _apply_gradeable_invariants(cls, values):
         """Enforce the rules the database and the site both require.
 
         These have to run on the values that will actually be written, after
@@ -763,6 +765,24 @@ class SyncCourseRepo(CourseJob):
         if not values.get("vcs"):
             values["vcs_partial_path"] = ""
             values["vcs_host_type"] = -1
+        else:
+            # A manifest that only turns VCS on leaves the host type to the
+            # stored gradeable, which still holds the "off" sentinel. Fall back
+            # to the same Submitty-hosted default the site's form uses.
+            if values.get("vcs_host_type", -1) < 0:
+                values["vcs_host_type"] = 0
+            # Only the Submitty-hosted types get a generated path; for GitHub
+            # the site leaves it empty, and a self-hosted gradeable must carry
+            # its own URL. See AdminGradeableController::shufflePostedData.
+            if values["vcs_host_type"] in (
+                cls._VCS_HOST_TYPE_SUBMITTY,
+                cls._VCS_HOST_TYPE_SUBMITTY_URL,
+            ) and not values.get("vcs_partial_path"):
+                teamed = values["vcs_host_type"] == cls._VCS_HOST_TYPE_SUBMITTY and values.get(
+                    "team_assignment"
+                )
+                owner = "{$team_id}" if teamed else "{$user_id}"
+                values["vcs_partial_path"] = f"{values['id']}/{owner}"
         if not values.get("using_subdirectory"):
             values["vcs_subdirectory"] = ""
         return values
@@ -969,7 +989,10 @@ class SyncCourseRepo(CourseJob):
         # back and the requested change was silently dropped.
         # _apply_gradeable_invariants clears them if the merged flag is off.
         vcs = get_bool("vcs", False)
-        vcs_partial_path = get_text("vcs_partial_path", f"{gradeable_id}/{{$user_id}}")
+        # No default path here. What the site stores depends on the host type
+        # and on teamness, and a partial manifest may leave either of those to
+        # the stored gradeable, so the default is filled in after the merge.
+        vcs_partial_path = get_text("vcs_partial_path", "")
         vcs_host_type_default = 0 if vcs else -1
         vcs_host_type = self._to_int(
             get_value("vcs_host_type", vcs_host_type_default), vcs_host_type_default
@@ -1372,6 +1395,7 @@ class SyncCourseRepo(CourseJob):
                     vcs_error = self._validate_merged_vcs_settings(gradeable)
                     if vcs_error is not None:
                         warnings.append(f"gradeables/{entry.name} skipped: {vcs_error}")
+                        touched.discard(gradeable["id"])
                         continue
 
                     if exists:
