@@ -250,6 +250,7 @@ function renderGradingComponent(grader_id, component, graded_component, graders,
             can_verify_graders: canVerifyGraders,
             grader_id: grader_id,
             peer_component: component.peer,
+            show_mark_stats: !is_student,
             allow_custom_marks: (is_student || component.peer) ? false : allowCustomMarks,
             component_version_conflict: componentVersionConflict,
             itempool_id: Object.prototype.hasOwnProperty.call(itempool_items, component.id) ? itempool_items[component.id] : '',
@@ -322,6 +323,7 @@ function renderEditComponent(component, precision, showMarkList) {
             itempool_options: getItempoolOptions(),
             decimal_precision: DECIMAL_PRECISION,
             peer_component: component.peer_component ?? component.peer,
+            show_mark_stats: true,
         }));
     });
 }
