@@ -1555,6 +1555,29 @@ tr.is_publish {
     background: none;
 }
 
+#file-page-controls {
+    display: inline-block;
+    margin-left: 12px;
+    position: relative;
+    bottom: 3px;
+}
+
+/* the id selector above would otherwise override .hide */
+#file-page-controls.hide {
+    display: none;
+}
+
+#file-page-controls button {
+    box-shadow: none;
+    border: none;
+    background: none;
+}
+
+#file-page-controls button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
 /* stylelint-disable-next-line selector-id-pattern */
 #changeCodeStyle {
     display: inline-block;
