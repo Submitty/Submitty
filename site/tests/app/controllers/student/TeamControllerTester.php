@@ -389,6 +389,57 @@ class TeamControllerTester extends BaseUnitTest {
         ], $response);
     }
 
+    public function testDeleteTeamsAllowsPendingInstructorInvite(): void {
+        $student = $this->createTestUser('s1');
+        $instructor = $this->createTestUser('inst', '1', 1, '', User::GROUP_INSTRUCTOR);
+        $team = new Team($this->core, [
+            'team_id' => '00001_invited_inst',
+            'registration_section' => '1',
+            'rotating_section' => 1,
+            'team_name' => null,
+            'users' => [
+                [
+                    'state' => 1,
+                    'user_id' => $student->getId(),
+                    'user_givenname' => $student->getLegalGivenName(),
+                    'user_familyname' => $student->getLegalFamilyName(),
+                    'user_pronouns' => '',
+                    'display_pronouns' => false,
+                    'user_email' => $student->getEmail(),
+                    'user_email_secondary' => null,
+                    'user_email_secondary_notify' => false,
+                    'user_group' => $student->getGroup(),
+                ],
+                [
+                    'state' => 0,
+                    'user_id' => $instructor->getId(),
+                    'user_givenname' => $instructor->getLegalGivenName(),
+                    'user_familyname' => $instructor->getLegalFamilyName(),
+                    'user_pronouns' => '',
+                    'display_pronouns' => false,
+                    'user_email' => $instructor->getEmail(),
+                    'user_email_secondary' => null,
+                    'user_email_secondary_notify' => false,
+                    'user_group' => $instructor->getGroup(),
+                ],
+            ],
+        ]);
+
+        $this->core->getQueries()->method('getTeamsByGradeableId')->with('test')->willReturn([$team]);
+        $this->core->getQueries()->method('getTeamIdsWithSubmissions')->with('test')->willReturn([]);
+        $this->core->getQueries()->expects($this->once())
+            ->method('deleteTeams')
+            ->with('test', ['00001_invited_inst'])
+            ->willReturn(['deleted' => ['00001_invited_inst'], 'blocked' => []]);
+
+        $controller = new TeamController($this->core);
+        $response = $controller->deleteTeams('test');
+        $this->assertEquals([
+            'status' => 'success',
+            'data' => 'Successfully deleted 1 teams. Skipped 0 teams with submissions. Skipped 0 teams with instructor-level users.',
+        ], $response);
+    }
+
     public function testDeleteTeamsNoTeams(): void {
         $this->core->getQueries()->expects($this->once())
             ->method('getTeamsByGradeableId')

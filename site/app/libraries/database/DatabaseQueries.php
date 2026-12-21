@@ -3935,6 +3935,10 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
         $this->course_db->beginTransaction();
         try {
+            $this->course_db->query(
+                "SELECT g_id FROM gradeable WHERE g_id = ? FOR UPDATE",
+                [$g_id]
+            );
             $user_placeholders = $this->createParameterList(count($candidate_user_ids));
             $this->course_db->query(
                 "SELECT DISTINCT t.user_id
@@ -4101,31 +4105,38 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
         try {
             $this->course_db->beginTransaction();
             $this->course_db->query(
-                "SELECT DISTINCT team_id FROM (
-                    SELECT team_id FROM gradeable_access WHERE team_id IN {$placeholders}
-                    UNION ALL
-                    SELECT team_id FROM grade_inquiries WHERE team_id IN {$placeholders}
-                    UNION ALL
-                    SELECT gd_team_id AS team_id FROM gradeable_data WHERE gd_team_id IN {$placeholders}
-                    UNION ALL
-                    SELECT team_id FROM electronic_gradeable_version WHERE team_id IN {$placeholders}
-                    UNION ALL
-                    SELECT team_id FROM electronic_gradeable_data WHERE team_id IN {$placeholders}
-                    UNION ALL
-                    SELECT t.team_id FROM teams AS t INNER JOIN users AS u ON u.user_id = t.user_id WHERE t.team_id IN {$placeholders} AND u.user_group = ?
-                ) AS blocking",
-                array_merge($team_ids, $team_ids, $team_ids, $team_ids, $team_ids, $team_ids, [User::GROUP_INSTRUCTOR])
+                "SELECT g_id FROM gradeable WHERE g_id = ? FOR UPDATE",
+                [$g_id]
             );
-            $blocked_lookup = array_flip(array_column($this->course_db->rows(), 'team_id'));
+            $this->course_db->query(
+                "SELECT gt.team_id,
+                        (
+                            EXISTS (SELECT 1 FROM gradeable_access WHERE team_id = gt.team_id)
+                            OR EXISTS (SELECT 1 FROM grade_inquiries WHERE team_id = gt.team_id)
+                            OR EXISTS (SELECT 1 FROM gradeable_data WHERE gd_team_id = gt.team_id)
+                            OR EXISTS (SELECT 1 FROM electronic_gradeable_version WHERE team_id = gt.team_id)
+                            OR EXISTS (SELECT 1 FROM electronic_gradeable_data WHERE team_id = gt.team_id)
+                            OR EXISTS (
+                                SELECT 1 FROM teams AS t
+                                INNER JOIN users AS u ON u.user_id = t.user_id
+                                WHERE t.team_id = gt.team_id AND t.state = 1 AND u.user_group = ?
+                            )
+                        ) AS is_blocked
+                 FROM gradeable_teams AS gt
+                 WHERE gt.g_id = ? AND gt.team_id IN {$placeholders}
+                 FOR UPDATE",
+                array_merge([User::GROUP_INSTRUCTOR, $g_id], $team_ids)
+            );
 
             $deletable_ids = [];
             $blocked_ids = [];
-            foreach ($team_ids as $team_id) {
-                if (isset($blocked_lookup[$team_id])) {
-                    $blocked_ids[] = $team_id;
+            foreach ($this->course_db->rows() as $row) {
+                $is_blocked = $row['is_blocked'] === true || $row['is_blocked'] === 't';
+                if ($is_blocked) {
+                    $blocked_ids[] = $row['team_id'];
                 }
                 else {
-                    $deletable_ids[] = $team_id;
+                    $deletable_ids[] = $row['team_id'];
                 }
             }
 
