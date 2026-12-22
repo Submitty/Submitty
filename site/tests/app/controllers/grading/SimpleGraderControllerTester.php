@@ -119,6 +119,56 @@ class SimpleGraderControllerTester extends BaseUnitTest {
         );
     }
 
+    public function testSaveWithdrawnStudentLimitedGrader() {
+        $_POST['user_id'] = 'test';
+        $_POST['csrf_token'] = 'test';
+        $_POST['scores'] = "123";
+        $user = $this->createMockModel(User::class);
+        $user->method('getRegistrationType')->willReturn('withdrawn');
+        $gradeable = $this->createMockModel(Gradeable::class);
+        $gradeable->method('getType')->willReturn(GradeableType::NUMERIC_TEXT);
+        $core = $this->createMockCore(
+            ['csrf_token' => true],
+            ['access_full_grading' => false],
+            ['getGradeableConfig' => $gradeable, 'getUserById' => $user],
+            ['canI' => true]
+        );
+        $controller = new SimpleGraderController($core);
+        $response = $controller->save('test');
+        $this->assertEquals(
+            [
+                'status' => 'fail',
+                'message' => "You do not have permission to do this."
+            ],
+            $response->json
+        );
+    }
+
+    public function testSaveWithdrawnStudentFullAccessGrader() {
+        $_POST['user_id'] = 'test';
+        $_POST['csrf_token'] = 'test';
+        $_POST['scores'] = '';
+        $user = $this->createMockModel(User::class);
+        $user->method('getRegistrationType')->willReturn('withdrawn');
+        $gradeable = $this->createMockModel(Gradeable::class);
+        $gradeable->method('getType')->willReturn(GradeableType::NUMERIC_TEXT);
+        $core = $this->createMockCore(
+            ['csrf_token' => true],
+            ['access_full_grading' => true],
+            ['getGradeableConfig' => $gradeable, 'getUserById' => $user]
+        );
+        $controller = new SimpleGraderController($core);
+        $response = $controller->save('test');
+        // Full access graders get past the withdrawn check (and fail later on the missing scores)
+        $this->assertEquals(
+            [
+                'status' => 'fail',
+                'message' => "Didn't submit any scores"
+            ],
+            $response->json
+        );
+    }
+
     public function testSaveNoAccess() {
         $_POST['user_id'] = 'test';
         $_POST['csrf_token'] = 'test';

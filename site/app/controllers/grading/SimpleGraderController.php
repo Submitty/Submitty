@@ -93,6 +93,7 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
+        $students = $this->filterWithdrawnForLimitedGrader($students);
         $student_ids = array_map(function (User $user) {
             return $user->getId();
         }, $students);
@@ -175,6 +176,7 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
+        $students = $this->filterWithdrawnForLimitedGrader($students);
 
         $student_ids = array_map(function (User $user) {
             return $user->getId();
@@ -301,6 +303,9 @@ class SimpleGraderController extends AbstractController {
         }
         elseif ($user === null) {
             return JsonResponse::getFailResponse("Invalid user ID");
+        }
+        elseif (!$grader->accessFullGrading() && $user->getRegistrationType() === 'withdrawn') {
+            return JsonResponse::getFailResponse("You do not have permission to do this.");
         }
         elseif (!isset($_POST['scores']) || empty($_POST['scores'])) {
             return JsonResponse::getFailResponse("Didn't submit any scores");
@@ -583,6 +588,21 @@ class SimpleGraderController extends AbstractController {
             'updated_columns' => $updated_columns,
         ]);
     }
+    /**
+     * Limited access graders should not see or grade withdrawn students.
+     *
+     * @param User[] $students
+     * @return User[]
+     */
+    private function filterWithdrawnForLimitedGrader(array $students): array {
+        if ($this->core->getUser()->accessFullGrading()) {
+            return $students;
+        }
+        return array_values(array_filter($students, function (User $user) {
+            return $user->getRegistrationType() !== 'withdrawn';
+        }));
+    }
+
     /**
      * this function opens a WebSocket client and sends a message with the corresponding update
      * @param array<mixed> $msg_array
