@@ -884,8 +884,18 @@ function updatePageControls() {
 
 window.changeImagePage = function (delta: number) {
     const links = getPageLinks();
-    const target = links[findCurrentPageIndex(links) + delta];
+    const idx = findCurrentPageIndex(links);
+    if (idx === -1) {
+        return;
+    }
+    const target = links[idx + delta];
     if (!target) {
+        return;
+    }
+    if (
+        $('#annotation-status').text().includes('not saved')
+        && !window.confirm('You have unsaved annotations. Leave this page?')
+    ) {
         return;
     }
     const name = target.dataset.file_name!;
@@ -963,8 +973,15 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     is_anon: true,
                     csrf_token: window.csrfToken,
                 },
-                success: function (data: string) {
+                success: function (data: string | { message?: string }) {
                     if (isSubmissionPanel && loadId !== imageLoadId) {
+                        return;
+                    }
+                    if (typeof data !== 'string') {
+                        // The server sent a JSON failure instead of the image HTML; keep the current page
+                        $(fileFullPanelOptions[panel]['saveStatus'])
+                            .text(`Error: ${data.message ?? 'Could not load the image'}`)
+                            .css('color', 'red');
                         return;
                     }
                     if (isSubmissionPanel) {
