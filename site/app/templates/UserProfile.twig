@@ -71,7 +71,7 @@
                         <span class="label">
                             {{ localize('My_Profile.Pronouns_Forum', "Display Pronouns in Discussion Forum" )}}:
                         </span>
-                        <button id='display_pronouns_val' data-testid="display-pronouns-val" class="icon" tabindex="0" onclick="showUpdatePronounsForm()" aria-label="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}" title="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}">
+                        <button id='display_pronouns_val' data-testid="display-pronouns-val" data-true-label="{{ localize('My_Profile.True', "True") }}" data-false-label="{{ localize('My_Profile.False', "False") }}" class="icon" tabindex="0" onclick="showUpdatePronounsForm()" aria-label="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}" title="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}">
                             {% if user.getDisplayPronouns() %}
                                 <i class="fas fa-pencil-alt"></i> {{ localize('My_Profile.True', "True") }}
                             {% else %}
@@ -83,7 +83,7 @@
                         <span class="label">
                             {{ localize('My_Profile.Display_Name_Order', "Display Name Order") }}:
                         </span>
-                        <button id='display_name_order_val' class="icon" tabindex="0" onclick="showDisplayNameOrderForm()" aria-label="{{ localize('My_Profile.Edit_Display_Name_Order', "Edit user display name order") }}" title="{{ localize('My_Profile.Edit_Display_Name_Order', "Edit user display name order") }}">
+                        <button id='display_name_order_val' data-given-first-label="{{ localize('My_Profile.Given_Name_First', "Given Name First") }}" data-family-first-label="{{ localize('My_Profile.Family_Name_First', "Family Name First") }}" class="icon" tabindex="0" onclick="showDisplayNameOrderForm()" aria-label="{{ localize('My_Profile.Edit_Display_Name_Order', "Edit user display name order") }}" title="{{ localize('My_Profile.Edit_Display_Name_Order', "Edit user display name order") }}">
                             <i class="fas fa-pencil-alt"></i> {% if user.getDisplayNameOrder() is same as("GIVEN_F")%}{{ localize('My_Profile.Given_Name_First', "Given Name First") }}{% else %}{{ localize('My_Profile.Family_Name_First', "Family Name First") }}{% endif %}
                         </button>
                     </div>
@@ -107,7 +107,7 @@
                         <span class="label">
                             {{ localize('My_Profile.Send_Email', "Send Email to Secondary Address" )}}:
                         </span>
-                        <button class="icon" tabindex="0" onclick="showUpdateSecondaryEmailForm()" aria-label="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}" title="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}">
+                        <button class="icon" data-true-label="{{ localize('My_Profile.True', "True") }}" data-false-label="{{ localize('My_Profile.False', "False") }}" tabindex="0" onclick="showUpdateSecondaryEmailForm()" aria-label="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}" title="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}">
                             <i class="fas fa-pencil-alt"></i> {% if user.getEmailBoth() %}{{ localize('My_Profile.True', "True") }}{% else %}{{ localize('My_Profile.False', "False") }}{% endif %}
                         </button>
                     </div>

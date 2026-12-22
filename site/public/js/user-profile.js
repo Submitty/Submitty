@@ -137,10 +137,9 @@ function updateUserPronouns(e) {
                     // update the pronouns and display (true or false)
                     // eslint-disable-next-line no-restricted-syntax
                     $('#pronouns_val').html(`${icon} ${data.pronouns}`);
-                    const isForumDisplayCheckedString = String(isForumDisplayChecked);
-                    const capitalizedString = isForumDisplayCheckedString.charAt(0).toUpperCase() + isForumDisplayCheckedString.slice(1);
-                    // eslint-disable-next-line no-restricted-syntax
-                    $('#display_pronouns_val').html(`${icon} ${capitalizedString}`);
+                    const displayPronounsVal = $('#display_pronouns_val');
+                    const displayPronounsLabel = isForumDisplayChecked ? displayPronounsVal.data('true-label') : displayPronounsVal.data('false-label');
+                    displayPronounsVal.html(`${icon} ${displayPronounsLabel}`);
 
                     // update the data attributes
                     pronouns.data('current-pronouns', data.pronouns);
@@ -180,13 +179,12 @@ function updateDisplayNameOrder(e) {
                 const { data } = response;
                 displaySuccessMessage(data.message);
                 const icon = '<i class="fas fa-pencil-alt"></i>';
+                const displayNameOrderVal = $('#display_name_order_val');
                 if (data['display-name-order'] === 'GIVEN_F') {
-                    // eslint-disable-next-line no-restricted-syntax
-                    $('#display_name_order_val').html(`${icon} Given Name First`);
+                    displayNameOrderVal.html(`${icon} ${displayNameOrderVal.data('given-first-label')}`);
                 }
                 else {
-                    // eslint-disable-next-line no-restricted-syntax
-                    $('#display_name_order_val').html(`${icon} Family Name First`);
+                    displayNameOrderVal.html(`${icon} ${displayNameOrderVal.data('family-first-label')}`);
                 }
 
                 // update the data attributes
@@ -371,8 +369,9 @@ function updateUserSecondaryEmail() {
                         const icon = '<i class="fas fa-pencil-alt"></i>';
                         // eslint-disable-next-line no-restricted-syntax
                         $('#secondary-email-row .icon').html(`${icon} ${data.secondary_email}`);
-                        // eslint-disable-next-line no-restricted-syntax
-                        $('#secondary-email-notify-row .icon').html(`${icon} ${data.secondary_email_notify}`);
+                        const secondaryEmailNotifyVal = $('#secondary-email-notify-row .icon');
+                        const secondaryEmailNotifyLabel = data.secondary_email_notify === 'True' ? secondaryEmailNotifyVal.data('true-label') : secondaryEmailNotifyVal.data('false-label');
+                        secondaryEmailNotifyVal.html(`${icon} ${secondaryEmailNotifyLabel}`);
                         second_email.data('current-second-email', data.secondary_email);
                         second_email_notify.data('current-second-email-notify', data.secondary_email_notify === 'True' ? 1 : 0);
                     }
