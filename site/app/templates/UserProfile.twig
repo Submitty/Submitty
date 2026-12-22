@@ -9,15 +9,15 @@
                 {% if image is not null %}
                     {{ base64_image(image.getImageBase64MaxDimension(250), image.getMimeType(), '%s %s'|format(user.getDisplayedGivenName(), user.getDisplayedFamilyName())) }}
                 {% else %}
-                    <span class="center-img-tag">N/A</span>
+                    <span class="center-img-tag">{{ localize('My_Profile.Not_Available', "N/A") }}</span>
                 {% endif %}
             </div>
             <span class="edit-user-img">
-                <button class="icon" data-testid="upload-photo-button" tabindex="0" onclick="showUpdateProfilePhotoForm()" aria-label="Edit user profile photo" title="Edit user profile photo">
+                <button class="icon" data-testid="upload-photo-button" tabindex="0" onclick="showUpdateProfilePhotoForm()" aria-label="{{ localize('My_Profile.Edit_Profile_Photo', "Edit user profile photo") }}" title="{{ localize('My_Profile.Edit_Profile_Photo', "Edit user profile photo") }}">
                     <i class="fas fa-upload"></i> {{ localize('My_Profile.Upload_profile_photo', "Upload profile photo") }}
                 </button>
             </span>
-            <span class="red-message" id="flagged-message" data-flagged="{{ user.getDisplayImageState }}">Your preferred image was flagged as inappropriate.</span>
+            <span class="red-message" id="flagged-message" data-flagged="{{ user.getDisplayImageState }}">{{ localize('My_Profile.Flagged_Image', "Your preferred image was flagged as inappropriate.") }}</span>
         </div>
         <div id="user-card">
             <div class="user-info-cont">
@@ -39,7 +39,7 @@
                         <span class="label">
                         {{ localize('My_Profile.Given_Name', "Given Name" )}}:
                         </span>
-                        <button class="icon" tabindex="0" onclick="showUpdatePrefNameForm()" aria-label="Edit user preferred name" title="Edit user preferred name">
+                        <button class="icon" tabindex="0" onclick="showUpdatePrefNameForm()" aria-label="{{ localize('My_Profile.Edit_Preferred_Name', "Edit user preferred name") }}" title="{{ localize('My_Profile.Edit_Preferred_Name', "Edit user preferred name") }}">
                             <i class="fas fa-pencil-alt"></i> {{ user.getDisplayedGivenName() }}
                         </button>
                     </div>
@@ -47,7 +47,7 @@
                         <span class="label">
                         {{ localize('My_Profile.Family_Name', "Family Name" )}}:
                         </span>
-                        <button class="icon" tabindex="0" onclick="showUpdatePrefNameForm()" aria-label="Edit user preferred name" title="Edit user preferred name">
+                        <button class="icon" tabindex="0" onclick="showUpdatePrefNameForm()" aria-label="{{ localize('My_Profile.Edit_Preferred_Name', "Edit user preferred name") }}" title="{{ localize('My_Profile.Edit_Preferred_Name', "Edit user preferred name") }}">
                             <i class="fas fa-pencil-alt"></i> {{ user.getDisplayedFamilyName() }}
                         </button>
                     </div>
@@ -55,7 +55,7 @@
                         <span class="label">
                             {{ localize('My_Profile.Abbreviated_Name', "Abbreviated Name") }}:
                         </span>
-                        <button class="icon" tabindex="0" onclick="showUpdateLastInitialFormatForm()" aria-label="Edit user last initial format" title="Edit user last initial format">
+                        <button class="icon" tabindex="0" onclick="showUpdateLastInitialFormatForm()" aria-label="{{ localize('My_Profile.Edit_Last_Initial_Format', "Edit user last initial format") }}" title="{{ localize('My_Profile.Edit_Last_Initial_Format', "Edit user last initial format") }}">
                             <i class="fas fa-pencil-alt"></i> {{ user.getDisplayAbbreviatedName() }}
                         </button>
                     </div>
@@ -63,7 +63,7 @@
                         <span class="label">
                              {{ localize('My_Profile.Pronouns', "Pronouns" )}}:
                         </span>
-                        <button id='pronouns_val' data-testid="pronouns-val" class="icon" tabindex="0" onclick="showUpdatePronounsForm()" aria-label="Edit user pronouns" title="Edit user pronouns">
+                        <button id='pronouns_val' data-testid="pronouns-val" class="icon" tabindex="0" onclick="showUpdatePronounsForm()" aria-label="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}" title="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}">
                             <i class="fas fa-pencil-alt"></i> {{ user.getPronouns() }}
                         </button>
                     </div>
@@ -71,20 +71,20 @@
                         <span class="label">
                             {{ localize('My_Profile.Pronouns_Forum', "Display Pronouns in Discussion Forum" )}}:
                         </span>
-                        <button id='display_pronouns_val' data-testid="display-pronouns-val" class="icon" tabindex="0" onclick="showUpdatePronounsForm()" aria-label="Edit user pronouns" title="Edit user pronouns">
+                        <button id='display_pronouns_val' data-testid="display-pronouns-val" class="icon" tabindex="0" onclick="showUpdatePronounsForm()" aria-label="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}" title="{{ localize('My_Profile.Edit_Pronouns', "Edit user pronouns") }}">
                             {% if user.getDisplayPronouns() %}
-                                <i class="fas fa-pencil-alt"></i> True
+                                <i class="fas fa-pencil-alt"></i> {{ localize('My_Profile.True', "True") }}
                             {% else %}
-                                <i class="fas fa-pencil-alt"></i> False
+                                <i class="fas fa-pencil-alt"></i> {{ localize('My_Profile.False', "False") }}
                             {% endif %}
                         </button>
                     </div>
                     <div class="flex-row" id="display-name-order-row" data-testid="display-name-order-row">
                         <span class="label">
-                            Display Name Order:
+                            {{ localize('My_Profile.Display_Name_Order', "Display Name Order") }}:
                         </span>
-                        <button id='display_name_order_val' class="icon" tabindex="0" onclick="showDisplayNameOrderForm()" aria-label="Edit user display name order" title="Edit user display name order">
-                            <i class="fas fa-pencil-alt"></i> {% if user.getDisplayNameOrder() is same as("GIVEN_F")%}Given Name First{% else %}Family Name First{% endif %}
+                        <button id='display_name_order_val' class="icon" tabindex="0" onclick="showDisplayNameOrderForm()" aria-label="{{ localize('My_Profile.Edit_Display_Name_Order', "Edit user display name order") }}" title="{{ localize('My_Profile.Edit_Display_Name_Order', "Edit user display name order") }}">
+                            <i class="fas fa-pencil-alt"></i> {% if user.getDisplayNameOrder() is same as("GIVEN_F")%}{{ localize('My_Profile.Given_Name_First', "Given Name First") }}{% else %}{{ localize('My_Profile.Family_Name_First', "Family Name First") }}{% endif %}
                         </button>
                     </div>
                     <div class="flex-row" id="email-row" data-testid="email-row">
@@ -99,7 +99,7 @@
                         <span class="label">
                             {{ localize('My_Profile.Secondary_Email', "Secondary Email" )}}:
                         </span>
-                        <button class="icon" tabindex="0" onclick="showUpdateSecondaryEmailForm()" aria-label="Edit user secondary email" title="Edit user secondary email">
+                        <button class="icon" tabindex="0" onclick="showUpdateSecondaryEmailForm()" aria-label="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}" title="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}">
                             <i class="fas fa-pencil-alt"></i> {{ user.getSecondaryEmail() }}
                         </button>
                     </div>
@@ -107,8 +107,8 @@
                         <span class="label">
                             {{ localize('My_Profile.Send_Email', "Send Email to Secondary Address" )}}:
                         </span>
-                        <button class="icon" tabindex="0" onclick="showUpdateSecondaryEmailForm()" aria-label="Edit user secondary email" title="Edit user secondary email">
-                            <i class="fas fa-pencil-alt"></i> {% if user.getEmailBoth() %}True{% else %}False{% endif %}
+                        <button class="icon" tabindex="0" onclick="showUpdateSecondaryEmailForm()" aria-label="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}" title="{{ localize('My_Profile.Edit_Secondary_Email', "Edit user secondary email") }}">
+                            <i class="fas fa-pencil-alt"></i> {% if user.getEmailBoth() %}{{ localize('My_Profile.True', "True") }}{% else %}{{ localize('My_Profile.False', "False") }}{% endif %}
                         </button>
                     </div>
                     {% if display_access_level %}
@@ -124,10 +124,10 @@
                     {% if show_change_password %}
                         <div class="flex-row-col" id="password-row">
                             <span>
-                                Change Password:
+                                {{ localize('My_Profile.Change_Password', "Change Password") }}:
                             </span>
                             <span>
-                                <button class="icon" tabindex="0" onclick="showUpdatePasswordForm()" aria-label="Change password" title="Change password" data-testid="user-profile-change-password">
+                                <button class="icon" tabindex="0" onclick="showUpdatePasswordForm()" aria-label="{{ localize('My_Profile.Change_Password_Button', "Change password") }}" title="{{ localize('My_Profile.Change_Password_Button', "Change password") }}" data-testid="user-profile-change-password">
                                     <i class="fas fa-pencil-alt"></i>
                                 </button>
                             </span>
@@ -140,15 +140,15 @@
                    <span id="time_zone_selector_label"
                          data-user_time_zone="{{ user_time_zone_with_offset }}"
                          data-available_time_zones="{{ available_time_zones }}"
-                   >Time Zone (<span id="utc_offset_stub">UTC Offset <span id="user_utc_offset">{{ user_utc_offset }}</span></span>):
-                       <a target="_blank" href="https://submitty.org/student/account/local_timezone" aria-label="How can I specify my local timezone?">
+                   >{{ localize('My_Profile.Time_Zone', "Time Zone") }} (<span id="utc_offset_stub">{{ localize('My_Profile.UTC_Offset', "UTC Offset") }} <span id="user_utc_offset">{{ user_utc_offset }}</span></span>):
+                       <a target="_blank" href="https://submitty.org/student/account/local_timezone" aria-label="{{ localize('My_Profile.Time_Zone_Help', "How can I specify my local timezone?") }}">
                            <i style="font-style:normal;" class="fa-question-circle"></i>
                        </a>
                    </span>
                 </div>
                 <div class="user-info">
                     <div class="flex-row-col">
-                        <label for="time_zone_drop_down">Select Timezone: </label>
+                        <label for="time_zone_drop_down">{{ localize('My_Profile.Select_Time_Zone', "Select Timezone") }}: </label>
                         <select id="time_zone_drop_down" data-testid="time-zone-dropdown"></select>
                     </div>
                 </div>
@@ -156,11 +156,11 @@
             
             <div class="user-info-cont">
                 <div class="user-info-title">
-                    <span>Date/Time Format:</span>
+                    <span>{{ localize('My_Profile.Date_Time_Format', "Date/Time Format") }}:</span>
                 </div>
                 <div class="user-info">
                     <div class="flex-row-col">
-                        <label for="date_format_select">Choose preferred date format:</label>
+                        <label for="date_format_select">{{ localize('My_Profile.Choose_Date_Format', "Choose preferred date format") }}:</label>
                         <select id="date_format_select" data-testid="date-format-dropdown">
                             <option value="MDY" {% if user.getDateFormat() == 'MDY' %}selected{% endif %}>MDY (01/31/2024)</option>
                             <option value="DMY" {% if user.getDateFormat() == 'DMY' %}selected{% endif %}>DMY (31/01/2024)</option>
@@ -172,72 +172,72 @@
 
             <div class="user-info-cont">
                 <div class="user-info-title">
-                    <span>Preferred Locale (Language/Region):
-                        <a target="_blank" href="https://submitty.org/developer/development_instructions/localization" aria-label="How can I contribute to Language Translation?">
+                    <span>{{ localize('My_Profile.Preferred_Locale', "Preferred Locale (Language/Region)") }}:
+                        <a target="_blank" href="https://submitty.org/developer/development_instructions/localization" aria-label="{{ localize('My_Profile.Locale_Help', "How can I contribute to Language Translation?") }}">
                             <i style="font-style:normal;" class="fa-question-circle"></i>
                         </a>
                     </span>
                 </div>
                 <div class="user-info">
                     <div class="flex-row-col">
-                        <label for="pref_locale_select">Choose a locale:</label>
+                        <label for="pref_locale_select">{{ localize('My_Profile.Choose_Locale', "Choose a locale") }}:</label>
                         {% set user_locale = user.getPreferredLocale() %}
                         <select id="pref_locale_select">
-                            <option value="0">[Default] | {{ default_locale_name }}</option>
+                            <option value="0">[{{ localize('My_Profile.Default', "Default") }}] | {{ default_locale_name }}</option>
                             {% for locale, locale_name in supported_locales %}
                             <option value="{{ locale }}" {% if locale == user_locale %}selected{% endif %}>{{ locale_name }}</option>
                             {% endfor %}
                         </select>
                     </div>
                     {% if user_locale != 'en_US' and user_locale != '' %}
-                    <div class="tip-note" style="text-align: right; margin-left: 25%;">Note: Support for languages other than English is currently incomplete. If you would like to contribute to translation, see our guidelines <a href="https://submitty.org/developer/development_instructions/localization">here</a>.</div>
+                    <div class="tip-note" style="text-align: right; margin-left: 25%;">{{ localize('My_Profile.Incomplete_Locale_Note', "Note: Support for languages other than English is currently incomplete. If you would like to contribute to translation, see our guidelines") }} <a href="https://submitty.org/developer/development_instructions/localization">{{ localize('My_Profile.Here', "here") }}</a>.</div>
                     {% endif %}
                 </div>
             </div>
             <div class="user-info-cont">
                 <div class="user-info-title">
-                    <span>Color Theme:</span>
+                    <span>{{ localize('My_Profile.Color_Theme', "Color Theme") }}:</span>
                 </div>
                 <div class="user-info">
                     <div class="flex-row-col">
-                        <label for="theme_change_select">Choose a color theme</label>
-                        <select id="theme_change_select" class="form-control" aria-label="Change Submitty's Theme" data-testid="theme-change-dropdown">
-                            <option value="system">Follow Device Theme</option>
-                            <option value="system_black">Follow Device Theme (Black)</option>
-                            <option value="light">Light Mode</option>
-                            <option value="dark">Dark Mode</option>
-                            <option value="dark_black">Dark Mode (Black)</option>
+                        <label for="theme_change_select">{{ localize('My_Profile.Choose_Color_Theme', "Choose a color theme") }}</label>
+                        <select id="theme_change_select" class="form-control" aria-label="{{ localize('My_Profile.Change_Theme', "Change Submitty's Theme") }}" data-testid="theme-change-dropdown">
+                            <option value="system">{{ localize('My_Profile.Theme_System', "Follow Device Theme") }}</option>
+                            <option value="system_black">{{ localize('My_Profile.Theme_System_Black', "Follow Device Theme (Black)") }}</option>
+                            <option value="light">{{ localize('My_Profile.Theme_Light', "Light Mode") }}</option>
+                            <option value="dark">{{ localize('My_Profile.Theme_Dark', "Dark Mode") }}</option>
+                            <option value="dark_black">{{ localize('My_Profile.Theme_Dark_Black', "Dark Mode (Black)") }}</option>
                         </select>
                     </div>
                 </div>
             </div>
             <div class="user-info-cont">
                 <div class="user-info-title">
-                    <span>Sidebar Preference:</span>
+                    <span>{{ localize('My_Profile.Sidebar_Preference', "Sidebar Preference") }}:</span>
                 </div>
                 <div class="user-info">
                     <div class="flex-row-col">
-                        <label for="desktop_sidebar_preference">Choose a sidebar preference</label>
-                        <select id="desktop_sidebar_preference" class="form-control" aria-label="Change Sidebar Preference" data-testid="desktop-sidebar-preference-dropdown">
-                            <option value="automatic">[Default] | Collapse On Narrow View</option>
-                            <option value="manual">Disable Automatic Collapse</option>
+                        <label for="desktop_sidebar_preference">{{ localize('My_Profile.Choose_Sidebar_Preference', "Choose a sidebar preference") }}</label>
+                        <select id="desktop_sidebar_preference" class="form-control" aria-label="{{ localize('My_Profile.Change_Sidebar_Preference', "Change Sidebar Preference") }}" data-testid="desktop-sidebar-preference-dropdown">
+                            <option value="automatic">[{{ localize('My_Profile.Default', "Default") }}] | {{ localize('My_Profile.Sidebar_Automatic', "Collapse On Narrow View") }}</option>
+                            <option value="manual">{{ localize('My_Profile.Sidebar_Manual', "Disable Automatic Collapse") }}</option>
                         </select>
                     </div>
                 </div>
             </div>            
             <div>
-                <span class="option-alt" id="browser-support">Submitty supports an installable Progressive Web App (PWA) which requires Chrome, see <a href="https://support.google.com/chrome/answer/9658361">here</a> for installation instructions</span>
-                <button class="addpwa btn btn-primary">Install App</button>
-                <span class="option-alt" id="pwa-uninstall-lable">The Submitty Progressive Web App (PWA) has already been installed, see <a href="https://support.google.com/chrome/answer/9658361">here</a> to uninstall it</span>
+                <span class="option-alt" id="browser-support">{{ localize('My_Profile.PWA_Supported', "Submitty supports an installable Progressive Web App (PWA) which requires Chrome, see") }} <a href="https://support.google.com/chrome/answer/9658361">{{ localize('My_Profile.Here', "here") }}</a> {{ localize('My_Profile.PWA_Install_Instructions', "for installation instructions") }}</span>
+                <button class="addpwa btn btn-primary">{{ localize('My_Profile.Install_App', "Install App") }}</button>
+                <span class="option-alt" id="pwa-uninstall-lable">{{ localize('My_Profile.PWA_Installed', "The Submitty Progressive Web App (PWA) has already been installed, see") }} <a href="https://support.google.com/chrome/answer/9658361">{{ localize('My_Profile.Here', "here") }}</a> {{ localize('My_Profile.PWA_Uninstall_Instructions', "to uninstall it") }}</span>
             </div>
             <div class="flex-row-col">
                 <button class="btn btn-primary" id="auth-tokens-btn" onclick="location.href='authentication_tokens';">
                     <i class="fa fa-key"></i>
-                    Authentication Tokens
+                    {{ localize('My_Profile.Authentication_Tokens', "Authentication Tokens") }}
                 </button>
                 <button class="btn btn-primary" onclick="location.href='manage_sessions';">
                     <i class="fa fa-user-shield"></i>
-                    Manage Sessions
+                    {{ localize('My_Profile.Manage_Sessions', "Manage Sessions") }}
                 </button>
             </div>
         </div>
