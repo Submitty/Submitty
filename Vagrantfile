@@ -162,11 +162,14 @@ Vagrant.configure(2) do |config|
   use_prebuilt_version = !ENV.fetch('PREBUILT_VERSION', '').empty?
   custom_box = ENV.has_key?('VAGRANT_BOX')
   # LOCAL_BOX=1 uses the box built by .setup/vagrant/base-box/build-base-box.sh (VirtualBox only).
-  use_local_box = !custom_box && !ENV.fetch('LOCAL_BOX', '').empty?
+  # Set it to an Ubuntu release instead (e.g. LOCAL_BOX=24.04) for a box built with -u.
+  local_box_env = ENV.fetch('LOCAL_BOX', '')
+  use_local_box = !custom_box && !local_box_env.empty?
+  local_box_version = local_box_env.match?(/\A\d{2}\.04\z/) ? local_box_env : '22.04'
   local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
-                             "ubuntu-22.04-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
+                             "ubuntu-#{local_box_version}-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
   if use_local_box && !File.file?(local_box_file)
-    abort "LOCAL_BOX is set but #{local_box_file} doesn't exist; build it with .setup/vagrant/base-box/build-base-box-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}.sh"
+    abort "LOCAL_BOX is set but #{local_box_file} doesn't exist; build it with .setup/vagrant/base-box/build-base-box.sh -u #{local_box_version}"
   end
   base_box = ENV.has_key?('BASE_BOX') || ENV.has_key?('FROM_SCRATCH') || apple_silicon || arm || use_local_box
   # The time in seconds that Vagrant will wait for the machine to boot and be accessible.
@@ -221,7 +224,7 @@ Vagrant.configure(2) do |config|
     vb_box = config.vm.box
     unless custom_box
       if use_local_box
-        vb_box = 'ubuntu-22.04-local'
+        vb_box = "ubuntu-#{local_box_version}-local"
         override.vm.box = vb_box
         override.vm.box_url = local_box_file
       elsif base_box || ON_CI
