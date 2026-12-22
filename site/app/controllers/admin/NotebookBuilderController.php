@@ -33,7 +33,8 @@ class NotebookBuilderController extends AbstractController {
      * notebook builder know to save a new configuration or edit the existing one.
      */
     #[AccessControl(role: "INSTRUCTOR")]
-    #[Route("/courses/{_semester}/{_course}/notebook_builder/{g_id}/{mode<new|edit>}", methods: ["GET"])]
+    #[Route("/courses/{_semester}/{_course}/notebook_builder/{g_id}/{mode<new>}", methods: ["POST"])]
+    #[Route("/courses/{_semester}/{_course}/notebook_builder/{g_id}/{mode<edit>}", methods: ["GET"])]
     public function builder(string $g_id, string $mode) {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($g_id);

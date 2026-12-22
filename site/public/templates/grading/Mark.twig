@@ -41,7 +41,7 @@ Required Input:
             <input id="mark-editor-{{ mark.id }}" type="number" onchange="onMarkPointsChange(this),changeMarkColor(this,document.getElementById('mark-editor-{{ mark.id }}').getAttribute('overall'))" onmouseup="onMarkPointsChange(this),changeMarkColor(this,document.getElementById('mark-editor-{{ mark.id }}').getAttribute('overall'))" step="{{ precision }}" aria-label="mark value" value="{{ mark.points|round(decimal_precision) }}" {{ first_mark ? 'disabled' : '' }}/>
             <script>
                 {% if first_mark %}
-                    var overall_title = "{{ mark.title  }}";
+                    var overall_title = "{{ mark.title|e('js') }}";
                 {% endif %}
                 document.getElementById("mark-editor-{{ mark.id }}").setAttribute("overall",overall_title);
                 if(document.getElementById("mark-editor-{{ mark.id }}").getAttribute("overall")=="Full Credit"){
