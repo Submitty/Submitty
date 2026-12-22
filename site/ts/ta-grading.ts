@@ -893,7 +893,7 @@ window.changeImagePage = function (delta: number) {
         return;
     }
     if (
-        $('#annotation-status').text().includes('not saved')
+        $('#annotation-status').attr('data-unsaved') === 'true'
         && !window.confirm('You have unsaved annotations. Leave this page?')
     ) {
         return;
@@ -908,13 +908,11 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
     // Store the file name of the last opened file for scrolling when switching between students
     localStorage.setItem('ta-grading-files-full-view-last-opened', name);
 
-    // Clean up any open annotation editor when loading a new file
-    if (typeof window.cleanupAnnotationEditor === 'function') {
-        window.cleanupAnnotationEditor();
-    }
-
     const extension = name.split('.').pop();
     if (fileFullPanelOptions[panel]['pdf'] && extension === 'pdf') {
+        if (typeof window.cleanupAnnotationEditor === 'function') {
+            window.cleanupAnnotationEditor();
+        }
         hidePageControls();
         currentImagePath = null;
         const pdfLoadId = ++imageLoadId;
@@ -988,6 +986,10 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                         currentImagePath = requestedPath;
                     }
                     $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
+                    const saveStatus = $(fileFullPanelOptions[panel]['saveStatus']);
+                    if (saveStatus.text().startsWith('Error:')) {
+                        saveStatus.text('No changes').css('color', '');
+                    }
                     // Clean up annotation editor and reset manager before loading new content
                     if (typeof window.cleanupAnnotationEditor === 'function') {
                         window.cleanupAnnotationEditor();
@@ -1006,6 +1008,9 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
             });
         }
         else {
+            if (typeof window.cleanupAnnotationEditor === 'function') {
+                window.cleanupAnnotationEditor();
+            }
             $(fileFullPanelOptions[panel]['saveStatus']).hide();
             if (panel === 'submission') {
                 hidePageControls();

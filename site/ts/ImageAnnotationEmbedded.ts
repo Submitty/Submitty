@@ -175,6 +175,7 @@ function setupAnnotationEditor(): void {
         // Hide the annotation editor
         hideEditorWrapper();
         $('#annotation-status').text('Annotations modified (not saved)').css('color', 'blue');
+        $('#annotation-status').attr('data-unsaved', 'true');
 
         // Render the annotations on the image
         renderAnnotationsOnImage();
@@ -233,6 +234,7 @@ function saveAnnotations(): void {
         success: function (response: ApiResponse) {
             if (response.status === 'success') {
                 $('#annotation-status').text('Annotations saved successfully!').css('color', 'green');
+                $('#annotation-status').removeAttr('data-unsaved');
             }
             else {
                 $('#annotation-status').text(`Error saving annotations: ${response.message || 'Unknown error'}`).css('color', 'red');
@@ -255,6 +257,7 @@ function clearAnnotations(): void {
         restoreOriginalImage();
 
         $('#annotation-status').text('Annotations cleared (not saved)').css('color', 'red');
+        $('#annotation-status').attr('data-unsaved', 'true');
     }
 }
 
