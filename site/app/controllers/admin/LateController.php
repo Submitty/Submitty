@@ -60,7 +60,7 @@ class LateController extends AbstractController {
     /**
      * @return RedirectResponse
      */
-    #[Route("/courses/{_semester}/{_course}/bulk_late_days/flush")]
+    #[Route("/courses/{_semester}/{_course}/bulk_late_days/flush", methods: ["POST"])]
     public function flushLateDayCache() {
         $this->core->getQueries()->flushAllLateDayCache();
         $this->core->addSuccessMessage("Late day cache flushed!");
@@ -70,7 +70,7 @@ class LateController extends AbstractController {
     /**
      * @return RedirectResponse
      */
-    #[Route("/courses/{_semester}/{_course}/bulk_late_days/calculate")]
+    #[Route("/courses/{_semester}/{_course}/bulk_late_days/calculate", methods: ["POST"])]
     public function calculateLateDayCache() {
         $this->core->getQueries()->generateLateDayCacheForUsers();
         $this->core->addSuccessMessage("Late day cache calculated!");

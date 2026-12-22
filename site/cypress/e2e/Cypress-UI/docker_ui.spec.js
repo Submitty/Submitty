@@ -221,6 +221,9 @@ describe('Docker UI Test', () => {
             .should('not.be.disabled')
             .click();
 
+        // add_image queries Docker Hub before rejecting the duplicate, which can take longer than the default timeout
+        cy.wait('@addImage');
+
         cy.get('.alert-error')
             .should('have.text', 'submitty/autograding-default:latest '
             + 'already exists in capability et-cetera');
