@@ -139,7 +139,7 @@ function updateUserPronouns(e) {
                     $('#pronouns_val').html(`${icon} ${data.pronouns}`);
                     const displayPronounsVal = $('#display_pronouns_val');
                     const displayPronounsLabel = isForumDisplayChecked ? displayPronounsVal.data('true-label') : displayPronounsVal.data('false-label');
-                    displayPronounsVal.html(`${icon} ${displayPronounsLabel}`);
+                    displayPronounsVal.html(icon).append(document.createTextNode(` ${displayPronounsLabel}`));
 
                     // update the data attributes
                     pronouns.data('current-pronouns', data.pronouns);
@@ -181,10 +181,10 @@ function updateDisplayNameOrder(e) {
                 const icon = '<i class="fas fa-pencil-alt"></i>';
                 const displayNameOrderVal = $('#display_name_order_val');
                 if (data['display-name-order'] === 'GIVEN_F') {
-                    displayNameOrderVal.html(`${icon} ${displayNameOrderVal.data('given-first-label')}`);
+                    displayNameOrderVal.html(icon).append(document.createTextNode(` ${displayNameOrderVal.data('given-first-label')}`));
                 }
                 else {
-                    displayNameOrderVal.html(`${icon} ${displayNameOrderVal.data('family-first-label')}`);
+                    displayNameOrderVal.html(icon).append(document.createTextNode(` ${displayNameOrderVal.data('family-first-label')}`));
                 }
 
                 // update the data attributes
@@ -371,7 +371,7 @@ function updateUserSecondaryEmail() {
                         $('#secondary-email-row .icon').html(`${icon} ${data.secondary_email}`);
                         const secondaryEmailNotifyVal = $('#secondary-email-notify-row .icon');
                         const secondaryEmailNotifyLabel = data.secondary_email_notify === 'True' ? secondaryEmailNotifyVal.data('true-label') : secondaryEmailNotifyVal.data('false-label');
-                        secondaryEmailNotifyVal.html(`${icon} ${secondaryEmailNotifyLabel}`);
+                        secondaryEmailNotifyVal.html(icon).append(document.createTextNode(` ${secondaryEmailNotifyLabel}`));
                         second_email.data('current-second-email', data.secondary_email);
                         second_email_notify.data('current-second-email-notify', data.secondary_email_notify === 'True' ? 1 : 0);
                     }
