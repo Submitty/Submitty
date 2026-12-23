@@ -3,6 +3,7 @@
 namespace app\controllers;
 
 use app\libraries\response\WebResponse;
+use app\libraries\response\MultiResponse;
 use app\libraries\response\RedirectResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use app\entities\Session;
@@ -34,10 +35,10 @@ class ManageSessionsController extends AbstractController {
     /**
      * Terminate a session
      *
-     * @return RedirectResponse
+     * @return RedirectResponse|MultiResponse
      */
     #[Route("/manage_sessions/logout", methods: ["POST"])]
-    public function logoutFromSession(): RedirectResponse {
+    public function logoutFromSession(): RedirectResponse|MultiResponse {
         if (isset($_POST["session_id"])) {
             $session_id = $_POST["session_id"];
         }
@@ -52,7 +53,7 @@ class ManageSessionsController extends AbstractController {
             return new RedirectResponse($this->core->buildUrl(["manage_sessions"]));
         }
         if ($this->core->getCurrentSessionId() === $session_id) {
-            return new RedirectResponse($this->core->buildUrl(["authentication", "logout"]));
+            return (new AuthenticationController($this->core))->logout();
         }
         $this->core->getSubmittyEntityManager()->remove($session);
         $this->core->getSubmittyEntityManager()->flush();

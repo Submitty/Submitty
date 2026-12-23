@@ -119,7 +119,7 @@ class CourseMaterialsController extends AbstractController {
     }
 
     #[AccessControl(role: "INSTRUCTOR")]
-    #[Route("/courses/{_semester}/{_course}/course_materials/delete")]
+    #[Route("/courses/{_semester}/{_course}/course_materials/delete", methods: ["POST"])]
     public function deleteCourseMaterial($id) {
         $cm = $this->core->getCourseEntityManager()->getRepository(CourseMaterial::class)
             ->findOneBy(['id' => $id]);
@@ -259,7 +259,7 @@ class CourseMaterialsController extends AbstractController {
      * @return JsonResponse
      */
     #[AccessControl(role: "INSTRUCTOR")]
-    #[Route("/courses/{_semester}/{_course}/course_materials/release_all")]
+    #[Route("/courses/{_semester}/{_course}/course_materials/release_all", methods: ["POST"])]
     public function setReleaseAll(): JsonResponse {
         $newdatetime = $_POST['newdatatime'];
         $newdatetime = htmlspecialchars($newdatetime);

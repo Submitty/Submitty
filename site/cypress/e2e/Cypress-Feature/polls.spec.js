@@ -8,8 +8,8 @@
 import { verifyWebSocketStatus } from '../../support/utils';
 
 const visitPoll = (title, text, wsEnabled = false) => {
-    // 3rd child represents the student view, 7th/8th child represents the instructor view depending on the 'date released' visibility
-    cy.contains(title).siblings(':nth-child(3), :nth-child(7), :nth-child(8)').contains(text).click();
+    // 3rd child represents the student view, 8th/9th child represents the instructor view depending on the 'date released' visibility
+    cy.contains(title).siblings(':nth-child(3), :nth-child(8), :nth-child(9)').contains(text).click();
 
     return cy.url().should('match', /\/polls\/\d+$/).then(() => {
         if (wsEnabled) {
@@ -155,6 +155,9 @@ describe('Test cases revolving around polls functionality', () => {
         cy.get('#chartContainer').contains('Shark');
         cy.get('#chartContainer').contains('Frog');
         cy.get('#chartContainer').contains('Snail');
+        // poll data must not be uploadable to Plotly Cloud from the chart toolbar
+        cy.get('#chartContainer .modebar-btn').should('exist');
+        cy.get('#chartContainer .modebar-btn[data-title="Share chart..."]').should('not.exist');
         cy.go('back');
 
         // go to poll 2 result page
@@ -322,7 +325,9 @@ describe('Test cases revolving around polls functionality', () => {
 
         cy.reload(); // Will not need this after websockets.
         cy.contains('Poll Cypress Test').siblings(':nth-child(6)').children().should('not.be.checked');
-        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').click();
+        // Poll is no longer accepting answers, so the Time Remaining cell is empty
+        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').find('.poll-countdown').should('not.exist');
+        cy.contains('Poll Cypress Test').siblings(':nth-child(9)').click();
         cy.get('[data-testid="timer"]').should('contain', 'Poll Ended');
         cy.go('back');
 
@@ -375,6 +380,7 @@ describe('Test cases revolving around polls functionality', () => {
         cy.logout();
         cy.login();
         cy.visit(['sample', 'polls']);
+        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').find('.poll-countdown').invoke('text').should('match', /^0[23]:\d{2}:\d{2}$/);
         cy.contains('Poll Cypress Test').siblings(':nth-child(1)').children().click();
         cy.url().should('include', 'sample/polls/editPoll');
         cy.get('#breadcrumbs > :nth-child(7) > span').should('have.text', 'Edit Poll');
@@ -459,7 +465,7 @@ describe('Test cases revolving around polls functionality', () => {
         cy.login();
         cy.visit(['sample', 'polls']);
 
-        cy.contains('Poll Cypress Test').siblings(':nth-child(8)').click();
+        cy.contains('Poll Cypress Test').siblings(':nth-child(9)').click();
         cy.get('[data-testid="timer"]').should('be.visible');
         // this timeout is set to 30 seconds because Cypress needs to wait for the poll to end.
         cy.get('[data-testid="timer"]', { timeout: 30000 }).should('contain', 'Poll Ended');
