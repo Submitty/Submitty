@@ -178,7 +178,7 @@ class UserImagesController extends AbstractController {
     public function flagUserImage(): JsonResponse {
         $user_id = $_POST['user_id'] ?? '';
 
-        $user = $this->core->getQueries()->getSubmittyUser($user_id);
+        $user = is_string($user_id) ? $this->core->getQueries()->getSubmittyUser($user_id) : null;
         if ($user === null) {
             return JsonResponse::getErrorResponse("Invalid user_id.");
         }
@@ -195,6 +195,7 @@ class UserImagesController extends AbstractController {
         }
 
         $result = $this->core->getQueries()->updateUserDisplayImageState($user_id, $new_state);
+        $user = $this->core->getQueries()->getSubmittyUser($user_id);
 
         $image_data = '';
         $image_mime_type = '';

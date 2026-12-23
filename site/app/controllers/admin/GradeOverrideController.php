@@ -51,7 +51,7 @@ class GradeOverrideController extends AbstractController {
         $comment = $_POST['comment'] ?? '';
         $option  = $_POST['option'] ?? '';
 
-        $user = $this->core->getQueries()->getSubmittyUser($user_id);
+        $user = is_string($user_id) ? $this->core->getQueries()->getSubmittyUser($user_id) : null;
         if ($user === null) {
             return $this->core->getOutput()->renderJsonFail("Invalid user_id.");
         }

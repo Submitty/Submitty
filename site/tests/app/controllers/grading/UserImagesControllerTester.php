@@ -30,6 +30,18 @@ class UserImagesControllerTester extends BaseUnitTest {
         $_POST = [];
     }
 
+    public function testFlagUserImageFailsForNonStringUserId() {
+        $_POST['user_id'] = ['student1'];
+        $_POST['flag'] = 'true';
+
+        $response = $this->controller->flagUserImage();
+
+        $this->assertInstanceOf(JsonResponse::class, $response);
+        $this->assertSame('error', $response->json['status']);
+        $this->assertFalse($this->mocked_methods['getSubmittyUser']);
+        $this->assertFalse($this->mocked_methods['updateUserDisplayImageState']);
+    }
+
     public function testFlagUserImageFailsForUnknownUser() {
         $_POST['user_id'] = 'unknown_user';
         $_POST['flag'] = 'true';

@@ -36,6 +36,23 @@ class GradeOverrideControllerTester extends BaseUnitTest {
         $this->assertMethodCalled('getAllGradeablesIdsAndTitles');
     }
 
+    public function testUpdateOverriddenGradesFailsForNonStringUserId() {
+        $core = $this->createMockCore([], [], [
+            'getSubmittyUser'        => null,
+            'updateGradeOverride'    => true
+        ]);
+        $controller = new GradeOverrideController($core);
+
+        $_POST['user_id'] = ['student1'];
+        $_POST['marks'] = '10';
+
+        $result = $controller->updateOverriddenGrades('hw1');
+
+        $this->assertSame('fail', $result['status']);
+        $this->assertFalse($this->mocked_methods['getSubmittyUser']);
+        $this->assertFalse($this->mocked_methods['updateGradeOverride']);
+    }
+
     public function testUpdateOverriddenGradesFailsForUnknownUser() {
         $core = $this->createMockCore([], [], [
             'getSubmittyUser'        => null,
