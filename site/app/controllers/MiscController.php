@@ -399,17 +399,13 @@ class MiscController extends AbstractController {
             CourseMaterialsUtils::insertCourseMaterialAccess($this->core, $path);
         }
 
-        if ($dir !== "course_materials" && $gradeable_id !== null) {
-            // Paths look like .../<dir>/<gradeable_id>/<submitter_id>/<version>/<file>
-            $path_parts = explode("/", $path);
-            $gradeable_index = array_search($gradeable_id, $path_parts, true);
-            $submitter_id = "unknown";
-            $file = basename($path);
-            if ($gradeable_index !== false && isset($path_parts[$gradeable_index + 1])) {
-                $submitter_id = $path_parts[$gradeable_index + 1];
-                $file = implode("/", array_slice($path_parts, $gradeable_index + 2));
-            }
-            $this->logSubmissionDownload($gradeable_id, $submitter_id, "DOWNLOAD_FILE {$dir}/{$file}");
+        $submission_dirs = ["submissions", "submissions_processed", "submission_versions", "checkout", "results", "results_public"];
+        if (in_array($dir, $submission_dirs, true)) {
+            // Take the identity from the path that passed the access check, not from the request
+            $base_dir = $dir === "submission_versions" ? "submissions" : $dir;
+            $base = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), $base_dir) . "/";
+            [$path_gradeable_id, $submitter_id, $file] = explode("/", substr($path, strlen($base)), 3);
+            $this->logSubmissionDownload($path_gradeable_id, $submitter_id, "DOWNLOAD_FILE {$base_dir}/{$file}");
         }
 
         if (isset($title) && $title !== "") {
