@@ -12,29 +12,44 @@ function waitForAllAjaxToComplete(callback: { (): void }) {
     checkAjax();
 }
 
-export function gotoMainPage() {
-    const window_location = $('#main-page')[0].dataset.href!;
+function flushPendingAnnotationSave(): Promise<boolean> {
+    if (typeof window.flushAnnotationSave === 'function') {
+        return window.flushAnnotationSave();
+    }
+    return Promise.resolve(true);
+}
 
+function navigateAfterSaving(windowLocation: string, componentConfirmMessage: string, annotationConfirmMessage: string) {
     if (getGradeableId() !== '') {
         closeAllComponents(true)
-            .then(() => {
+            .then(() => flushPendingAnnotationSave())
+            .then((annotationsSaved) => {
+                if (!annotationsSaved && !confirm(annotationConfirmMessage)) {
+                    return;
+                }
                 waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
+                    window.location.href = windowLocation;
                 });
             })
             .catch(() => {
-                if (
-                    confirm(
-                        'Could not save open component, go to main page anyway?',
-                    )
-                ) {
-                    window.location.href = window_location;
+                if (confirm(componentConfirmMessage)) {
+                    window.location.href = windowLocation;
                 }
             });
     }
     else {
-        window.location.href = window_location;
+        window.location.href = windowLocation;
     }
+}
+
+export function gotoMainPage() {
+    const window_location = $('#main-page')[0].dataset.href!;
+
+    navigateAfterSaving(
+        window_location,
+        'Could not save open component, go to main page anyway?',
+        'Could not save image annotations, go to main page anyway?',
+    );
 };
 
 export function gotoPrevStudent() {
@@ -92,26 +107,11 @@ export function gotoPrevStudent() {
         window_location += '&navigate_assigned_students_only=false';
     }
 
-    if (getGradeableId() !== '') {
-        closeAllComponents(true)
-            .then(() => {
-                waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
-                });
-            })
-            .catch(() => {
-                if (
-                    confirm(
-                        'Could not save open component, change student anyway?',
-                    )
-                ) {
-                    window.location.href = window_location;
-                }
-            });
-    }
-    else {
-        window.location.href = window_location;
-    }
+    navigateAfterSaving(
+        window_location,
+        'Could not save open component, change student anyway?',
+        'Could not save image annotations, change student anyway?',
+    );
 };
 
 export function gotoNextStudent() {
@@ -169,24 +169,9 @@ export function gotoNextStudent() {
         window_location += '&navigate_assigned_students_only=false';
     }
 
-    if (getGradeableId() !== '') {
-        closeAllComponents(true)
-            .then(() => {
-                waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
-                });
-            })
-            .catch(() => {
-                if (
-                    confirm(
-                        'Could not save open component, change student anyway?',
-                    )
-                ) {
-                    window.location.href = window_location;
-                }
-            });
-    }
-    else {
-        window.location.href = window_location;
-    }
+    navigateAfterSaving(
+        window_location,
+        'Could not save open component, change student anyway?',
+        'Could not save image annotations, change student anyway?',
+    );
 }

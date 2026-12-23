@@ -40,6 +40,7 @@
 }
 
 #image-viewer {
+    position: relative;
     width: 100%;
     height: 100%;
     max-width: 1200px;
@@ -179,14 +180,10 @@
 /* Annotation Editor CSS */
 
 /* Keep the annotator inside the submission image pane so the grading rubric remains usable. */
-#image-viewer {
-    position: relative;
-}
-
 #global-annotation-editor-wrapper {
     position: absolute;
     inset: 0;
-    z-index: 100;
+    z-index: 10;
     display: flex;
     min-width: 0;
     min-height: 0;
@@ -209,29 +206,36 @@
 .annotation-editor-header {
     display: flex;
     flex: 0 0 auto;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 12px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--standard-light-medium-gray);
 }
 
-.annotation-editor-header-actions,
-.annotation-editor-toolbar {
+.annotation-editor-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+#annotation-editor-status {
+    font-size: 0.9em;
+    font-weight: 600;
+}
+
+.annotation-editor-header-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
 }
 
-.annotation-editor-toolbar {
-    flex: 0 0 auto;
-    padding: 8px;
-    border-bottom: 1px solid var(--standard-light-medium-gray);
-}
-
 .annotation-editor-button {
-    padding: 5px 9px;
+    padding: 4px 8px;
     border: 1px solid var(--standard-light-medium-gray);
     border-radius: 4px;
     background: var(--always-default-white);
@@ -249,15 +253,6 @@
     border-color: var(--standard-medium-blue);
     background: var(--standard-aqua);
     font-weight: 600;
-}
-
-#global-annotation-editor-canvas {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
-    background: var(--background-blue);
 }
 
 #global-annotation-editor {
