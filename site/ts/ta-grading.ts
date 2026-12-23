@@ -529,7 +529,10 @@ window.savePeerComponent = function (submitter_id: string, gradeable_id: string,
                 const max = response.data.max;
                 const extraCredit = !!response.data.extra_credit;
                 const badgeEl = $(`.box-badge[data-component-id="${component_id}"][data-peer-id="${peer_id}"]`);
-                if (shouldShowBadge(earned, max, extraCredit)) {
+                if (!response.data.has_grade) {
+                    badgeEl.empty();
+                }
+                else if (shouldShowBadge(earned, max, extraCredit)) {
                     badgeEl.html(`<span class="badge ${getBadgeStyle(earned, max, extraCredit)}" data-testid="score-pill-badge">${formatBadgeValue(earned, max, extraCredit)}</span>`);
                 }
                 else {
