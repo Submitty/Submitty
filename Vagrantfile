@@ -21,6 +21,10 @@
 #
 # LOCAL_BOX=1 vagrant up
 #
+# To use the SubmittyBot boxes for another Ubuntu release (default 22.04):
+#
+# SUBMITTY_BOX_VERSION=24.04 vagrant up
+#
 #
 # If you want to install extra packages (such as rpi or matlab), you need to have the environment
 # variable EXTRA set. The easiest way to do this is doing:
@@ -40,19 +44,16 @@ $stdout.sync = true
 $stderr.sync = true
 
 require 'json'
+require 'vagrant_helper'
 
 ON_CI = !ENV.fetch('CI', '').empty?
 
 # VM resource configuration
-if ARGV[0] == 'workers'
- # if this is a worker machine, do not allocate as much memory. (scaling concerns)
- VM_MEMORY = ENV.fetch('VM_MEMORY', ON_CI ? '1024' : '2048').to_i
- VM_CPUS = ENV.fetch('VM_CPUS', ON_CI ? '1' : '2').to_i
-else
- VM_MEMORY = ENV.fetch('VM_MEMORY', ON_CI ? '1024' : '4096').to_i
- VM_CPUS = ENV.fetch('VM_CPUS', ON_CI ? '1' : '4').to_i
-end
+MEMORY = ARGV[0] == 'workers' ? '2048' : '4096';
+CPUS = ARGV[0] == 'workers' ? '2' : '4';
 
+VM_MEMORY = ENV.fetch('VM_MEMORY', ON_CI ? '1024' : MEMORY).to_i
+VM_CPUS = ENV.fetch('VM_CPUS', ON_CI ? '1' : CPUS).to_i
 
 def gen_script(machine_name, worker: false, base: false)
   no_submissions = !ENV.fetch('NO_SUBMISSIONS', '').empty?
@@ -91,14 +92,6 @@ SCRIPT
 end
 
 base_boxes = Hash[]
-
-# Should all be base Ubuntu boxes that use the same version
-base_boxes.default         = "SubmittyBot/ubuntu22-dev"
-base_boxes[:base]          = "SubmittyBot/ubuntu22-base"
-base_boxes[:arm_bento]     = "bento/ubuntu-22.04-arm64"
-base_boxes[:libvirt]       = "generic/ubuntu2204"
-base_boxes[:arm_mac_qemu]  = "perk/ubuntu-2204-arm64"
-
 # SubmittyBot boxes are hosted on R2; each box name has its own metadata.json catalog (see push-to-r2.sh)
 BOX_HOST = "https://pub-94c17b86ab5f476dada8358ae6d22279.r2.dev"
 
@@ -154,17 +147,21 @@ Vagrant.configure(2) do |config|
 
   mount_options = []
 
-  config.vm.box = ENV.fetch('VAGRANT_BOX', base_boxes.default)
-  
   arch = `uname -m`.chomp
   arm = arch == 'arm64' || arch == 'aarch64'
   apple_silicon = Vagrant::Util::Platform.darwin? && (arm || (`sysctl -n machdep.cpu.brand_string`.chomp.start_with? 'Apple M'))
   use_prebuilt_version = !ENV.fetch('PREBUILT_VERSION', '').empty?
   custom_box = ENV.has_key?('VAGRANT_BOX')
-  # LOCAL_BOX=1 uses the box built by .setup/vagrant/base-box/build-base-box.sh (VirtualBox only).
-  # Set it to an Ubuntu release instead (e.g. LOCAL_BOX=24.04) for a box built with -u.
   local_box_env = ENV.fetch('LOCAL_BOX', '')
   use_local_box = !custom_box && !local_box_env.empty?
+  # SUBMITTY_BOX_VERSION is the Ubuntu release of the SubmittyBot boxes, e.g. 24 for SubmittyBot/ubuntu24-dev.
+  submitty_box_version = ENV.fetch('SUBMITTY_BOX_VERSION', '')
+  submitty_box_version = '22' if submitty_box_version.empty?
+  unless submitty_box_version.match?(/\A\d{2}\z/)
+    abort "SUBMITTY_BOX_VERSION must be an Ubuntu LTS release such as 24, not #{submitty_box_version}"
+  end
+  submitty_box = "SubmittyBot/ubuntu#{submitty_box_version}"
+  config.vm.box = ENV.fetch('VAGRANT_BOX', "#{submitty_box}-dev")
   local_box_version = local_box_env.match?(/\A\d{2}\.04\z/) ? local_box_env : '22.04'
   local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
                              "ubuntu-#{local_box_version}-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
@@ -228,7 +225,7 @@ Vagrant.configure(2) do |config|
         override.vm.box = vb_box
         override.vm.box_url = local_box_file
       elsif base_box || ON_CI
-        vb_box = base_boxes[:base]
+        vb_box = "#{submitty_box}-base"
         override.vm.box = vb_box
       else
         config.ssh.username = 'root'

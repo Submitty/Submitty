@@ -4,11 +4,20 @@ on:
   schedule:
     - cron: '0 0 * * 0'
   workflow_dispatch:
+    inputs:
+      ubuntu_version:
+        description: 'Ubuntu release for the box'
+        type: choice
+        options: ['22.04', '24.04']
+        default: '22.04'
 
 permissions:
   contents: read
 
 env:
+  # Scheduled runs have no inputs, so they build 22.04. The VM starts from SubmittyBot/ubuntu<major>-base
+  # and publishes as SubmittyBot/ubuntu<major>-dev.
+  SUBMITTY_BOX_VERSION: ${{ inputs.ubuntu_version }}
   VAGRANT_HOME: /mnt/vms/.vagrant.d
   REPOSITORY: ${{ github.repository }}
   RUN_ID: ${{ github.run_id }}
@@ -85,7 +94,9 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
         run: |
-          bash .setup/vagrant/base-box/push-to-r2.sh -f /mnt/vms/submitty.box -v "${{ steps.get-version.outputs.version }}.$(date +"%y%m%d%H%M")"
+          RELEASE=${SUBMITTY_BOX_VERSION:-22.04}
+          bash .setup/vagrant/base-box/push-to-r2.sh -f /mnt/vms/submitty.box -n "SubmittyBot/ubuntu${RELEASE%%.*}-dev" \
+            -v "${{ steps.get-version.outputs.version }}.$(date +"%y%m%d%H%M")"
 
       - name: Acquire Job ID
         if: failure()
