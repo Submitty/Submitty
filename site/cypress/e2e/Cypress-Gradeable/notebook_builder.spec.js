@@ -44,6 +44,6 @@ describe('Notebook Builder: Short Answer cell', () => {
         // Regression test for the widgets_array corruption found in review: a cell that fails to
         // render should never be left in a state that breaks Save for the whole notebook.
         cy.get('[data-testid="notebook-save"]').click();
-        cy.contains('Successfully Saved').should('be.visible');
+        cy.contains('has been successfully saved').should('be.visible');
     });
 });
