@@ -660,7 +660,8 @@ class ForumController extends AbstractController {
         $post_id = $_POST['post_id'];
         $repo = $this->core->getCourseEntityManager()->getRepository(Post::class);
         $post = $repo->getPostDetail($post_id);
-        if (is_null($post)) {
+        // Deleted posts are only visible to graders, as in showDeleted()
+        if (is_null($post) || ($post->isDeleted() && !$this->core->getUser()->accessGrading())) {
             return $this->core->getOutput()->renderJsonFail("Invalid post id : {$post_id}");
         }
         $post->setReplyLevel($_POST['reply_level']);
@@ -1410,6 +1411,17 @@ class ForumController extends AbstractController {
             $tmp['is_staff_post'] = !$emptyAuthor && $post->getAuthor()->accessFullGrading();
             $tmp['post_time'] = DateUtils::parseDateTime($post->getTimestamp(), $this->core->getConfig()->getTimezone())->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
             $output[] = $tmp;
+        }
+        // Only instructors and full-access graders may see a poster's user ID, email and full name,
+        // as in ForumThreadView::createPost(). Limited access graders get only the "Given F." name.
+        if (!$this->core->getUser()->accessFullGrading()) {
+            foreach ($output as $i => $entry) {
+                $output[$i]['user'] = '';
+                $output[$i]['user_info'] = [
+                    'given_name' => $entry['user_info']['given_name'],
+                    'family_name' => mb_substr($entry['user_info']['family_name'], 0, 1),
+                ];
+            }
         }
         return $this->core->getOutput()->renderJsonSuccess($output);
     }

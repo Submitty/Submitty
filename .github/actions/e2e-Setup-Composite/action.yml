@@ -11,19 +11,6 @@ inputs:
     required: false
     default: '--test_only_grading'
 
-env:
-  PGPASSWORD: submitty_dbuser
-  PHP_USER: submitty_php
-  PHP_GROUP: submitty_php
-  CGI_USER: submitty_cgi
-  SUBMITTY_DATA_DIR: /var/local/submitty
-  SUBMITTY_INSTALL_DIR: /usr/local/submitty
-  SUBMITTY_REPOSITORY: /usr/local/submitty/GIT_CHECKOUT/Submitty
-  POSTGRES_HOST: localhost
-  PHP_VER: 8.2
-  NODE_VERSION: 16
-  PYTHON_VERSION: "3.10"
-
 runs:
   using: "composite"
   steps:
@@ -33,6 +20,9 @@ runs:
         rm -rf /usr/share/dotnet
         rm -rf /opt/ghc
         rm -rf "$AGENT_TOOLSDIRECTORY"
+        # The runner image installs Rust and nvm into /etc/skel, so every
+        # adduser that creates a home directory would copy them
+        sudo rm -rf /etc/skel/.rustup /etc/skel/.cargo /etc/skel/.nvm
         sudo apt-get clean
       shell: bash
     - uses: actions/checkout@v7
@@ -51,13 +41,36 @@ runs:
       with:
         python-version: ${{ env.PYTHON_VERSION }}
 
+    - name: Create and activate global Submitty venv
+      run: |
+        python3 -m venv "${VENV_PATH}"
+        # "Activate" for all later steps
+        echo "${VENV_PATH}/bin" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=${VENV_PATH}" >> "$GITHUB_ENV"
+      shell: bash
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+
+    - name: Make setup-node's Node.js available to login shells
+      run: |
+        # .setup/testing/setup.sh builds the site with install_site.sh, which runs
+        # npm through `su - submitty_php`. That login shell resets PATH and would
+        # otherwise use the Node.js preinstalled in /usr/local/bin. (setup.sh's
+        # PATH line in ~/.profile is skipped: the runner image adds a ~/.bash_profile.)
+        for tool in node npm npx; do
+          sudo ln -sf "$(command -v "${tool}")" "/usr/local/bin/${tool}"
+        done
+      shell: bash
+
     - name: Disable php8.1-fpm before setup
       run: |
         sudo systemctl stop php8.1-fpm
         sudo systemctl disable php8.1-fpm
       shell: bash
 
-    - uses: shivammathur/setup-php@2.37.2
+    - uses: shivammathur/setup-php@2.40.0
       with:
         php-version: ${{ env.PHP_VER }}
         extensions: imagick, ldap
@@ -79,8 +92,6 @@ runs:
       run: |
         # Install for local
         pip3 install -r ${SUBMITTY_REPOSITORY}/.setup/pip/system_requirements.txt
-        # Install globally
-        sudo pip3 install -r ${SUBMITTY_REPOSITORY}/.setup/pip/system_requirements.txt
       shell: bash
     - name: Get composer cache dir
       id: composer-cache
@@ -107,9 +118,6 @@ runs:
         cd ${SUBMITTY_REPOSITORY}/python_submitty_utils
         pip3 install .
         pip3 show submitty_utils
-        umask 022
-        sudo -H pip3 install .
-        sudo pip3 show submitty_utils
       shell: bash
 
     - name: Create Database and default users
@@ -183,7 +191,15 @@ runs:
 
     - name: Set up apache
       run: |
-        sudo add-apt-repository ppa:ondrej/php
+        # setup-php installs PHP from prebuilt files that apt doesn't know about, so installing the
+        # php-fpm package needs a PHP repository: packages.sury.org, like setup_distro.sh
+        # (ppa:ondrej/php is frozen). setup-php adds packages.sury.org itself on some systems, and a
+        # second entry with a different keyring would make apt reject all sources, so check first.
+        if ! apt-get indextargets --no-release-info --format '$(REPO_URI)' | grep '^https://packages.sury.org/php' > /dev/null; then
+          curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
+          sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+          echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" | sudo tee /etc/apt/sources.list.d/php.list
+        fi
         sudo apt update
         sudo apt-get install \
           apache2 \
@@ -203,13 +219,23 @@ runs:
         sudo rm -rf /etc/apache2/sites-enabled/*
         sudo cp -f .setup/apache/submitty.conf /etc/apache2/sites-available/submitty.conf
         sudo sed -e "s/Require host __your_domain__/Require all granted/g" --in-place /etc/apache2/sites-available/submitty.conf
+        # Serve Submitty on port 1511 like the dev VM, and listen on nothing else.
+        # On some runner hosts apache failed to start when it listened on the
+        # default ports 80/443.
+        echo "Listen 1511" | sudo tee /etc/apache2/ports.conf
+        sudo sed -e "s/\*:80/*:1511/g" --in-place /etc/apache2/sites-available/submitty.conf
         sudo cp .setup/apache/www-data /etc/apache2/suexec/www-data
         sudo chmod 0640 /etc/apache2/suexec/www-data
         sudo a2ensite submitty
         sudo bash -c 'echo "export PATH=$PATH" >> /etc/apache2/envvars'
         sudo apache2ctl -t
         sudo service php${PHP_VER}-fpm restart
-        sudo service apache2 restart
+        sudo service apache2 restart || {
+          sudo ss -ltnp
+          sudo systemctl status apache2 --no-pager || true
+          sudo journalctl -xeu apache2 --no-pager | tail -50
+          exit 1
+        }
       shell: bash
 
     - name: Run git tests
@@ -217,6 +243,6 @@ runs:
       run: |
         cd $SUBMITTY_REPOSITORY
         SEMESTER=$(python3 -c 'from datetime import datetime; today = datetime.today(); semester = ("s" if today.month < 7 else "f") + str(today.year)[-2:]; print(semester)')
-        sudo python3 /usr/local/submitty/bin/generate_repos.py ${SEMESTER} sample open_homework
+        sudo -E env "PATH=$PATH" python3 /usr/local/submitty/bin/generate_repos.py ${SEMESTER} sample open_homework
         bash tests/git_test.sh
       shell: bash
