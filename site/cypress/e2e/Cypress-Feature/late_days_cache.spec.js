@@ -20,7 +20,7 @@ const predictedStatus = (days_allowed, days_late, remaining) => {
 
 const calculateCache = () => {
     // Get cache recalculation request
-    cy.intercept('GET', buildUrl(['sample', 'bulk_late_days', 'calculate'])).as('calculateCache');
+    cy.intercept('POST', buildUrl(['sample', 'bulk_late_days', 'calculate'])).as('calculateCache');
 
     // Calculate all cache
     cy.get('button').contains('Calculate Info').click();

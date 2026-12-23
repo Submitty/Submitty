@@ -15,6 +15,7 @@ declare global {
         generateDataURL(gradeable_id: string, filename: string, path: string, anon_path: string): Promise<AnnotatedView[] | null>;
         popupAnnotatedImage(gradeable_id: string, filename: string, path: string, anon_path: string): Promise<void>;
         zoomImage(delta: number): boolean;
+        initImageZoom(): void;
     }
 }
 
@@ -322,12 +323,61 @@ const MIN_IMAGE_ZOOM = 1;
 const MAX_IMAGE_ZOOM = 5;
 
 // The original <img> holds the zoom state because it survives swaps with the MarkerView.
-// Loading a new file creates a new <img>, which resets zoom to 100%.
 // Only the submission panel has zoom controls, so lookups are scoped to its #file-content.
 function getZoomableImage(): { img: HTMLImageElement | null; markerView: MarkerView | null } {
     const markerView = document.querySelector<MarkerView>('#file-content #annotation-marker-view');
     const img = markerView?.targetImage ?? document.querySelector<HTMLImageElement>('#file-content #annotatable-image');
     return { img, markerView };
+}
+
+// The stylesheet fits the image into its box with object-fit: contain, so the box can be
+// wider or taller than the image. The MarkerView would stretch the image to fill its box,
+// so it gets the size of the image inside the box instead.
+function getImageSizeInBox(img: HTMLImageElement, boxWidth: number, boxHeight: number): { width: number; height: number } {
+    const scale = Math.min(boxWidth / img.naturalWidth, boxHeight / img.naturalHeight);
+    return { width: img.naturalWidth * scale, height: img.naturalHeight * scale };
+}
+
+function getSavedImageZoom(): number {
+    try {
+        const zoom = Number(localStorage.getItem('image-scale'));
+        if (Number.isFinite(zoom) && zoom >= MIN_IMAGE_ZOOM && zoom <= MAX_IMAGE_ZOOM) {
+            return zoom;
+        }
+    }
+    catch {
+        // Use the default when browser storage is unavailable.
+    }
+    return MIN_IMAGE_ZOOM;
+}
+
+// The stylesheet only fits the plain image to the panel, so the MarkerView and a zoomed
+// image are refitted when the panel is resized
+let panelResizeObserver: ResizeObserver | null = null;
+
+function initImageZoom(): void {
+    const { img } = getZoomableImage();
+    if (!img) {
+        return;
+    }
+
+    panelResizeObserver?.disconnect();
+    panelResizeObserver = new ResizeObserver(refitImage);
+    panelResizeObserver.observe(document.getElementById('file-content')!);
+
+    $('#file-zoom-display').text('100%');
+    const restoreZoom = () => {
+        // A previous image may finish loading after another file has been opened.
+        if (getZoomableImage().img === img) {
+            zoomImage(0);
+        }
+    };
+    if (img.complete && img.naturalWidth) {
+        restoreZoom();
+    }
+    else {
+        img.addEventListener('load', restoreZoom, { once: true });
+    }
 }
 
 // Returns false when no image is open, so the caller can zoom a PDF instead.
@@ -348,9 +398,15 @@ function zoomImage(delta: number): boolean {
         img.dataset.fitHeight = computedStyle.height;
     }
 
-    const zoom = Math.round((parseFloat(img.dataset.zoom ?? '1') + delta) * 100) / 100;
+    const zoom = Math.round((Number(img.dataset.zoom ?? getSavedImageZoom()) + delta) * 100) / 100;
     img.dataset.zoom = `${Math.min(MAX_IMAGE_ZOOM, Math.max(MIN_IMAGE_ZOOM, zoom))}`;
     applyImageZoom();
+    try {
+        localStorage.setItem('image-scale', img.dataset.zoom);
+    }
+    catch {
+        // Zoom still works when browser storage is unavailable.
+    }
     return true;
 }
 
@@ -372,10 +428,11 @@ function applyImageZoom(): void {
     img.style.height = zoomed ? `${height}px` : '';
 
     if (markerView) {
-        markerView.style.width = `${width}px`;
-        markerView.style.height = `${height}px`;
-        markerView.targetWidth = width;
-        markerView.targetHeight = height;
+        const size = getImageSizeInBox(img, width, height);
+        markerView.style.width = `${size.width}px`;
+        markerView.style.height = `${size.height}px`;
+        markerView.targetWidth = size.width;
+        markerView.targetHeight = size.height;
         // Markers keep their old positions until the view is shown again
         if (annotationManager.currentAnnotations) {
             markerView.show(annotationManager.currentAnnotations);
@@ -383,6 +440,36 @@ function applyImageZoom(): void {
     }
 
     $('#file-zoom-display').text(`${Math.round(zoom * 100)}%`);
+}
+
+function refitImage(): void {
+    const { img, markerView } = getZoomableImage();
+    if (!img?.dataset.fitWidth) {
+        return;
+    }
+
+    // Measure the size the stylesheet fits the plain image to, putting it in
+    // place of the MarkerView for a moment
+    img.removeAttribute('style');
+    let width, height;
+    if (markerView) {
+        const display = markerView.style.display;
+        markerView.style.display = 'none';
+        markerView.before(img);
+        ({ width, height } = getComputedStyle(img));
+        img.remove();
+        markerView.style.display = display;
+    }
+    else {
+        ({ width, height } = getComputedStyle(img));
+    }
+
+    // A hidden panel has nothing to measure
+    if (parseFloat(width) > 0) {
+        img.dataset.fitWidth = width;
+        img.dataset.fitHeight = height;
+    }
+    applyImageZoom();
 }
 
 function renderAnnotationsOnImage(): void {
@@ -420,8 +507,9 @@ function renderAnnotationsOnImage(): void {
 
         // Get computed style dimensions to ensure proper scaling
         const computedStyle: CSSStyleDeclaration = getComputedStyle(annotationManager.originalImg);
-        const displayWidth: number = parseInt(computedStyle.width) || annotationManager.originalImg.width || annotationManager.originalImg.naturalWidth;
-        const displayHeight: number = parseInt(computedStyle.height) || annotationManager.originalImg.height || annotationManager.originalImg.naturalHeight;
+        const size = getImageSizeInBox(annotationManager.originalImg, parseFloat(computedStyle.width), parseFloat(computedStyle.height));
+        const displayWidth: number = size.width || annotationManager.originalImg.width || annotationManager.originalImg.naturalWidth;
+        const displayHeight: number = size.height || annotationManager.originalImg.height || annotationManager.originalImg.naturalHeight;
 
         // Set target dimensions to match the displayed image size
         markerView.targetWidth = displayWidth;
@@ -498,8 +586,19 @@ function triggerDownload(dataUrl: string, filename: string): void {
     document.body.removeChild(link);
 }
 
-function fetchImageData(gradeable_id: string, filename: string, path: string, anon_path: string): { image_url: string; annotations: Record<string, string> } | null {
-    let result: { image_url: string; annotations: Record<string, string> } | null = null;
+// One grader's annotations, labeled with the name the student may see
+interface GraderAnnotations {
+    label: string;
+    annotations: string;
+}
+
+interface ImageData {
+    image_url: string;
+    annotations: GraderAnnotations[];
+}
+
+function fetchImageData(gradeable_id: string, filename: string, path: string, anon_path: string): ImageData | null {
+    let result: ImageData | null = null;
     $.ajax({
         url: buildCourseUrl(['gradeable', gradeable_id, 'img']),
         type: 'GET',
@@ -511,7 +610,7 @@ function fetchImageData(gradeable_id: string, filename: string, path: string, an
         },
         dataType: 'json',
         async: false,
-        success: function (response: { status: string; message?: string; data?: { image_url: string; annotations: Record<string, string> } }) {
+        success: function (response: { status: string; message?: string; data?: ImageData }) {
             if (response.status === 'success') {
                 result = response.data || null;
             }
@@ -563,21 +662,20 @@ async function generateDataURL(gradeable_id: string, filename: string, path: str
         return new Promise((resolve, reject) => {
             img.onload = async () => {
                 try {
-                    // Collect each grader's non-empty annotations, sorted by grader ID
-                    const graderStates: AnnotationState[] = [];
-                    const sortedEntries = Object.entries(annotations).sort(([a], [b]) => a.localeCompare(b));
-                    for (const [graderId, annotationsJson] of sortedEntries) {
+                    // Collect each grader's non-empty annotations, already sorted by grader ID in ImageController::showStudentImg
+                    const graderStates: { label: string; state: AnnotationState }[] = [];
+                    for (const { label, annotations: annotationsJson } of annotations) {
                         if (!annotationsJson || typeof annotationsJson !== 'string' || annotationsJson.trim() === '') {
                             continue;
                         }
                         try {
                             const annotationState = JSON.parse(annotationsJson) as AnnotationState;
                             if (Array.isArray(annotationState.markers) && annotationState.markers.length > 0) {
-                                graderStates.push(annotationState);
+                                graderStates.push({ label, state: annotationState });
                             }
                         }
                         catch (parseError) {
-                            console.warn(`Skipping annotations for grader ${graderId} that failed to parse:`, parseError);
+                            console.warn(`Skipping annotations from ${label} that failed to parse:`, parseError);
                         }
                     }
 
@@ -586,14 +684,14 @@ async function generateDataURL(gradeable_id: string, filename: string, path: str
                         return;
                     }
 
-                    // Labeled by number since the client only has grader IDs, not names
+                    // File suffixes stay numbered since grader names can repeat or be unsafe in filenames
                     const views: AnnotatedView[] = [];
                     for (let index = 0; index < graderStates.length; index++) {
                         views.push({
-                            label: `Grader ${index + 1}`,
+                            label: graderStates[index].label,
                             suffix: graderStates.length > 1 ? `_grader${index + 1}` : '',
                             combined: false,
-                            dataUrl: await rasterizeAnnotations(img, graderStates[index]),
+                            dataUrl: await rasterizeAnnotations(img, graderStates[index].state),
                         });
                     }
 
@@ -602,7 +700,7 @@ async function generateDataURL(gradeable_id: string, filename: string, path: str
                         // Rendered separately since markers are positioned relative to their own state's width/height
                         let targetImage = img;
                         let dataUrl = '';
-                        for (const annotationState of graderStates) {
+                        for (const { state: annotationState } of graderStates) {
                             dataUrl = await rasterizeAnnotations(targetImage, annotationState);
 
                             targetImage = new Image();
@@ -737,6 +835,12 @@ function openAnnotatedPopup(views: AnnotatedView[], filename: string): void {
         body.appendChild(toolbar);
         body.appendChild(warning);
         buttons[0].click();
+    }
+    else {
+        const caption = popup.document.createElement('p');
+        caption.className = 'annotated-image-grader';
+        caption.textContent = `Annotated by ${views[0].label}`;
+        body.appendChild(caption);
     }
 
     body.appendChild(img);
@@ -898,3 +1002,4 @@ window.quickDownload = quickDownload;
 window.generateDataURL = generateDataURL;
 window.popupAnnotatedImage = popupAnnotatedImage;
 window.zoomImage = zoomImage;
+window.initImageZoom = initImageZoom;

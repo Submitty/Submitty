@@ -5,6 +5,7 @@ Module that contains all of the jobs that the Submitty Daemon can do
 from abc import ABC, abstractmethod
 import os
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,6 +25,8 @@ from . import generate_pdf_images
 from . import INSTALL_DIR, DATA_DIR
 from . import write_to_log as logger
 from . import VERIFIED_ADMIN_USER
+
+VENV_PATH = os.path.join(INSTALL_DIR, "venv", "bin", "python3")
 
 
 class AbstractJob(ABC):
@@ -126,7 +129,7 @@ class RunAutoRainbowGrades(CourseJob):
         try:
             with open(debug_output, "w") as file:
                 subprocess.call(
-                    ["python3", path, semester, course, source], stdout=file, stderr=file
+                    [VENV_PATH, path, semester, course, source], stdout=file, stderr=file
                 )
         except PermissionError:
             print("error, could not open " + file + " for writing")
@@ -413,6 +416,10 @@ class CreateCourse(AbstractJob):
                 return False
             if self.job_details[key] != os.path.basename(self.job_details[key]):
                 return False
+        # the term and course are part of the course's paths and database name
+        for key in ["semester", "course"]:
+            if not re.fullmatch(r"[a-z0-9_]+", self.job_details[key]):
+                return False
         return True
 
     def run_job(self):
@@ -485,7 +492,7 @@ class UpdateDockerImages(AbstractJob):
         )
         with os.fdopen(log_fd, "a") as output_file:
             subprocess.run(
-                ["python3", script_path, "--docker_images"], stdout=output_file, stderr=output_file
+                [VENV_PATH, script_path, "--docker_images"], stdout=output_file, stderr=output_file
             )
 
         log_msg = "[Last ran on: {:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}]\n".format(
@@ -511,7 +518,7 @@ class UpdateSystemInfo(AbstractJob):
         script = os.path.join(INSTALL_DIR, "sbin", "shipper_utils", "get_sysinfo.py")
         with os.fdopen(log, "a") as output_file:
             subprocess.run(
-                ["python3", script, "--workers", "service", "disk", "sysload"],
+                [VENV_PATH, script, "--workers", "service", "disk", "sysload"],
                 stdout=output_file,
                 stderr=output_file,
             )
@@ -655,4 +662,4 @@ class GradingClustering(CourseGradeableJob):
         algorithm = self.job_details["algorithm"]
 
         script = str(Path(INSTALL_DIR, "sbin", "grading_clustering", "main.py"))
-        subprocess.run(["python3", script, semester, course, gradeable, algorithm], check=True)
+        subprocess.run([VENV_PATH, script, semester, course, gradeable, algorithm], check=True)
