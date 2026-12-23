@@ -17,6 +17,14 @@
 #
 # VAGRANT_BOX=ubuntu/focal64 vagrant up
 #
+# To use a base box you built locally with .setup/vagrant/base-box/build-base-box.sh (VirtualBox only):
+#
+# LOCAL_BOX=1 vagrant up
+#
+# To use the SubmittyBot boxes for another Ubuntu release (default 22.04):
+#
+# SUBMITTY_BOX_VERSION=24.04 vagrant up
+#
 #
 # If you want to install extra packages (such as rpi or matlab), you need to have the environment
 # variable EXTRA set. The easiest way to do this is doing:
@@ -36,19 +44,16 @@ $stdout.sync = true
 $stderr.sync = true
 
 require 'json'
+require 'vagrant_helper'
 
 ON_CI = !ENV.fetch('CI', '').empty?
 
 # VM resource configuration
-if ARGV[0] == 'workers'
- # if this is a worker machine, do not allocate as much memory. (scaling concerns)
- VM_MEMORY = ENV.fetch('VM_MEMORY', ON_CI ? '1024' : '2048').to_i
- VM_CPUS = ENV.fetch('VM_CPUS', ON_CI ? '1' : '2').to_i
-else
- VM_MEMORY = ENV.fetch('VM_MEMORY', ON_CI ? '1024' : '4096').to_i
- VM_CPUS = ENV.fetch('VM_CPUS', ON_CI ? '1' : '4').to_i
-end
+MEMORY = ARGV[0] == 'workers' ? '2048' : '4096';
+CPUS = ARGV[0] == 'workers' ? '2' : '4';
 
+VM_MEMORY = ENV.fetch('VM_MEMORY', ON_CI ? '1024' : MEMORY).to_i
+VM_CPUS = ENV.fetch('VM_CPUS', ON_CI ? '1' : CPUS).to_i
 
 def gen_script(machine_name, worker: false, base: false)
   no_submissions = !ENV.fetch('NO_SUBMISSIONS', '').empty?
@@ -87,13 +92,12 @@ SCRIPT
 end
 
 base_boxes = Hash[]
+# SubmittyBot boxes are hosted on R2; each box name has its own metadata.json catalog (see push-to-r2.sh)
+BOX_HOST = "https://pub-94c17b86ab5f476dada8358ae6d22279.r2.dev"
 
-# Should all be base Ubuntu boxes that use the same version
-base_boxes.default         = "SubmittyBot/ubuntu22-dev"
-base_boxes[:base]          = "bento/ubuntu-22.04"
-base_boxes[:arm_bento]     = "bento/ubuntu-22.04-arm64"
-base_boxes[:libvirt]       = "generic/ubuntu2204"
-base_boxes[:arm_mac_qemu]  = "perk/ubuntu-2204-arm64"
+def box_url(box)
+  box.start_with?("SubmittyBot/") ? "#{BOX_HOST}/#{box}/metadata.json" : nil
+end
 
 def mount_folders(config, mount_options, type = nil, host = '10.0.2.2')
  # ideally we would use submitty_daemon or something as the owner/group, but since that user doesn't exist
@@ -143,14 +147,28 @@ Vagrant.configure(2) do |config|
 
   mount_options = []
 
-  config.vm.box = ENV.fetch('VAGRANT_BOX', base_boxes.default)
-  
   arch = `uname -m`.chomp
   arm = arch == 'arm64' || arch == 'aarch64'
   apple_silicon = Vagrant::Util::Platform.darwin? && (arm || (`sysctl -n machdep.cpu.brand_string`.chomp.start_with? 'Apple M'))
   use_prebuilt_version = !ENV.fetch('PREBUILT_VERSION', '').empty?
-  custom_box = ENV.has_key?('VAGRANT_BOX') 
-  base_box = ENV.has_key?('BASE_BOX') || ENV.has_key?('FROM_SCRATCH') || apple_silicon || arm
+  custom_box = ENV.has_key?('VAGRANT_BOX')
+  local_box_env = ENV.fetch('LOCAL_BOX', '')
+  use_local_box = !custom_box && !local_box_env.empty?
+  # SUBMITTY_BOX_VERSION is the Ubuntu release of the SubmittyBot boxes, e.g. 24 for SubmittyBot/ubuntu24-dev.
+  submitty_box_version = ENV.fetch('SUBMITTY_BOX_VERSION', '')
+  submitty_box_version = '22' if submitty_box_version.empty?
+  unless submitty_box_version.match?(/\A\d{2}\z/)
+    abort "SUBMITTY_BOX_VERSION must be an Ubuntu LTS release such as 24, not #{submitty_box_version}"
+  end
+  submitty_box = "SubmittyBot/ubuntu#{submitty_box_version}"
+  config.vm.box = ENV.fetch('VAGRANT_BOX', "#{submitty_box}-dev")
+  local_box_version = local_box_env.match?(/\A\d{2}\.04\z/) ? local_box_env : '22.04'
+  local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
+                             "ubuntu-#{local_box_version}-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
+  if use_local_box && !File.file?(local_box_file)
+    abort "LOCAL_BOX is set but #{local_box_file} doesn't exist; build it with .setup/vagrant/base-box/build-base-box.sh -u #{local_box_version}"
+  end
+  base_box = ENV.has_key?('BASE_BOX') || ENV.has_key?('FROM_SCRATCH') || apple_silicon || arm || use_local_box
   # The time in seconds that Vagrant will wait for the machine to boot and be accessible.
   config.vm.boot_timeout = 600
 
@@ -200,9 +218,15 @@ Vagrant.configure(2) do |config|
   end
 
   config.vm.provider 'virtualbox' do |vb, override|
+    vb_box = config.vm.box
     unless custom_box
-      if base_box || ON_CI
-        override.vm.box = base_boxes[:base]
+      if use_local_box
+        vb_box = "ubuntu-#{local_box_version}-local"
+        override.vm.box = vb_box
+        override.vm.box_url = local_box_file
+      elsif base_box || ON_CI
+        vb_box = "#{submitty_box}-base"
+        override.vm.box = vb_box
       else
         config.ssh.username = 'root'
         if use_prebuilt_version
@@ -210,6 +234,7 @@ Vagrant.configure(2) do |config|
         end
       end
     end
+    override.vm.box_url = box_url(vb_box) unless box_url(vb_box).nil?
 
     # We limit resources when running on CI to avoid resource exhaustion and it isn't used for grading stuff or
     # other things we do in dev.
