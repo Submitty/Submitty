@@ -16,7 +16,9 @@ describe('Notebook Builder: Short Answer cell', () => {
 
         // "new" mode always creates a fresh uploaded config and redirects to "edit", regardless
         // of whatever autograding config the gradeable previously had.
-        cy.visit(['sample', 'notebook_builder', gradeable_id, 'new']);
+        cy.visit(['sample', 'gradeable', gradeable_id, 'update']);
+        cy.get('#page_1_nav').click();
+        cy.get('[data-testid="start-new-notebook"]').click();
     });
 
     afterEach(() => {
@@ -42,6 +44,6 @@ describe('Notebook Builder: Short Answer cell', () => {
         // Regression test for the widgets_array corruption found in review: a cell that fails to
         // render should never be left in a state that breaks Save for the whole notebook.
         cy.get('[data-testid="notebook-save"]').click();
-        cy.contains('has been successfully saved').should('be.visible');
+        cy.contains('Successfully Saved').should('be.visible');
     });
 });
