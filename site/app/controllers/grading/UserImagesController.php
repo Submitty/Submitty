@@ -176,9 +176,14 @@ class UserImagesController extends AbstractController {
     #[AccessControl(role: "FULL_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/flag_user_image", methods: ["POST"])]
     public function flagUserImage(): JsonResponse {
-        $user_id = $_POST['user_id'];
+        $user_id = $_POST['user_id'] ?? '';
 
-        if ($_POST['flag'] === 'true') {
+        $user = $this->core->getQueries()->getSubmittyUser($user_id);
+        if ($user === null) {
+            return JsonResponse::getErrorResponse("Invalid user_id.");
+        }
+
+        if (($_POST['flag'] ?? '') === 'true') {
             $new_state = 'flagged';
             $icon_html = ImagesView::UNDO_ICON_HTML;
             $href = "javascript:flagUserImage('$user_id', false)";
@@ -190,7 +195,6 @@ class UserImagesController extends AbstractController {
         }
 
         $result = $this->core->getQueries()->updateUserDisplayImageState($user_id, $new_state);
-        $user = $this->core->getQueries()->getSubmittyUser($user_id);
 
         $image_data = '';
         $image_mime_type = '';
