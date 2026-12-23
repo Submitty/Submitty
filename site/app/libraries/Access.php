@@ -546,6 +546,20 @@ class Access {
                 }
             }
 
+            // Peer graders and blind limited access graders can't open metadata files that can record who submitted
+            if (
+                $grading_checks
+                && isset($args['path'])
+                && in_array(basename($args['path']), FileUtils::BLIND_GRADER_HIDDEN_FILES, true)
+                && (
+                    $group === User::GROUP_STUDENT
+                    || $peer_only_staff_grader
+                    || ($group === User::GROUP_LIMITED_ACCESS_GRADER && $gradeable->getLimitedAccessBlind() === Gradeable::SINGLE_BLIND_GRADING)
+                )
+            ) {
+                $grading_checks = false;
+            }
+
             //Sometimes they're allowed to view their own even if the other checks fail
             if (!$grading_checks && self::checkBits($checks, self::ALLOW_SELF_GRADEABLE) && $this->isGradedGradeableByUser($graded_gradeable, $user)) {
                 $grading_checks = true;
@@ -801,6 +815,11 @@ class Access {
                 }
                 return false;
             }
+            // Peer assignments outlive enrollment, so don't allow access to withdrawn or dropped students
+            $submitter_user = $submitter->getUser();
+            if ($submitter_user->getRegistrationType() === 'withdrawn' || $submitter_user->getRegistrationSection() === null) {
+                return false;
+            }
             return in_array($graded_gradeable->getSubmitter()->getId(), $user_ids_to_grade);
         }
     }
@@ -936,7 +955,7 @@ class Access {
                     $submitter = $this->core->getQueries()->getSubmitterById($value);
                     if ($submitter !== null) {
                         $args["submitter"] = $submitter;
-                        if (array_key_exists("graded_gradeable", $subparts)) {
+                        if (array_key_exists("graded_gradeable", $args)) {
                             //If we already have a graded gradeable in the args, make sure this file
                             // actually belongs to it
                             $graded_gradeable = $args["graded_gradeable"];
@@ -958,6 +977,10 @@ class Access {
                         if (!$this->isGradedGradeableBySubmitter($graded_gradeable, $submitter)) {
                             return false;
                         }
+                    }
+                    else {
+                        //Without a known owner, nothing can tie this file to a graded gradeable
+                        return false;
                     }
                     break;
                 case "version":
@@ -1000,9 +1023,15 @@ class Access {
 
         //No directory traversal
         $orig_parts = explode(DIRECTORY_SEPARATOR, $path);
+        $last_index = count($orig_parts) - 1;
         $parts = [];
-        foreach ($orig_parts as $part) {
+        foreach ($orig_parts as $index => $part) {
             if ($part === "..") {
+                return false;
+            }
+            //An empty segment that isn't from a leading or trailing slash would shift the
+            // subparts parsed in canUserAccessPath away from the file's real owner
+            if ($part === "" && $index !== 0 && $index !== $last_index) {
                 return false;
             }
             if ($part !== ".") {
@@ -1012,10 +1041,10 @@ class Access {
         $path = implode(DIRECTORY_SEPARATOR, $parts);
 
         //Make sure it starts with the dir base
-        if (!str_starts_with($path, $info["base"])) {
+        if ($path !== $info["base"] && !str_starts_with($path, $info["base"] . "/")) {
             //This both prevents people from accessing files outside the base dir
             // and lets us have relative paths. Convenient!
-            if ($path[0] === "/") {
+            if (str_starts_with($path, "/")) {
                 $path = substr($path, 1);
             }
 
