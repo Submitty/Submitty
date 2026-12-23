@@ -335,6 +335,22 @@ class MiscController extends AbstractController {
         return true;
     }
 
+    /**
+     * Records a submission download in the TA grading log.
+     */
+    private function logSubmissionDownload(string $gradeable_id, string $submitter_id, string $action): void {
+        // File names and URL parameters are user controlled, so they must not be able to forge log fields
+        $clean = fn(string $value): string => str_replace(["|", "\r", "\n"], "_", $value);
+        Logger::logTAGrading([
+            "course_semester" => $this->core->getConfig()->getTerm(),
+            "course_name" => $this->core->getDisplayedCourseName(),
+            "gradeable_id" => $clean($gradeable_id),
+            "grader_id" => $this->core->getUser()->getId(),
+            "submitter_id" => $clean($submitter_id),
+            "action" => $clean($action)
+        ]);
+    }
+
     #[Route("/courses/{_semester}/{_course}/download")]
     public function downloadCourseFile($dir = null, $path = null, $course_material_id = null, $gradeable_id = null) {
         // security check
@@ -384,21 +400,16 @@ class MiscController extends AbstractController {
         }
 
         if ($dir !== "course_materials" && $gradeable_id !== null) {
-            $submitter_id = "unknown";
+            // Paths look like .../<dir>/<gradeable_id>/<submitter_id>/<version>/<file>
             $path_parts = explode("/", $path);
             $gradeable_index = array_search($gradeable_id, $path_parts, true);
+            $submitter_id = "unknown";
+            $file = basename($path);
             if ($gradeable_index !== false && isset($path_parts[$gradeable_index + 1])) {
                 $submitter_id = $path_parts[$gradeable_index + 1];
+                $file = implode("/", array_slice($path_parts, $gradeable_index + 2));
             }
-            $logger_params = [
-                "course_semester" => $this->core->getConfig()->getTerm(),
-                "course_name" => $this->core->getDisplayedCourseName(),
-                "gradeable_id" => $gradeable_id,
-                "grader_id" => $this->core->getUser()->getId(),
-                "submitter_id" => $submitter_id,
-                "download_type" => "single_file"
-            ];
-            Logger::logDownload($logger_params);
+            $this->logSubmissionDownload($gradeable_id, $submitter_id, "DOWNLOAD_FILE {$dir}/{$file}");
         }
 
         if (isset($title) && $title !== "") {
@@ -534,15 +545,7 @@ class MiscController extends AbstractController {
             $this->core->redirect($this->core->buildCourseUrl());
         }
 
-        $logger_params = [
-            "course_semester" => $this->core->getConfig()->getTerm(),
-            "course_name" => $this->core->getDisplayedCourseName(),
-            "gradeable_id" => $gradeable_id,
-            "grader_id" => $this->core->getUser()->getId(),
-            "submitter_id" => $submitter_id,
-            "download_type" => "single_zip"
-        ];
-        Logger::logDownload($logger_params);
+        $this->logSubmissionDownload($gradeable_id, $submitter_id, "DOWNLOAD_ZIP");
 
         $this->core->getOutput()->useHeader(false);
         $this->core->getOutput()->useFooter(false);
@@ -620,15 +623,7 @@ class MiscController extends AbstractController {
             return;
         }
 
-        $logger_params = [
-            "course_semester" => $this->core->getConfig()->getTerm(),
-            "course_name" => $this->core->getDisplayedCourseName(),
-            "gradeable_id" => $gradeable_id,
-            "grader_id" => $this->core->getUser()->getId(),
-            "submitter_id" => "multiple",
-            "download_type" => "bulk_" . ($type ?? "section")
-        ];
-        Logger::logDownload($logger_params);
+        $this->logSubmissionDownload($gradeable_id, "multiple", "DOWNLOAD_BULK_ZIP " . ($type ?? "section"));
 
         $paths = ['submissions'];
         if ($gradeable->isVcs()) {
