@@ -4028,6 +4028,27 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
         );
     }
 
+    /**
+     * Gets whether a user has any pending team invitations for a gradeable
+     *
+     * @param string $g_id
+     * @param string $user_id
+     * @return bool
+     */
+    public function hasPendingTeamInvite(string $g_id, string $user_id): bool {
+        $this->course_db->query("
+            SELECT EXISTS (
+                SELECT 1 FROM teams AS t
+                INNER JOIN gradeable_teams AS gt ON gt.team_id = t.team_id
+                WHERE gt.g_id=? AND t.user_id=? AND t.state=0
+            )
+        ", [
+            $g_id,
+            $user_id,
+        ]);
+        return $this->course_db->row()['exists'] ?? false;
+    }
+
 
     /**
      * Return Team object for team with given Team ID
@@ -5007,6 +5028,35 @@ SQL;
     }
 
     /**
+     * Get how many peer components each peer grader has graded for each student in a gradeable.
+     * For team gradeables, a graded team submission counts for every member who has joined the team
+     * (state 1), not students who were only invited (state 0).
+     *
+     * @return array<string, array<string, int>> grader id => student user id => number of peer components graded
+     */
+    public function getPeerGradedComponentCounts(string $gradeable_id): array {
+        $this->course_db->query(
+            "SELECT gcd.gcd_grader_id AS grader_id,
+                COALESCE(gd.gd_user_id, t.user_id) AS user_id,
+                COUNT(DISTINCT gcd.gc_id) AS graded_count
+            FROM gradeable_component_data gcd
+            JOIN gradeable_data gd ON gd.gd_id = gcd.gd_id
+            JOIN gradeable_component gc ON gc.gc_id = gcd.gc_id
+            LEFT JOIN teams t ON t.team_id = gd.gd_team_id AND t.state = 1
+            WHERE gd.g_id = ? AND gc.gc_is_peer = true
+            GROUP BY gcd.gcd_grader_id, COALESCE(gd.gd_user_id, t.user_id)",
+            [$gradeable_id]
+        );
+        $counts = [];
+        foreach ($this->course_db->rows() as $row) {
+            if ($row['user_id'] !== null) {
+                $counts[$row['grader_id']][$row['user_id']] = (int) $row['graded_count'];
+            }
+        }
+        return $counts;
+    }
+
+    /**
      * Adds an assignment for someone to get the peer feedback for a given user for a given gradeable
      *
      * @param string $gradeable_id
@@ -5078,6 +5128,65 @@ SQL;
             array_push($return[$id['g_id']], $id['user_id']);
         }
         return $return;
+    }
+
+    /**
+     * Get the peer feedback from a student left for others on a gradeable, grouped by the student they graded
+     *
+     * @param string $grader_id
+     * @param string $gradeable_id
+     * @return array<string, array{overall_comment: ?string, components: array<int, array{title: string, score: ?float, max: float}>}>
+     */
+    public function getPeerParticipationForGrader(string $grader_id, string $gradeable_id): array {
+        $result = [];
+        $this->course_db->query(
+            "SELECT gd.gd_user_id, gc.gc_id, gc.gc_title, gc.gc_max_value, 
+                CASE
+                    WHEN COUNT(gcm.gcm_id) = 0 AND gcd.gcd_score = 0 THEN NULL
+                    ELSE LEAST(GREATEST(
+                    gc.gc_default + COALESCE(SUM(gcm.gcm_points), 0) + gcd.gcd_score,
+                    gc.gc_lower_clamp), gc.gc_upper_clamp)
+                END AS total_score
+            FROM gradeable_component_data gcd
+            JOIN gradeable_data gd ON gd.gd_id = gcd.gd_id
+            JOIN gradeable_component gc ON gc.gc_id = gcd.gc_id
+            LEFT JOIN gradeable_component_mark_data gcmd
+                ON gcmd.gc_id = gcd.gc_id AND gcmd.gd_id = gcd.gd_id
+                AND gcmd.gcd_grader_id = gcd.gcd_grader_id
+            LEFT JOIN gradeable_component_mark gcm ON gcm.gcm_id = gcmd.gcm_id
+            WHERE gcd.gcd_grader_id = ? AND gd.g_id = ? AND gc.gc_is_peer = true
+                AND gd.gd_user_id IS NOT NULL
+            GROUP BY gd.gd_user_id, gc.gc_id, gc.gc_title, gc.gc_max_value, gc.gc_order,
+                gc.gc_default, gc.gc_lower_clamp, gc.gc_upper_clamp,
+                gcd.gcd_score
+            ORDER BY gd.gd_user_id, gc.gc_order",
+            [$grader_id, $gradeable_id]
+        );
+
+        foreach ($this->course_db->rows() as $row) {
+            $result[$row['gd_user_id']]['overall_comment'] ??= null;
+            $result[$row['gd_user_id']]['components'][] = [
+                'title' => $row['gc_title'],
+                'score' => $row['total_score'] !== null ? (float) $row['total_score'] : null,
+                'max' => (float) $row['gc_max_value'],
+            ];
+        }
+
+        $this->course_db->query(
+            "SELECT goc_user_id, goc_overall_comment
+            FROM gradeable_data_overall_comment
+            WHERE goc_grader_id = ? AND g_id = ? AND goc_user_id IS NOT NULL
+            ORDER BY goc_user_id",
+            [$grader_id, $gradeable_id]
+        );
+
+        foreach ($this->course_db->rows() as $row) {
+            $result[$row['goc_user_id']]['overall_comment'] = $row['goc_overall_comment'];
+            $result[$row['goc_user_id']]['components'] ??= [];
+        }
+
+        ksort($result);
+        return $result;
     }
 
     /**
@@ -5288,6 +5397,9 @@ AND gc_id IN (
                 COUNT(DISTINCT pa.user_id) AS assigned_students,
                 COUNT(DISTINCT graded.user_id) AS graded_students
             FROM peer_assign AS pa
+            INNER JOIN users AS u
+                ON u.user_id = pa.user_id
+                AND u.registration_type != 'withdrawn'
             LEFT JOIN (
                 SELECT DISTINCT
                     gd.gd_user_id AS user_id
@@ -5323,6 +5435,9 @@ AND gc_id IN (
                     WHEN completed.user_id IS NOT NULL THEN pa.user_id
                 END) AS completed_students
             FROM peer_assign AS pa
+            INNER JOIN users AS u
+                ON u.user_id = pa.user_id
+                AND u.registration_type != 'withdrawn'
             LEFT JOIN (
                 SELECT
                     gd.gd_user_id AS user_id,
@@ -5430,8 +5545,9 @@ AND gc_id IN (
         return $return;
     }
 
-    public function existsThread($thread_id) {
-        $this->course_db->query("SELECT 1 FROM threads where deleted = false AND id = ?", [$thread_id]);
+    public function existsThread($thread_id, bool $show_deleted = false) {
+        $query = "SELECT 1 FROM threads WHERE id = ?" . ($show_deleted ? "" : " AND deleted = false");
+        $this->course_db->query($query, [$thread_id]);
         $result = $this->course_db->rows();
         return count($result) > 0;
     }
@@ -6557,6 +6673,8 @@ AND gc_id IN (
               g_min_grading_group AS min_grading_group,
               g_syllabus_bucket AS syllabus_bucket,
               g_allow_custom_marks AS allow_custom_marks,
+              g_use_custom_grading_order AS custom_sort,
+              g_enable_custom_sort AS enable_custom_sort,
               g_allowed_minutes AS allowed_minutes,
               eg.*,
               gamo.*,
@@ -7310,7 +7428,9 @@ AND gc_id IN (
                     DateUtils::dateTimeToString($gradeable->getGradeReleasedDate()) : null,
             $gradeable->getMinGradingGroup(),
             $gradeable->getSyllabusBucket(),
-            $gradeable->getAllowCustomMarks()
+            $gradeable->getAllowCustomMarks(),
+            $gradeable->getCustomSort(),
+            $gradeable->getEnableCustomSort()
         ];
         $this->course_db->query(
             "
@@ -7327,8 +7447,10 @@ AND gc_id IN (
               g_grade_released_date,
               g_min_grading_group,
               g_syllabus_bucket,
-              g_allow_custom_marks)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              g_allow_custom_marks,
+              g_use_custom_grading_order,
+              g_enable_custom_sort)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             $params
         );
         if ($gradeable->getType() === GradeableType::ELECTRONIC_FILE) {
@@ -7351,6 +7473,7 @@ AND gc_id IN (
                 $gradeable->canStudentDownload(),
                 $gradeable->isStudentSubmit(),
                 $gradeable->hasDueDate(),
+                $gradeable->hasReleaseDate(),
                 $gradeable->getAutogradingConfigPath(),
                 $gradeable->getLateDays(),
                 $gradeable->isLateSubmissionAllowed(),
@@ -7387,6 +7510,7 @@ AND gc_id IN (
                   eg_student_download,
                   eg_student_submit,
                   eg_has_due_date,
+                  eg_has_release_date,
                   eg_config_path,
                   eg_late_days,
                   eg_allow_late_submission,
@@ -7403,7 +7527,7 @@ AND gc_id IN (
                   eg_depends_on,
                   eg_depends_on_points
                   )
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 $params
             );
             $params = [
@@ -7502,6 +7626,8 @@ AND gc_id IN (
                 $gradeable->getMinGradingGroup(),
                 $gradeable->getSyllabusBucket(),
                 $gradeable->getAllowCustomMarks(),
+                $gradeable->getCustomSort(),
+                $gradeable->getEnableCustomSort(),
                 $gradeable->getId()
             ];
             $this->course_db->query(
@@ -7518,7 +7644,9 @@ AND gc_id IN (
                   g_grade_released_date=?,
                   g_min_grading_group=?,
                   g_syllabus_bucket=?,
-                  g_allow_custom_marks=?
+                  g_allow_custom_marks=?,
+                  g_use_custom_grading_order=?,
+                  g_enable_custom_sort=?
                 WHERE g_id=?",
                 $params
             );
@@ -7640,7 +7768,84 @@ AND gc_id IN (
         $this->updateGradeableComponents($gradeable);
     }
 
+    /**
+     * @return array<string, int>
+     */
+    public function getCustomGradingOrder(string $gradeable_id): array {
+        $this->course_db->query(
+            "
+            SELECT user_id, team_id, sort_order
+            FROM gradeable_custom_grading_order
+            WHERE g_id = ?
+            ORDER BY sort_order
+            ",
+            [$gradeable_id]
+        );
 
+        $order = [];
+
+        foreach ($this->course_db->rows() as $row) {
+            $submitter_id = $row['user_id'] ?? $row['team_id'];
+            $order[$submitter_id] = (int) $row['sort_order'];
+        }
+
+        return $order;
+    }
+
+    public function clearCustomGradingOrder(string $gradeable_id): void {
+        $this->course_db->query(
+            "
+            DELETE FROM gradeable_custom_grading_order
+            WHERE g_id = ?
+            ",
+            [$gradeable_id]
+        );
+    }
+
+    /**
+     * @param array<int, string> $ordered_submitter_ids
+     */
+    public function replaceCustomGradingOrder(
+        string $gradeable_id,
+        array $ordered_submitter_ids,
+        bool $is_team
+    ): void {
+        $this->course_db->beginTransaction();
+
+        try {
+            $this->clearCustomGradingOrder($gradeable_id);
+
+            if (count($ordered_submitter_ids) > 0) {
+                $submitter_column = $is_team ? 'team_id' : 'user_id';
+
+                $placeholders = [];
+                $params = [];
+                foreach ($ordered_submitter_ids as $sort_order => $submitter_id) {
+                    $placeholders[] = '(?, ?, ?)';
+                    $params[] = $gradeable_id;
+                    $params[] = $submitter_id;
+                    $params[] = $sort_order;
+                }
+
+                $this->course_db->query(
+                    "
+                    INSERT INTO gradeable_custom_grading_order (
+                        g_id,
+                        {$submitter_column},
+                        sort_order
+                    )
+                    VALUES " . implode(', ', $placeholders),
+                    $params
+                );
+            }
+
+            $this->course_db->commit();
+        }
+        catch (DatabaseException $db_exception) {
+            $this->course_db->rollback();
+            throw $db_exception;
+        }
+    }
     /**
      * Removes the provided mark ids from the marks assigned to a graded component
      *
@@ -8292,8 +8497,11 @@ AND gc_id IN (
         return $this->course_db->rows();
     }
 
-    public function getPastQueue() {
-
+    /**
+     * @param string|null $user_id only return this user's entries, or everyone's when null
+     */
+    public function getPastQueue(?string $user_id = null) {
+        $user_filter = $user_id === null ? "" : "AND queue.user_id = ?";
         $query = "
         SELECT Row_number()
             OVER (ORDER BY time_out DESC, time_in DESC),
@@ -8338,11 +8546,15 @@ AND gc_id IN (
             )
             AS h1
             ON queue.user_id = h1.uid AND queue.queue_code = h1.qc
-            WHERE time_in > ? AND current_state IN ('done')
+            WHERE time_in > ? AND current_state IN ('done') {$user_filter}
             ORDER BY row_number
         ";
         $current_date = $this->core->getDateTimeNow()->format('Y-m-d');
-        $this->course_db->query($query, [$current_date, $current_date, $current_date]);
+        $params = [$current_date, $current_date, $current_date];
+        if ($user_id !== null) {
+            $params[] = $user_id;
+        }
+        $this->course_db->query($query, $params);
         return $this->course_db->rows();
     }
 
@@ -8691,7 +8903,8 @@ WHERE current_state IN
             helper.user_email AS helper_email,
             helper.user_email_secondary AS helper_email_secondary,
             helper.user_email_secondary_notify AS helper_email_secondary_notify,
-            helper.user_group AS helper_group
+            helper.user_group AS helper_group,
+            helper.user_pronouns AS helper_pronouns
         FROM queue LEFT JOIN users helper ON helper.user_id = queue.help_started_by
         WHERE queue.user_id = ? AND queue.current_state IN ('waiting','being_helped')
         ";

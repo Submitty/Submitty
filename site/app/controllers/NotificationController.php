@@ -88,7 +88,10 @@ class NotificationController extends AbstractController {
         $url = Notification::getUrl($this->core, $metadata);
 
         $thread_id = Notification::getThreadIdIfExists($metadata);
-        if ($thread_id !== null && $thread_id > 0 && !$this->core->getQueries()->existsThread((string) $thread_id)) {
+        $show_deleted = $this->core->getUser()->accessGrading()
+            && isset($_COOKIE['show_deleted'])
+            && $_COOKIE['show_deleted'] === "1";
+        if ($thread_id !== null && $thread_id > 0 && !$this->core->getQueries()->existsThread((string) $thread_id, $show_deleted)) {
             $this->core->addErrorMessage("The content for this notification has been deleted or is no longer available.");
             return new RedirectResponse($this->core->buildCourseUrl());
         }
@@ -113,7 +116,7 @@ class NotificationController extends AbstractController {
     /**
      * @return JsonResponse
      */
-    #[Route("/courses/{_semester}/{_course}/notifications/seen")]
+    #[Route("/courses/{_semester}/{_course}/notifications/seen", methods: ["POST"])]
     public function markAllNotificationsAsSeen() {
         $this->core->getQueries()->markNotificationAsSeen($this->core->getUser()->getId(), -1);
         return JsonResponse::getSuccessResponse(['success' => true]);

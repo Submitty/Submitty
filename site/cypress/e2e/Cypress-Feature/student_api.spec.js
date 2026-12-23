@@ -65,7 +65,7 @@ describe('Tests cases for the Student API', () => {
                 expect(data_string).to.contain('test_cases');
                 // CI doesn't have grades
                 // Requires VCS Subdirectory gradeable to be graded
-                if (Cypress.env('run_area') !== 'CI') {
+                if (Cypress.expose('run_area') !== 'CI') {
                     const python_test = {
                         name: 'Python test',
                         details: 'python3 *.py',
@@ -182,7 +182,7 @@ describe('Tests cases for the Student API', () => {
                 expect(data.subdirectory_vcs_homework.due_date.timezone_type).equal(3);
                 expect(data.subdirectory_vcs_homework.due_date.timezone).equal('America/New_York');
                 expect(data.subdirectory_vcs_homework.gradeable_type).equal('Electronic File');
-                expect(data.subdirectory_vcs_homework.vcs_repository).equal(`http://localhost/git/${getCurrentSemester()}/sample/subdirectory_vcs_homework/student`);
+                expect(data.subdirectory_vcs_homework.vcs_repository).equal(`${Cypress.config('baseUrl')}/git/${getCurrentSemester()}/sample/subdirectory_vcs_homework/student`);
                 expect(data.subdirectory_vcs_homework.vcs_subdirectory).equal('src');
 
                 // Open homework

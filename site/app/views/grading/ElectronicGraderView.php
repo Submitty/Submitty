@@ -418,8 +418,8 @@ HTML;
         foreach ($users as $user => $details) {
             $given_name = htmlspecialchars($details["given_name"]);
             $family_name = htmlspecialchars($details["family_name"]);
-            $upload_timestamp = $details["upload_time"];
-            $submit_timestamp = $details["submit_time"];
+            $upload_timestamp = htmlspecialchars($details["upload_time"]);
+            $submit_timestamp = htmlspecialchars($details["submit_time"]);
             $filepath = htmlspecialchars($details["file"]);
 
             $return .= <<<HTML
@@ -1066,12 +1066,14 @@ HTML;
         $isPeerSolutions = $gradeable->getPeerSolutions();
         $isPeerDiscussion = $gradeable->getPeerDiscussion();
         $is_peer_grader = false;
+        $isPeerParticipationPanel = false;
         // WIP: Replace this logic when there is a definitive way to get my peer-ness
         // If this is a peer gradeable but I am not allowed to view the peer panel, then I must be a peer.
         if ($gradeable->hasPeerComponent()) {
             if ($this->core->getUser()->getGroup() !== 4) {
                 $isPeerPanel = true;
                 $isStudentInfoPanel = true;
+                $isPeerParticipationPanel = true;
             }
             else {
                 $isPeerPanel = false;
@@ -1109,11 +1111,11 @@ HTML;
         // if this is a withdrawn student, we should display it first
         if (!$gradeable->isTeamAssignment() && $graded_gradeable->getSubmitter()->getUser()->getRegistrationType() === "withdrawn") {
             $error_message = [
-                "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                "color" => "var(--standard-red-orange)",
                 "message" => "Withdrawn Student"
             ];
         }
-        if ($graded_gradeable->hasOverriddenGrades()) {
+        if (!$is_peer_grader && $graded_gradeable->hasOverriddenGrades()) {
             $total_possible = $gradeable->getAutogradingConfig()->getTotalNonExtraCredit() + $gradeable->getManualGradingPoints();
             $overridden_message = "Overridden grades: " . $graded_gradeable->getTotalScore() . " / " . $total_possible;
             $overridden_comment = trim($graded_gradeable->getOverriddenComment());
@@ -1121,20 +1123,20 @@ HTML;
                 $overridden_message .= " (Reason: " . $overridden_comment . ")";
             }
             $error_message = [
-                "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                "color" => "var(--standard-tangerine-yellow)",
                 "message" => $overridden_message
             ];
         }
         elseif ($graded_gradeable->getAutoGradedGradeable()->getActiveVersion() === LateDayInfo::STATUS_NO_ACTIVE_VERSION) {
             if ($graded_gradeable->getAutoGradedGradeable()->hasSubmission()) {
                 $error_message = [
-                    "color" => "var(--standard-creamsicle-orange)", // mango orange
+                    "color" => "var(--standard-red-orange)",
                     "message" => "Cancelled Submission"
                 ];
             }
             else {
                 $error_message = [
-                    "color" => "var(--standard-light-pink)", // lipstick pink (purple)
+                    "color" => "var(--standard-red-orange)",
                     "message" => "No Submission"
                 ];
             }
@@ -1154,14 +1156,14 @@ HTML;
             }
             else {
                 $error_message = [
-                    "color" => "var(--standard-red-orange)", // fire engine red
+                    "color" => "var(--standard-red-orange)",
                     "message" => "Bad Submission (No valid submission available)"
                 ];
             }
         }
         elseif ($late_status === LateDayInfo::STATUS_LATE) {
             $error_message = [
-                "color" => "var(--standard-medium-orange)", // fire engine red
+                "color" => "var(--standard-tangerine-yellow)",
                 "message" => "Late Submission (Using one or more late days)"
             ];
         }
@@ -1176,7 +1178,7 @@ HTML;
             // This would be more dynamic if $display_version_instance included an expected number, requires more database changes
             if ($pattern_match_flag === true) {
                 $error_message = [
-                    "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                    "color" => "var(--standard-tangerine-yellow)",
                     "message" => "Multiple files within submissions"
                 ];
             }
@@ -1204,7 +1206,8 @@ HTML;
                 $isGradeInquiryPanel,
                 $gradeable->getAutogradingConfig()->isNotebookGradeable(),
                 $error_message['color'],
-                $error_message['message']
+                $error_message['message'],
+                $isPeerParticipationPanel
             );
 
             $return .= <<<HTML
@@ -1244,6 +1247,10 @@ HTML;
         if ($isPeerPanel) {
             $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderPeerPanel', $graded_gradeable, $display_version);
             $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderPeerEditMarksPanel', $graded_gradeable);
+        }
+        if ($isPeerParticipationPanel) {
+            $anonymize = $anon_mode || $blind_grading !== 'unblind';
+            $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderPeerParticipationPanel', $graded_gradeable, $anonymize);
         }
         if ($isDiscussionPanel) {
             $return .= $this->core->getOutput()->renderTemplate(['grading', 'ElectronicGrader'], 'renderDiscussionForum', $graded_gradeable->getGradeable()->getDiscussionThreadId(), $graded_gradeable->getSubmitter(), $graded_gradeable->getGradeable()->isTeamAssignment());
@@ -1400,7 +1407,7 @@ HTML;
         ]);
     }
 
-    public function renderGradingPanelHeader(bool $isPeerPanel, bool $isPeerGrader, bool $isPeerAutograding, bool $isPeerRubric, bool $isPeerFiles, bool $isPeerSolutions, bool $isPeerDiscussion, bool $isStudentInfoPanel, bool $isDiscussionPanel, bool $isGradeInquiryPanel, bool $is_notebook, string $error_color, string $error_message): string {
+    public function renderGradingPanelHeader(bool $isPeerPanel, bool $isPeerGrader, bool $isPeerAutograding, bool $isPeerRubric, bool $isPeerFiles, bool $isPeerSolutions, bool $isPeerDiscussion, bool $isStudentInfoPanel, bool $isDiscussionPanel, bool $isGradeInquiryPanel, bool $is_notebook, string $error_color, string $error_message, bool $isPeerParticipationPanel): string {
         return $this->core->getOutput()->renderTwigTemplate("grading/electronic/GradingPanelHeader.twig", [
             'isPeerPanel' => $isPeerPanel,
             'isPeerGrader' => $isPeerGrader,
@@ -1415,7 +1422,8 @@ HTML;
             'is_notebook' => $is_notebook,
             "student_grader" => $this->core->getUser()->getGroup() === User::GROUP_STUDENT,
             "error_color" => $error_color,
-            "error_message" => $error_message
+            "error_message" => $error_message,
+            'isPeerParticipationPanel' => $isPeerParticipationPanel
         ]);
     }
 
@@ -1574,6 +1582,11 @@ HTML;
                     $is_pdf = $graded_gradeable->getGradeable()->isPdfUpload();
                     $is_blind = $graded_gradeable->getGradeable()->getLimitedAccessBlind() === 2;
 
+                    // Peer graders and blind limited access graders don't get metadata files that can record who submitted
+                    if (($is_restricted_peer_grader || ($is_limited_access_grader && $is_blind)) && in_array($file['name'], FileUtils::BLIND_GRADER_HIDDEN_FILES, true)) {
+                        continue;
+                    }
+
                     if (!$skipping && !($is_limited_access_grader && ($is_pdf || $is_blind) && $file['name'] === 'upload.pdf')) {
                         if ($start_dir_name === "submissions") {
                             $file["path"] = $this->setAnonPath($file["path"], $graded_gradeable->getGradeableId());
@@ -1642,7 +1655,6 @@ HTML;
         $this->core->getOutput()->addInternalJs(FileUtils::joinPaths('pdfjs', 'pdf.min.mjs'), 'vendor');
         $this->core->getOutput()->addInternalJs(FileUtils::joinPaths('pdfjs', 'pdf_viewer.mjs'), 'vendor');
         $this->core->getOutput()->addInternalJs(FileUtils::joinPaths('pdfjs', 'pdf.worker.min.mjs'), 'vendor');
-        $this->core->getOutput()->addInternalJs(FileUtils::joinPaths('pdf', 'PDFAnnotateEmbedded.js'), 'js');
         $this->core->getOutput()->addInternalCss('details.css');
 
         return $this->core->getOutput()->renderTwigTemplate("grading/electronic/SubmissionPanel.twig", [
@@ -1770,7 +1782,7 @@ HTML;
         $version_conflict = $graded_gradeable->getAutoGradedGradeable()->getActiveVersion() !== $display_version;
         $has_active_version = $graded_gradeable->getAutoGradedGradeable()->hasActiveVersion();
         $has_submission = $graded_gradeable->getAutoGradedGradeable()->hasSubmission();
-        $has_overridden_grades = $graded_gradeable->hasOverriddenGrades();
+        $has_overridden_grades = !$is_peer_grader && $graded_gradeable->hasOverriddenGrades();
         $show_clear_conflicts = false;
         $active_version = $graded_gradeable->getAutoGradedGradeable()->getActiveVersion();
         $ta_graded_gradeable = $graded_gradeable->getTaGradedGradeable();
@@ -2002,6 +2014,91 @@ HTML;
                 "active_version" => $active_version
             ]
         );
+    }
+
+    /**
+     * Render the Peer Participation panel
+     *
+     * @param GradedGradeable $graded_gradeable
+     * @param bool $anonymize Show anonymous IDs instead of real user IDs
+     * @return string
+     */
+    public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable, bool $anonymize = false): string {
+        $submitter = $graded_gradeable->getSubmitter();
+        $entries = [];
+        $ungraded = [];
+        $assigned_count = 0;
+        $graded_count = 0;
+        $partial_count = 0;
+        $peer_component_count = count(array_filter(
+            $graded_gradeable->getGradeable()->getComponents(),
+            fn ($component) => $component->isPeerComponent()
+        ));
+        if (!$submitter->isTeam()) {
+            $gradeable_id = $graded_gradeable->getGradeable()->getId();
+            $participation = $this->core->getQueries()->getPeerParticipationForGrader(
+                $submitter->getId(),
+                $gradeable_id
+            );
+            // Students this student was assigned to peer grade but has not graded anything for
+            $graded_ids = array_map('strval', array_keys($participation));
+            $assigned_ids = array_values(array_unique($this->core->getQueries()->getPeerAssignment($gradeable_id, $submitter->getId())));
+            $ungraded_ids = array_values(array_diff($assigned_ids, $graded_ids));
+            sort($ungraded_ids);
+            $assigned_count = count($assigned_ids);
+            // A student only counts as graded once every peer component has been graded
+            foreach ($assigned_ids as $assigned_id) {
+                if (isset($participation[$assigned_id])) {
+                    if (count($participation[$assigned_id]['components']) >= $peer_component_count) {
+                        $graded_count++;
+                    }
+                    else {
+                        $partial_count++;
+                    }
+                }
+            }
+
+            $user_ids = array_merge($graded_ids, $ungraded_ids);
+            if ($user_ids !== []) {
+                // One batched query for both modes
+                $anon_ids = $this->core->getQueries()->getAnonId($user_ids, $gradeable_id);
+                $grade_url = $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'grade']);
+                $student_link = static function (string $user_id) use ($anon_ids, $anonymize, $grade_url): array {
+                    $anon_id = $anon_ids[$user_id] ?? null;
+                    return [
+                        'display_id' => $anonymize ? ($anon_id ?? 'Unknown') : $user_id,
+                        'grade_url' => $anon_id !== null
+                            ? $grade_url . '?' . http_build_query(['who_id' => $anon_id])
+                            : null,
+                    ];
+                };
+                foreach ($participation as $user_id => $data) {
+                    $graded_id = (string) $user_id;
+                    // A student can have graded someone who was later unassigned from them
+                    $entries[] = array_merge($data, $student_link($graded_id), [
+                        'assigned' => in_array($graded_id, $assigned_ids, true),
+                        'fully_graded' => count($data['components']) >= $peer_component_count,
+                    ]);
+                }
+                foreach ($ungraded_ids as $user_id) {
+                    $ungraded[] = $student_link($user_id);
+                }
+                if ($anonymize) {
+                    $by_display_id = static fn (array $a, array $b): int => strcmp($a['display_id'], $b['display_id']);
+                    usort($entries, $by_display_id);
+                    usort($ungraded, $by_display_id);
+                }
+            }
+        }
+        return $this->core->getOutput()->renderTwigTemplate("grading/electronic/PeerParticipationPanel.twig", [
+            'participation' => $entries,
+            'ungraded' => $ungraded,
+            'assigned_count' => $assigned_count,
+            'graded_count' => $graded_count,
+            'partial_count' => $partial_count,
+            'peer_component_count' => $peer_component_count,
+            'is_team' => $submitter->isTeam()
+        ]);
     }
 
     /**

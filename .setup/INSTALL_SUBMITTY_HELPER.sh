@@ -109,16 +109,23 @@ EOF
 
 preserve_files_backup
 
-# check optional argument
-if [[ "$#" -ge 1 && "$1" != "test" && "$1" != "clean" && "$1" != "test_rainbow"
-       && "$1" != "skip_web_restart" && "$1" != "disable_shipper_worker" ]]; then
+# check optional arguments
+CLEAN=0
+QUICK=0
+TEST=0
+TEST_RAINBOW=0
+SKIP_WEB_RESTART=0
+DISABLE_SHIPPER_WORKER=0
+TEST_CASES=()
+
+print_usage() {
     echo -e "Usage:"
     echo -e "   ./INSTALL_SUBMITTY.sh"
     echo -e "   ./INSTALL_SUBMITTY.sh clean quick"
     echo -e "   ./INSTALL_SUBMITTY.sh clean test"
     echo -e "   ./INSTALL_SUBMITTY.sh clean skip_web_restart"
-    echo -e "   ./INSTALL_SUBMITTY.sh clear test  <test_case_1>"
-    echo -e "   ./INSTALL_SUBMITTY.sh clear test  <test_case_1> ... <test_case_n>"
+    echo -e "   ./INSTALL_SUBMITTY.sh clean test  <test_case_1>"
+    echo -e "   ./INSTALL_SUBMITTY.sh clean test  <test_case_1> ... <test_case_n>"
     echo -e "   ./INSTALL_SUBMITTY.sh test"
     echo -e "   ./INSTALL_SUBMITTY.sh test  <test_case_1>"
     echo -e "   ./INSTALL_SUBMITTY.sh test  <test_case_1> ... <test_case_n>"
@@ -126,7 +133,32 @@ if [[ "$#" -ge 1 && "$1" != "test" && "$1" != "clean" && "$1" != "test_rainbow"
     echo -e "   ./INSTALL_SUBMITTY.sh skip_web_restart"
     echo -e "   ./INSTALL_SUBMITTY.sh disable_shipper_worker"
     exit 1
-fi
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        clean)
+            CLEAN=1 ;;
+        quick)
+            QUICK=1 ;;
+        test)
+            TEST=1 ;;
+        test_rainbow)
+            TEST_RAINBOW=1 ;;
+        skip_web_restart)
+            SKIP_WEB_RESTART=1 ;;
+        disable_shipper_worker)
+            DISABLE_SHIPPER_WORKER=1 ;;
+        *)
+            # check for test case names after "test"
+            if [[ "${TEST}" -eq 1 ]]; then
+                TEST_CASES+=("$arg")
+            else
+                print_usage
+            fi
+            ;;
+    esac
+done
 
 ########################################################################################################################
 ########################################################################################################################
@@ -155,6 +187,23 @@ if [ $? -eq 1 ]; then
 fi
 set -e
 
+########################################################################################################################
+########################################################################################################################
+# UPDATE PYTHON AND SOURCE SUBMITTY VIRTUAL ENVIRONMENT
+
+if [[ "${CLEAN}" -eq 1 ]]; then
+    rm -rf "${SUBMITTY_INSTALL_DIR}/venv"
+fi
+
+/bin/bash "${SUBMITTY_REPOSITORY}/.setup/update_python.sh"
+
+source "${SUBMITTY_INSTALL_DIR}/venv/bin/activate"
+
+
+################################################################################################################
+################################################################################################################
+# RUN THE SYSTEM AND DATABASE MIGRATIONS
+
 if [ "${IS_WORKER}" == 0 ]; then
     bash "${SUBMITTY_REPOSITORY}/.setup/install_submitty/install_migrator.sh" "config=${SUBMITTY_CONFIG_DIR:?}"
 fi
@@ -168,14 +217,12 @@ echo -e "Install python_submitty_utils"
 rsync -rtz "${SUBMITTY_REPOSITORY}/python_submitty_utils" "${SUBMITTY_INSTALL_DIR}"
 pushd "${SUBMITTY_INSTALL_DIR}/python_submitty_utils"
 
-pip3 install .
-# Setting the permissions are necessary as pip uses the umask of the user/system, which
-# affects the other permissions (which ideally should be o+rx, but Submitty sets it to o-rwx).
-# This gets run here in case we make any python package changes.
-find /usr/local/lib/python*/dist-packages -type d -exec chmod 755 {} +
-find /usr/local/lib/python*/dist-packages -type f -exec chmod 755 {} +
-find /usr/local/lib/python*/dist-packages -type f -name '*.py*' -exec chmod 644 {} +
-find /usr/local/lib/python*/dist-packages -type f -name '*.pth' -exec chmod 644 {} +
+(umask 022 && pip3 install .)
+
+# sometimes, pip will set the permissions incorrectly, depending on what they were previously
+# this ensures that the directory & contents are always installed with the correct permissions
+find "${SUBMITTY_INSTALL_DIR}/venv/lib/"python3*/site-packages/submitty_utils -type d -exec chmod 755 {} \;
+find "${SUBMITTY_INSTALL_DIR}/venv/lib/"python3*/site-packages/submitty_utils -type f -exec chmod 644 {} \;
 
 popd > /dev/null
 
@@ -194,7 +241,16 @@ python3 "${SUBMITTY_REPOSITORY}/.setup/generate_configs.py" ${COMMAND}
 python3 "${SUBMITTY_REPOSITORY}/.setup/set_config_permissions.py" ${COMMAND}
 python3 "${SUBMITTY_REPOSITORY}/.setup/validate_configs.py" ${COMMAND}
 
-/bin/bash "${SUBMITTY_REPOSITORY}/.setup/install_submitty/setup_directories.sh" "$@" "config=${SUBMITTY_CONFIG_DIR:?}"
+SETUP_ARGS=()
+if [[ "${CLEAN}" -eq 1 ]]; then
+    SETUP_ARGS+=("clean")
+    if [[ "${QUICK}" -eq 1 ]]; then
+        SETUP_ARGS+=("quick")
+    fi
+fi
+
+/bin/bash "${SUBMITTY_REPOSITORY}/.setup/install_submitty/setup_directories.sh" \
+    "${SETUP_ARGS[@]}" "config=${SUBMITTY_CONFIG_DIR:?}"
 
 ########################################################################################################################
 ########################################################################################################################
@@ -343,6 +399,12 @@ fi
 # COPY VARIOUS SCRIPTS USED BY INSTRUCTORS AND SYS ADMINS FOR COURSE ADMINISTRATION
 
 bash "${SUBMITTY_REPOSITORY}/.setup/install_submitty/install_bin.sh" "config=${SUBMITTY_CONFIG_DIR:?}"
+
+# some Python scripts used by submitty and COURSE_BUILDERS_GROUP (course admins)
+# use the global Submitty venv at ${SUBMITTY_INSTALL_DIR}/venv
+while IFS= read -r -d '' f; do
+ replace_fillin_variables "$f"
+done < <(find "${SUBMITTY_INSTALL_DIR}"/bin "${SUBMITTY_INSTALL_DIR}"/sbin -type f -name '*.py' -print0)
 
 # build the helper program for strace output and restrictions by system call categories
 g++ "${SUBMITTY_INSTALL_DIR}/src/grading/system_call_check.cpp" -o "${SUBMITTY_INSTALL_DIR}/bin/system_call_check.out"
@@ -601,7 +663,7 @@ done
 if [ "${IS_WORKER}" == 0 ]; then
     # Stop all workers on remote machines
     echo -e -n "Stopping all remote machine workers...\n"
-    sudo -H -u "${DAEMON_USER}" python3 "${SUBMITTY_INSTALL_DIR}/sbin/shipper_utils/systemctl_wrapper.py" stop --target perform_on_all_workers
+    sudo -H -u "${DAEMON_USER}" "${SUBMITTY_INSTALL_DIR}/venv/bin/python3" "${SUBMITTY_INSTALL_DIR}/sbin/shipper_utils/systemctl_wrapper.py" stop --target perform_on_all_workers
     echo -e "done"
 fi
 
@@ -692,7 +754,7 @@ fi
 # errors, and delete them from the table.  A maximum of 10,000 email
 # receipts will be deleted.
 if [ "${IS_WORKER}" == 0 ]; then
-    "${SUBMITTY_INSTALL_DIR}/sbin/cleanup_old_email.py" 360 10000
+    python3 "${SUBMITTY_INSTALL_DIR}/sbin/cleanup_old_email.py" 360 10000
 fi
 
 #############################################################################
@@ -700,7 +762,7 @@ fi
 
 # Deletes all expired sessions from the main Submitty database
 if [ "${IS_WORKER}" == 0 ]; then
-    "${SUBMITTY_INSTALL_DIR}/sbin/delete_expired_sessions.py"
+    python3 "${SUBMITTY_INSTALL_DIR}/sbin/delete_expired_sessions.py"
 fi
 
 #############################################################################
@@ -728,7 +790,7 @@ fi
 
 # Restart php-fpm and apache
 if [ "${IS_WORKER}" == 0 ]; then
-    if [[ "$#" == 0 || ("$#" == 1 && "$1" != "skip_web_restart") || ("$#" -ge 2  && ("$1" != "skip_web_restart" && "$2" != "skip_web_restart")) ]]; then
+    if [[ "${SKIP_WEB_RESTART}" -eq 0 ]]; then
         PHP_VERSION=$(php -r 'print PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
         echo -n "restarting php${PHP_VERSION}-fpm..."
         systemctl restart "php${PHP_VERSION}-fpm"
@@ -765,7 +827,7 @@ done
 # INSTALL TEST SUITE if not in worker mode
 if [ "${IS_WORKER}" == 0 ]; then
     # one optional argument installs & runs test suite
-    if [[ "$#" -ge 1 && "$1" == "test" ]]; then
+    if [[ "${TEST}" -eq 1 ]]; then
 
         # copy the directory tree and replace variables
         echo -e "Install Autograding Test Suite..."
@@ -777,10 +839,8 @@ if [ "${IS_WORKER}" == 0 ]; then
 
         echo -e "\nRun Autograding Test Suite...\n"
 
-        # pop the first argument from the list of command args
-        shift
         # pass any additional command line arguments to the run test suite
-        python3 "${SUBMITTY_INSTALL_DIR}/test_suite/integrationTests/run.py" "$@"
+        python3 "${SUBMITTY_INSTALL_DIR}/test_suite/integrationTests/run.py" "${TEST_CASES[@]}"
 
         echo -e "\nCompleted Autograding Test Suite\n"
     fi
@@ -792,7 +852,7 @@ fi
 # INSTALL RAINBOW GRADES TEST SUITE if not in worker mode
 if [ "${IS_WORKER}" == 0 ]; then
     # one optional argument installs & runs test suite
-    if [[ "$#" -ge 1 && "$1" == "test_rainbow" ]]; then
+    if [[ "${TEST_RAINBOW}" -eq 1 ]]; then
 
         # copy the directory tree and replace variables
         echo -e "Install Rainbow Grades Test Suite..."
@@ -805,12 +865,9 @@ if [ "${IS_WORKER}" == 0 ]; then
         rainbow_counter=0
         rainbow_total=0
 
-        # pop the first argument from the list of command args
-        shift
-        # pass any additional command line arguments to the run test suite
         rainbow_total=$((rainbow_total+1))
         set +e
-        python3 "${SUBMITTY_INSTALL_DIR}/test_suite/rainbowGrades/test_sample.py"  "$@"
+        python3 "${SUBMITTY_INSTALL_DIR}/test_suite/rainbowGrades/test_sample.py"
 
         if [[ "$?" -ne 0 ]]; then
             echo -e "\n[ FAILED ] sample test\n"
@@ -828,10 +885,12 @@ fi
 ################################################################################################################
 # confirm permissions on the repository (to allow push updates from primary to worker)
 if [ "${IS_WORKER}" == 1 ]; then
-    # the supervisor user/group must have write access on the worker machine
-    echo -e -n "Update/confirm worker repository permissions"
-    chgrp -R "${SUPERVISOR_USER}" "${SUBMITTY_REPOSITORY}"
-    chmod -R g+rw "${SUBMITTY_REPOSITORY}"
+    if [ "${IS_VAGRANT}" == 0 ]; then
+        # the supervisor user/group must have write access on the worker machine
+        echo -e -n "Update/confirm worker repository permissions"
+        chgrp -R "${SUPERVISOR_USER}" "${SUBMITTY_REPOSITORY}"
+        chmod -R g+rw "${SUBMITTY_REPOSITORY}"
+    fi
 else
     if [ "${IS_VAGRANT}" == 0 ]; then
         # in order to update the submitty source files on the worker machines
@@ -845,15 +904,15 @@ else
     echo -e -n "Update worker machines software and install docker images on all machines\n\n"
     # note: unbuffer the output (python3 -u), since installing docker images takes a while
     #       and we'd like to watch the progress
-    sudo -H -u "${DAEMON_USER}" python3 -u "${SUBMITTY_INSTALL_DIR}/sbin/shipper_utils/update_and_install_workers.py"
+    sudo -H -u "${DAEMON_USER}" "${SUBMITTY_INSTALL_DIR}/venv/bin/python3" -u "${SUBMITTY_INSTALL_DIR}/sbin/shipper_utils/update_and_install_workers.py"
     echo -e -n "Done updating workers and installing docker images\n\n"
 
-    if [[ "$#" -ge 1 && "$1" == "disable_shipper_worker" ]]; then
+    if [[ "${DISABLE_SHIPPER_WORKER}" -eq 1 ]]; then
         echo -e -n "WARNING: Autograding shipper and worker are disabled\n\n"
     else
         # Restart the shipper & workers
         echo -e -n "Restart shipper & workers\n\n"
-        python3 -u "${SUBMITTY_INSTALL_DIR}/sbin/restart_shipper_and_all_workers.py"
+        "${SUBMITTY_INSTALL_DIR}/venv/bin/python3" -u "${SUBMITTY_INSTALL_DIR}/sbin/restart_shipper_and_all_workers.py"
         echo -e -n "Done restarting shipper & workers\n\n"
     fi
 

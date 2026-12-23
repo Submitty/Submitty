@@ -8,7 +8,7 @@
    removeMessagePopup validateHtml togglePageDetails copyToClipboard downloadCSV setFolderRelease
    newEditCourseMaterialsForm newEditCourseMaterialsFolderForm newUploadCourseMaterialsForm newUploadBanner newUploadImagesForm
    newOverwriteCourseMaterialForm newDeleteCourseMaterialForm displayCloseSubmissionsWarning newDeleteGradeableForm
-   markAllViewed closePopup */
+   markAllViewed closePopup submitPostForm */
 /* global csrfToken my_window:writable file_path:writable updateBulkProgress icon:writable detectColorScheme
    createArray readPrevious disableFullUpdate registerSelect2Widget, displayErrorMessage, displaySuccessMessage, displayWarningMessage */
 /// /////////Begin: Removed redundant link in breadcrumbs////////////////////////
@@ -168,6 +168,27 @@ function displayCloseSubmissionsWarning(form_action, gradeable_name) {
     form.css('display', 'block');
     captureTabInModal('close-submissions-form');
     form.find('.form-body').scrollTop(0);
+}
+
+/**
+ * Navigates to a URL that changes state by submitting a hidden POST form with the CSRF token.
+ *
+ * @param {string} url
+ */
+function submitPostForm(url) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.style.display = 'none';
+
+    const csrfInput = document.createElement('input');
+    csrfInput.type = 'hidden';
+    csrfInput.name = 'csrf_token';
+    csrfInput.value = csrfToken;
+    form.appendChild(csrfInput);
+
+    document.body.appendChild(form);
+    form.submit();
 }
 
 function newDeleteCourseMaterialForm(id, file_name, str_id = null) {
@@ -1147,6 +1168,7 @@ function resizeFrame(id, max_height = 500, force_height = -1) {
     let img = undefined;
     const visible = $(`iframe#${id}`).is(':visible');
     img = $(`iframe#${id}`).contents().find('img');
+    // eslint-disable-next-line no-useless-assignment
     let height = 0;
     if ($(`iframe#${id}`).contents().find('html').length !== 0) {
         $(`iframe#${id}`).contents().find('html').css('height', 'inherit');
@@ -1308,6 +1330,7 @@ function updateGradeOverride() {
         cache: false,
         contentType: false,
         success: function (data) {
+            // eslint-disable-next-line no-useless-assignment
             let json = {};
             try {
                 json = JSON.parse(data);
@@ -1342,6 +1365,7 @@ function loadOverriddenGrades(g_id) {
     $.ajax({
         url: url,
         success: function (data) {
+            // eslint-disable-next-line no-useless-assignment
             let json = {};
             try {
                 json = JSON.parse(data);

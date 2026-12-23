@@ -160,6 +160,12 @@ class Gradeable extends AbstractModel {
      * @var int The number of peers each student will be graded by */
     protected $peer_grade_set = 0;
     /** @prop
+     * @var bool if this gradeable uses a custom grading order */
+    protected $custom_sort = false;
+    /** @prop
+     * @var bool if admin enables custom grading order */
+    protected $enable_custom_sort = false;
+    /** @prop
      * @var bool if graders will be allowed to use custom marks */
     protected $allow_custom_marks = true;
     /** @prop
@@ -296,6 +302,8 @@ class Gradeable extends AbstractModel {
         $this->setGraderAssignmentMethod($details['grader_assignment_method']);
         $this->setMinGradingGroup($details['min_grading_group']);
         $this->setSyllabusBucket($details['syllabus_bucket']);
+        $this->setCustomSort($details['custom_sort'] ?? false);
+        $this->setEnableCustomSort($details['enable_custom_sort'] ?? false);
         $this->setTaInstructions($details['ta_instructions']);
         if (array_key_exists('any_manual_grades', $details)) {
             $this->setAnyManualGrades($details['any_manual_grades']);
@@ -791,13 +799,11 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * Gets if this gradeable has a due date or not for electronic gradeables
+     * Gets if this gradeable has a grades released date or not for electronic gradeables.
+     * This is independent of whether the gradeable has a due date.
      * @return bool
      */
     public function hasReleaseDate() {
-        if (!$this->hasDueDate()) {
-            return false;
-        }
         return $this->has_release_date;
     }
 
@@ -952,11 +958,11 @@ class Gradeable extends AbstractModel {
      * @param int $max_team_size Must be at least 0
      */
     public function setTeamSizeMax(int $max_team_size) {
-        if ($max_team_size >= 0) {
+        if ($max_team_size > 0) {
             $this->team_size_max = intval($max_team_size);
         }
         else {
-            throw new \InvalidArgumentException('Max team size must be a non-negative integer!');
+            throw new \InvalidArgumentException('Max team size must be greater than 0!');
         }
         $this->modified = true;
     }
@@ -1045,7 +1051,8 @@ class Gradeable extends AbstractModel {
         float $upper_clamp,
         bool $text,
         bool $peer,
-        int $pdf_page
+        int $pdf_page,
+        bool $is_itempool_linked
     ) {
         $component = new Component($this->core, $this, [
             'title' => $title,
@@ -1059,7 +1066,8 @@ class Gradeable extends AbstractModel {
             'peer_component' => $peer,
             'page' => $pdf_page,
             'id' => 0,
-            'order' => count($this->components)
+            'order' => count($this->components),
+            'is_itempool_linked' => $is_itempool_linked
         ]);
         $this->components[] = $component;
 
@@ -2314,6 +2322,14 @@ class Gradeable extends AbstractModel {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
             $dependent_gradeable = $this->core->getQueries()->getGradeableConfig($this->depends_on);
             $dependent_gradeable_points = strval($this->depends_on_points);
+            $autograding_config = $dependent_gradeable->getAutogradingConfig();
+            $max_possible_points = -1;
+            if ($autograding_config !== null) {
+                $max_possible_points = $autograding_config->getTotalHiddenNonExtraCredit() + $autograding_config->getTotalNonHiddenNonExtraCredit();
+            }
+            if ($max_possible_points !== -1 && $dependent_gradeable_points < $max_possible_points) {
+                return ($dependent_gradeable->getTitle() . " first with a score of " . $dependent_gradeable_points . " or more points");
+            }
             return ($dependent_gradeable->getTitle() . " first with a score of " . $dependent_gradeable_points . " point(s)");
         }
         else {
@@ -2815,6 +2831,24 @@ class Gradeable extends AbstractModel {
         return $this->instructor_blind;
     }
 
+    public function getCustomSort(): bool {
+        return $this->custom_sort;
+    }
+
+    public function setCustomSort(bool $custom_sort): void {
+        $this->custom_sort = $custom_sort;
+        $this->modified = true;
+    }
+
+    public function getEnableCustomSort(): bool {
+        return $this->enable_custom_sort;
+    }
+
+    public function setEnableCustomSort(bool $enable_custom_sort): void {
+        $this->enable_custom_sort = $enable_custom_sort;
+        $this->modified = true;
+    }
+
     public function getAllowCustomMarks(): bool {
         return $this->allow_custom_marks;
     }
@@ -2848,6 +2882,7 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets the redactions for this gradeable
+     *
      * @return array<Redaction>
      */
     public function getRedactions(): array {
