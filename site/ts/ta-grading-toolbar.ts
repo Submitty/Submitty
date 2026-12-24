@@ -37,7 +37,15 @@ export function gotoMainPage() {
     }
 };
 
+function confirmDiscardUnsavedAnnotations(): boolean {
+    return !window.hasUnsavedImageAnnotations?.()
+        || confirm('You have unsaved image annotations. Discard them and change student?');
+}
+
 export function gotoPrevStudent() {
+    if (!confirmDiscardUnsavedAnnotations()) {
+        return;
+    }
     let filter;
     const navigate_assigned_students_only
         = localStorage.getItem(
@@ -115,6 +123,9 @@ export function gotoPrevStudent() {
 };
 
 export function gotoNextStudent() {
+    if (!confirmDiscardUnsavedAnnotations()) {
+        return;
+    }
     let filter;
     const navigate_assigned_students_only
         = localStorage.getItem(
