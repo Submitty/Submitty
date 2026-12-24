@@ -1903,7 +1903,7 @@ class SubmissionControllerTester extends BaseUnitTest {
         $_FILES = [];
 
         $this->assertEquals('success', $return['status']);
-        $job_v1_path = FileUtils::joinPaths($daemon_job_queue, 'generate_images_testUser_1.json');
+        $job_v1_path = FileUtils::joinPaths($daemon_job_queue, 'generate_images__test__test__test__testUser__1.json');
         $this->assertFileExists($job_v1_path);
 
         $this->addUploadFile('accommodations.txt', 'typed answer');
@@ -1919,7 +1919,7 @@ class SubmissionControllerTester extends BaseUnitTest {
         $return = $controller->ajaxUploadSubmission('test');
 
         $this->assertEquals('success', $return['status']);
-        $job_v2_path = FileUtils::joinPaths($daemon_job_queue, 'generate_images_testUser_2.json');
+        $job_v2_path = FileUtils::joinPaths($daemon_job_queue, 'generate_images__test__test__test__testUser__2.json');
         $this->assertFileExists($job_v2_path);
         $job_data = json_decode(file_get_contents($job_v2_path), true);
         $version_path = FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "2");
@@ -1945,6 +1945,6 @@ class SubmissionControllerTester extends BaseUnitTest {
         $return = $controller->ajaxUploadSubmission('test');
 
         $this->assertEquals('success', $return['status']);
-        $this->assertFileDoesNotExist(FileUtils::joinPaths($daemon_job_queue, 'generate_images_testUser_1.json'));
+        $this->assertFileDoesNotExist(FileUtils::joinPaths($daemon_job_queue, 'generate_images__test__test__test__testUser__1.json'));
     }
 }
