@@ -321,7 +321,11 @@ function saveAnnotations(): void {
     const liveState = getLiveAnnotationState();
     const stateToSave = cloneState(liveState);
     if (annotationManager.globalAnnotationEditor?.markerArea && stateToSave) {
+        const changed = serializeCanonicalState(stateToSave) !== serializeCanonicalState(annotationManager.currentAnnotations);
         annotationManager.currentAnnotations = stateToSave;
+        if (changed) {
+            refreshAnnotatedImageRaster();
+        }
     }
     const requestSessionId = annotationManager.sessionId;
     annotationManager.saveInFlight = true;
