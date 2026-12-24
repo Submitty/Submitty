@@ -67,10 +67,51 @@ describe('Docked image annotation editor', () => {
         expect(rubricSpy).toHaveBeenCalledTimes(1);
         expect(navSpy).not.toHaveBeenCalled();
 
+        document.getElementById('image-viewer').style.display = 'none';
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
+        expect(navSpy).not.toHaveBeenCalled();
+
         const input = document.body.appendChild(document.createElement('input'));
         const ev = new KeyboardEvent('keydown', { key: '0', code: 'Digit0', bubbles: true });
         Object.defineProperty(ev, 'composedPath', { value: () => [input] });
         window.onkeydown(ev);
         expect(rubricSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('guards stale editor/save/download state', async () => {
+        await import('../../ts/ImageAnnotationEmbedded.ts');
+        window.markerjs3 = {
+            MarkerView: customElements.get('mock-marker-view') || class extends HTMLElement { show() {} },
+            Renderer: class { async rasterize() { return new Promise(() => {}); } },
+        };
+        if (!customElements.get('mock-marker-view')) {
+            customElements.define('mock-marker-view', window.markerjs3.MarkerView);
+        }
+        window.initImageAnnotation('g1', 'u1', 'gr1', 'a.png', '/tmp/a.png', 'tok', false, {
+            gr1: JSON.stringify({ width: 600, height: 800, markers: [{ id: 'm1' }] }),
+        });
+        window.addAnnotations();
+        const editor = document.getElementById('global-annotation-editor');
+        window.cleanupAnnotationEditor();
+        editor.dispatchEvent(new CustomEvent('editorsave', { detail: { state: { markers: [{ id: 'stale' }] }, dataUrl: 'data:x' } }));
+        expect(document.getElementById('annotation-status').textContent).toBe('');
+
+        let cb = null;
+        global.$.ajax = (opts) => {
+            cb = opts;
+        };
+        window.saveAnnotations();
+        document.getElementById('image-viewer').innerHTML = '<img id="annotatable-image" src="b.png" alt="b" />';
+        window.initImageAnnotation('g2', 'u2', 'gr1', 'b.png', '/tmp/b.png', 'tok2', false, {});
+        cb.success({ status: 'success' });
+        expect(document.getElementById('annotation-status').textContent).toBe('');
+
+        window.initImageAnnotation('g1', 'u1', 'gr1', 'a.png', '/tmp/a.png', 'tok', false, {
+            gr1: JSON.stringify({ width: 600, height: 800, markers: [{ id: 'm1' }] }),
+        });
+        const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        window.downloadImage();
+        expect(document.getElementById('annotation-status').textContent).toContain('not ready');
+        errSpy.mockRestore();
     });
 });

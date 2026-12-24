@@ -173,7 +173,9 @@ function isSettingsVisible() {
 }
 
 function isAnnotationEditorVisible() {
-    return $('#global-annotation-editor-wrapper').is(':visible');
+    // Check wrapper state directly so collapsing the Files panel doesn't bypass the student-nav guard.
+    const wrapper = document.getElementById('global-annotation-editor-wrapper');
+    return Boolean(wrapper && wrapper.style.display !== 'none');
 }
 
 export function showSettings() {
