@@ -3838,8 +3838,8 @@ class ElectronicGraderController extends AbstractController {
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/components/marks/stats", methods: ["POST"])]
     public function ajaxGetMarkStats($gradeable_id) {
         // Required parameters
-        $component_id = $_POST['component_id'] ?? '';
-        $mark_id = $_POST['mark_id'] ?? '';
+        $component_id = is_string($_POST['component_id'] ?? null) ? $_POST['component_id'] : '';
+        $mark_id = is_string($_POST['mark_id'] ?? null) ? $_POST['mark_id'] : '';
 
         $grader = $this->core->getUser();
 
@@ -3890,84 +3890,83 @@ class ElectronicGraderController extends AbstractController {
         $gradeable = $mark->getComponent()->getGradeable();
 
         $anon = $this->amIBlindGrading($gradeable, $grader, false);
-
-        $section_submitter_ids = $this->core->getQueries()->getSubmittersWhoGotMarkBySection($mark, $grader, $gradeable, $anon);
-        $all_submitter_ids     = $this->core->getQueries()->getAllSubmittersWhoGotMark($mark, $anon);
+        if ($anon === 'unblind' && $grader->getGroup() < User::GROUP_LIMITED_ACCESS_GRADER) {
+            $instructor_anon = (isset($_COOKIE['anon_mode']) && $_COOKIE['anon_mode'] === 'on')
+                || (!isset($_COOKIE['anon_mode']) && $gradeable->getInstructorBlind() === Gradeable::SINGLE_BLIND_GRADING);
+            $anon = $instructor_anon ? 'single' : 'unblind';
+        }
+        $is_full_grader = $grader->accessFullGrading();
 
         // Show all submitters if grader has permissions, otherwise just section submitters
-        $submitter_ids = ($grader->accessFullGrading() ? $all_submitter_ids : $section_submitter_ids);
+        $graded_components = $this->core->getQueries()->getGradedComponentSubmitters(
+            $mark,
+            $grader,
+            $gradeable,
+            $anon,
+            $is_full_grader
+        );
 
-        if ($gradeable->isTeamAssignment()) {
-            $submitter_anon_ids = ($anon != 'unblind') ? $submitter_ids : $this->core->getQueries()->getTeamAnonId($submitter_ids);
+        $buckets = [
+            'me_with' => [],
+            'others_with' => [],
+            'me_without' => [],
+            'others_without' => [],
+        ];
+        $with_mark_submitters = [];
+
+        foreach ($graded_components as $row) {
+            if (intval($row['has_mark']) === 1) {
+                $submitter_id = $row['submitter_id'];
+                $with_mark_submitters[$submitter_id] = true;
+                $key = $row['gcd_grader_id'] === $grader->getId() ? 'me_with' : 'others_with';
+                $buckets[$key][] = $submitter_id;
+            }
+        }
+
+        // Only place submitters in without-mark buckets if no grader assigned them this mark
+        foreach ($graded_components as $row) {
+            if (intval($row['has_mark']) !== 1) {
+                $submitter_id = $row['submitter_id'];
+                if (isset($with_mark_submitters[$submitter_id])) {
+                    continue;
+                }
+                $key = $row['gcd_grader_id'] === $grader->getId() ? 'me_without' : 'others_without';
+                $buckets[$key][] = $submitter_id;
+            }
+        }
+
+        $graded_by_me_with_mark = array_values(array_unique($buckets['me_with']));
+        $graded_by_others_with_mark = array_values(array_unique($buckets['others_with']));
+        $graded_by_me_without_mark = array_values(array_unique($buckets['me_without']));
+        $graded_by_others_without_mark = array_values(array_unique($buckets['others_without']));
+
+        $section_submitter_count = count($with_mark_submitters);
+        $total_submitter_count = $is_full_grader
+            ? $section_submitter_count
+            : count(array_unique($this->core->getQueries()->getAllSubmittersWhoGotMark($mark, $anon)));
+
+        $all_submitters = array_values(array_unique(array_column($graded_components, 'submitter_id')));
+
+        if ($anon !== 'unblind' || count($all_submitters) === 0) {
+            $submitter_anon_ids = [];
+        }
+        elseif ($gradeable->isTeamAssignment()) {
+            $submitter_anon_ids = $this->core->getQueries()->getTeamAnonId($all_submitters);
         }
         else {
-            $submitter_anon_ids = ($anon != 'unblind') ? $submitter_ids : $this->core->getQueries()->getAnonId($submitter_ids, $gradeable->getId());
+            $submitter_anon_ids = $this->core->getQueries()->getAnonId($all_submitters, $gradeable->getId());
         }
-
-        $section_graded_component_count = 0;
-        $section_total_component_count  = 0;
-        $total_graded_component_count   = 0;
-        $total_total_component_count    = 0;
-
-        $this->getStats($gradeable, $grader, true, $total_graded_component_count, $total_total_component_count);
-        $this->getStats($gradeable, $grader, false, $section_graded_component_count, $section_total_component_count);
 
         return [
-            'section_submitter_count' => count($section_submitter_ids),
-            'total_submitter_count'   => count($all_submitter_ids),
-            'section_graded_component_count' => $section_graded_component_count,
-            'total_graded_component_count'   => $total_graded_component_count,
-            'section_total_component_count' => $section_total_component_count,
-            'total_total_component_count'   => $total_total_component_count,
-            'submitter_ids' => $submitter_ids,
-            'submitter_anon_ids' => $submitter_anon_ids
+            'section_submitter_count' => $section_submitter_count,
+            'total_submitter_count'   => $total_submitter_count,
+            'is_full_grader'          => $is_full_grader,
+            'submitter_anon_ids' => $submitter_anon_ids,
+            'graded_by_me_with_mark' => $graded_by_me_with_mark,
+            'graded_by_others_with_mark' => $graded_by_others_with_mark,
+            'graded_by_me_without_mark' => $graded_by_me_without_mark,
+            'graded_by_others_without_mark' => $graded_by_others_without_mark,
         ];
-    }
-
-    /**
-     * Gets... stats
-     * @param Gradeable $gradeable
-     * @param User      $grader
-     * @param bool      $full_stats
-     */
-    private function getStats(Gradeable $gradeable, User $grader, bool $full_stats, &$total_graded, &$total_total) {
-        $num_components = $this->core->getQueries()->getTotalComponentCount($gradeable->getId());
-        $sections = [];
-        if ($full_stats) {
-            $sections = $this->core->getQueries()->getAllSectionsForGradeable($gradeable);
-        }
-        elseif ($gradeable->isGradeByRegistration()) {
-            $sections = $grader->getGradingRegistrationSections();
-        }
-        else {
-            $sections = $this->core->getQueries()->getRotatingSectionsForGradeableAndUser($gradeable->getId(), $grader->getId());
-        }
-
-        $include_withdrawn_students = ($_COOKIE['include_withdrawn_students'] ?? 'omit') === 'include';
-        $section_key = ($gradeable->isGradeByRegistration() ? 'registration_section' : 'rotating_section');
-        $total_users       = [];
-        $graded_components = [];
-        $ta_graded_components = [];
-        if (count($sections) > 0) {
-            $total_users = ($gradeable->isTeamAssignment()) ?
-            $this->core->getQueries()->getTotalTeamCountByGradingSections($gradeable->getId(), $sections, $section_key) :
-            $this->core->getQueries()->getTotalUserCountByGradingSections($sections, $section_key, $include_withdrawn_students);
-            $graded_components = $this->core->getQueries()->getGradedComponentsCountByGradingSections(
-                $gradeable->getId(),
-                $sections,
-                $section_key,
-                $gradeable->isTeamAssignment(),
-                $include_withdrawn_students,
-                ($_COOKIE['include_grade_override'] ?? 'omit') === 'include'
-            );
-        }
-
-        foreach ($graded_components as $key => $value) {
-            $total_graded += intval($value);
-        }
-        foreach ($total_users as $key => $value) {
-            $total_total += $value * $num_components;
-        }
     }
 
     /**
