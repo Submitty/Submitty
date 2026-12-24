@@ -1903,6 +1903,8 @@ class SubmissionControllerTester extends BaseUnitTest {
         $_FILES = [];
 
         $this->assertEquals('success', $return['status']);
+        $queue_v1_file = implode("__", [$this->config['semester'], $this->config['course'], 'test', 'testUser', '1']);
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], 'to_be_graded_queue', $queue_v1_file));
         $job_v1_path = FileUtils::joinPaths($daemon_job_queue, 'generate_images__test__test__test__testUser__1.json');
         $this->assertFileExists($job_v1_path);
 
@@ -1919,6 +1921,8 @@ class SubmissionControllerTester extends BaseUnitTest {
         $return = $controller->ajaxUploadSubmission('test');
 
         $this->assertEquals('success', $return['status']);
+        $queue_v2_file = implode("__", [$this->config['semester'], $this->config['course'], 'test', 'testUser', '2']);
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], 'to_be_graded_queue', $queue_v2_file));
         $job_v2_path = FileUtils::joinPaths($daemon_job_queue, 'generate_images__test__test__test__testUser__2.json');
         $this->assertFileExists($job_v2_path);
         $job_data = json_decode(file_get_contents($job_v2_path), true);
@@ -1945,6 +1949,8 @@ class SubmissionControllerTester extends BaseUnitTest {
         $return = $controller->ajaxUploadSubmission('test');
 
         $this->assertEquals('success', $return['status']);
+        $queue_v1_file = implode("__", [$this->config['semester'], $this->config['course'], 'test', 'testUser', '1']);
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], 'to_be_graded_queue', $queue_v1_file));
         $this->assertFileDoesNotExist(FileUtils::joinPaths($daemon_job_queue, 'generate_images__test__test__test__testUser__1.json'));
     }
 }
