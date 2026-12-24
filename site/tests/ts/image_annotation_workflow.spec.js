@@ -10,7 +10,10 @@ class MockMarkerArea extends HTMLElement {
     }
 
     getState() { return JSON.parse(JSON.stringify(this.state)); }
-    restoreState(state) { this.state = JSON.parse(JSON.stringify(state)); }
+    restoreState(state) {
+        this.state = JSON.parse(JSON.stringify(state));
+        this.dispatchEvent(new CustomEvent('arearestorestate', { detail: { markerArea: this } }));
+    }
 }
 
 class MockAnnotationEditor extends HTMLElement {
@@ -136,4 +139,19 @@ test('treats versioned empty state as clean and Clear removes open editor', () =
     expect(document.getElementById('global-annotation-editor')).toBeNull();
     window.saveAnnotations();
     expect(JSON.parse(ajax.mock.calls[0][0].data.annotations)).toBeNull();
+});
+
+test('keeps saved status consistent when a newer edit arrives before Save responds', () => {
+    let pending;
+    jest.spyOn($, 'ajax').mockImplementation((o) => {
+        pending = o;
+        return {};
+    });
+    window.addAnnotations();
+    const area = document.getElementById('global-annotation-editor').markerArea;
+    area.state = oneMarker;
+    clickBtn('Save');
+    area.state = { width: 200, height: 100, markers: [{ typeName: 'ArrowMarker', id: 'm2' }] };
+    pending.success({ status: 'success' });
+    expect(document.getElementById('annotation-editor-status').textContent).toContain('newer unsaved changes');
 });

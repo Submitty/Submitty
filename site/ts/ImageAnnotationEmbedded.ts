@@ -55,6 +55,7 @@ class AnnotationManager {
     saveInFlight = false;
     rasterPending = false;
     rasterRevision = 0;
+    editorStateReady = false;
 
     reset(): void {
         const sid = this.sessionId;
@@ -79,14 +80,24 @@ function setAnnotationStatus(message: string, color: string): void {
     $('#annotation-status, #annotation-editor-status').text(message).css('color', color);
 }
 
-function createToolbarButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
-    return Object.assign(document.createElement('button'), {
+function setHeaderSaveDoneDisabled(disabled: boolean): void {
+    document.querySelectorAll<HTMLButtonElement>('#global-annotation-editor-panel [data-annotation-action="save"], #global-annotation-editor-panel [data-annotation-action="done"]').forEach((button) => {
+        button.disabled = disabled;
+    });
+}
+
+function createToolbarButton(label: string, title: string, onClick: () => void, action?: string): HTMLButtonElement {
+    const button = Object.assign(document.createElement('button'), {
         type: 'button',
         className: 'annotation-editor-button',
         textContent: label,
         title,
         onclick: onClick,
     });
+    if (action) {
+        button.dataset.annotationAction = action;
+    }
+    return button;
 }
 
 function createEditorWrapper(): HTMLElement {
@@ -111,9 +122,9 @@ function createEditorWrapper(): HTMLElement {
 
     const headerActions = Object.assign(document.createElement('div'), { className: 'annotation-editor-header-actions' });
     headerActions.append(
-        createToolbarButton('Save', 'Save annotations', () => saveAnnotations()),
-        createToolbarButton('Discard', 'Discard unsaved annotation changes', () => closeAnnotationEditor(true)),
-        createToolbarButton('Done', 'Close the annotation editor', () => closeAnnotationEditor(false)),
+        createToolbarButton('Save', 'Save annotations', () => saveAnnotations(), 'save'),
+        createToolbarButton('Discard', 'Discard unsaved annotation changes', () => closeAnnotationEditor(true), 'discard'),
+        createToolbarButton('Done', 'Close the annotation editor', () => closeAnnotationEditor(false), 'done'),
     );
     header.append(headingGroup, headerActions);
     editorPanel.append(header);
@@ -123,11 +134,14 @@ function createEditorWrapper(): HTMLElement {
     editorWrapper.appendChild(editorPanel);
     (document.getElementById('image-viewer') ?? document.body).appendChild(editorWrapper);
     editorWrapper.style.display = 'flex';
+    setHeaderSaveDoneDisabled(!annotationManager.editorStateReady);
     return editorWrapper;
 }
 
 function getLiveAnnotationState(): AnnotationState | null {
-    const editorState = annotationManager.globalAnnotationEditor?.markerArea?.getState();
+    const editorState = annotationManager.editorStateReady
+        ? annotationManager.globalAnnotationEditor?.markerArea?.getState()
+        : undefined;
     return editorState ?? annotationManager.currentAnnotations;
 }
 
@@ -180,11 +194,12 @@ function closeAnnotationEditor(discard = false): void {
         annotationManager.currentAnnotations = baseline;
         editor?.markerArea?.restoreState(baseline ?? createEmptyState(), false);
     }
-    else if (editor?.markerArea) {
+    else if (editor?.markerArea && annotationManager.editorStateReady) {
         annotationManager.currentAnnotations = editor.markerArea.getState();
     }
     hideEditorWrapper();
     annotationManager.globalAnnotationEditor = null;
+    annotationManager.editorStateReady = false;
     restoreOriginalImage();
     if (annotationManager.currentAnnotations) {
         renderAnnotationsOnImage();
@@ -237,9 +252,11 @@ function addAnnotations(): void {
         const editor = new window.markerjsUI.AnnotationEditor();
         editor.id = 'global-annotation-editor';
         annotationManager.globalAnnotationEditor = editor;
+        const needsRestore = (annotationManager.currentAnnotations?.markers?.length ?? 0) > 0;
+        annotationManager.editorStateReady = !needsRestore;
 
         // Set up event listeners
-        setupAnnotationEditor(editor, annotationManager.sessionId);
+        setupAnnotationEditor(editor, annotationManager.sessionId, needsRestore);
 
         // Configure editor for current image
         configureEditorForImage();
@@ -253,11 +270,30 @@ function addAnnotations(): void {
     }
 }
 
-function setupAnnotationEditor(editor: AnnotationEditor, editorSessionId: number): void {
+function setupAnnotationEditor(editor: AnnotationEditor, editorSessionId: number, needsRestore: boolean): void {
     const isActiveEditor = () => (
         annotationManager.globalAnnotationEditor === editor
         && annotationManager.sessionId === editorSessionId
     );
+    const markEditorReady = () => {
+        if (!isActiveEditor() || annotationManager.editorStateReady) {
+            return;
+        }
+        annotationManager.editorStateReady = true;
+        setHeaderSaveDoneDisabled(false);
+    };
+    const markerArea = editor.markerArea;
+    markerArea?.addEventListener('areashow', () => {
+        if (!needsRestore) {
+            markEditorReady();
+        }
+    });
+    markerArea?.addEventListener('arearestorestate', markEditorReady);
+    markerArea?.addEventListener('areastatechange', () => {
+        if (isActiveEditor() && annotationManager.editorStateReady && hasUnsavedImageAnnotations()) {
+            setAnnotationStatus('Unsaved annotation changes', 'blue');
+        }
+    });
 
     // Set up event handlers for the annotation editor
     editor.addEventListener('editorsave', (event) => {
@@ -302,16 +338,8 @@ function configureEditorForImage(): void {
     if (!annotationManager.globalAnnotationEditor || !annotationManager.originalImg) {
         return;
     }
-
-    // Clear editor state first
-    annotationManager.globalAnnotationEditor.restoreState(createEmptyState());
-
     annotationManager.globalAnnotationEditor.targetImage = annotationManager.originalImg;
-
-    // Load existing annotations if available
-    if (annotationManager.currentAnnotations) {
-        annotationManager.globalAnnotationEditor.restoreState(annotationManager.currentAnnotations);
-    }
+    annotationManager.globalAnnotationEditor.restoreState(annotationManager.currentAnnotations ?? createEmptyState());
 }
 
 function saveAnnotations(): void {
@@ -320,7 +348,7 @@ function saveAnnotations(): void {
     }
     const liveState = getLiveAnnotationState();
     const stateToSave = cloneState(liveState);
-    if (annotationManager.globalAnnotationEditor?.markerArea && stateToSave) {
+    if (annotationManager.editorStateReady && annotationManager.globalAnnotationEditor?.markerArea && stateToSave) {
         const changed = serializeCanonicalState(stateToSave) !== serializeCanonicalState(annotationManager.currentAnnotations);
         annotationManager.currentAnnotations = stateToSave;
         if (changed) {
@@ -350,7 +378,12 @@ function saveAnnotations(): void {
             annotationManager.saveInFlight = false;
             if (response.status === 'success') {
                 annotationManager.savedAnnotations = stateToSave;
-                setAnnotationStatus('Annotations saved successfully!', 'green');
+                if (hasUnsavedImageAnnotations()) {
+                    setAnnotationStatus('Annotations saved (newer unsaved changes remain)', 'blue');
+                }
+                else {
+                    setAnnotationStatus('Annotations saved successfully!', 'green');
+                }
             }
             else {
                 setAnnotationStatus(`Error saving annotations: ${response.message || 'Unknown error'}`, 'red');

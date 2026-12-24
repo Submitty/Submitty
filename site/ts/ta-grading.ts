@@ -951,6 +951,13 @@ window.zoomFile = function (delta: number) {
 };
 
 window.collapseFile = function (rawPanel: string = 'submission') {
+    if (
+        rawPanel === 'submission'
+        && window.hasUnsavedImageAnnotations?.()
+        && !confirm('You have unsaved image annotations. Discard them and close this file?')
+    ) {
+        return;
+    }
     const panel: FileFullPanelOptions = rawPanel as FileFullPanelOptions;
     // Removing these two to reset the full panel viewer.
     $(`#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}`).remove();
