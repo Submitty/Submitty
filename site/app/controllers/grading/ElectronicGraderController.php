@@ -4181,7 +4181,7 @@ class ElectronicGraderController extends AbstractController {
             }
         }
         $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
-        $graded_component = $ta_graded_gradeable->getGradedComponent($component, $peer);
+        $graded_component = $ta_graded_gradeable->getOrCreateGradedComponent($component, $peer, true);
         if ($graded_component === null) {
             $this->core->getOutput()->renderJsonFail('Could not fetch peer graded component');
             return;
@@ -4198,7 +4198,13 @@ class ElectronicGraderController extends AbstractController {
                 $active_version,
                 false
             );
-            $this->core->getOutput()->renderJsonSuccess('Peer component saved successfully');
+            $this->core->getOutput()->renderJsonSuccess([
+                'message' => 'Peer component saved successfully',
+                'earned' => $graded_component->getTotalScore(),
+                'max' => $component->getMaxValue(),
+                'extra_credit' => $component->isExtraCredit(),
+                'has_grade' => $ta_graded_gradeable->getGradedComponent($component, $peer) !== null,
+            ]);
         }
         catch (\InvalidArgumentException $exception) {
             $this->core->getOutput()->renderJsonFail($exception->getMessage());
