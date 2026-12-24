@@ -108,8 +108,8 @@ window.onkeydown = function (e) {
     }
 
     // Disable hotkeys while in the settings menu so we don't accidentally press anything.
-    // Keep hotkeys active while the docked annotation editor is open so graders can
-    // still navigate students and use rubric shortcuts, except when typing in a field.
+    // Keep rubric hotkeys active while the docked annotation editor is open so graders can
+    // still score alongside the image, except when typing in a field.
     if (isSettingsVisible()) {
         return;
     }
@@ -133,13 +133,8 @@ window.onkeydown = function (e) {
     for (let i = 0; i < keymap.length; i++) {
         if (keymap[i].code === codeName) {
             const actionName = keymap[i].name;
-            if (
-                (actionName === 'Previous Student' || actionName === 'Next Student')
-                && window.hasUnsavedImageAnnotations?.()
-                && !confirm('You have unsaved image annotations. Discard them and change student?')
-            ) {
-                e.preventDefault();
-                return;
+            if (isAnnotationEditorVisible() && (actionName === 'Previous Student' || actionName === 'Next Student')) {
+                continue;
             }
             keymap[i].fn?.(e, keymap[i].options);
         }
@@ -175,6 +170,10 @@ window.registerKeyHandler = function (parameters: object, fn: Function) {
 
 function isSettingsVisible() {
     return $('#settings-popup').is(':visible');
+}
+
+function isAnnotationEditorVisible() {
+    return $('#global-annotation-editor-wrapper').is(':visible');
 }
 
 export function showSettings() {
