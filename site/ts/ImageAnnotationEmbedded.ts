@@ -55,7 +55,7 @@ class AnnotationManager {
     sessionId = 0;
     draftRevision = 0;
     saveInFlight = false;
-    pendingSave = false;
+    pendingSave: { state: AnnotationState | null; session: number; revision: number } | null = null;
 
     constructor() {
         this.currentAnnotations = null;
@@ -88,7 +88,7 @@ class AnnotationManager {
         this.sessionId++;
         this.draftRevision = 0;
         this.saveInFlight = false;
-        this.pendingSave = false;
+        this.pendingSave = null;
     }
 }
 
@@ -251,14 +251,20 @@ function hasUnsavedImageAnnotations(): boolean {
     return JSON.stringify(activeState?.markers ?? []) !== JSON.stringify(annotationManager.savedAnnotations?.markers ?? []);
 }
 
-function saveAnnotations(): void {
-    if (annotationManager.saveInFlight) {
-        annotationManager.pendingSave = true;
+function saveAnnotations(queued?: { state: AnnotationState | null; session: number; revision: number }): void {
+    const snapshot = queued ?? {
+        state: getLiveEditorState() ?? annotationManager.currentAnnotations,
+        session: annotationManager.sessionId,
+        revision: annotationManager.draftRevision,
+    };
+    if (snapshot.session !== annotationManager.sessionId) {
         return;
     }
-    const stateToSave = getLiveEditorState() ?? annotationManager.currentAnnotations;
-    const reqSession = annotationManager.sessionId;
-    const reqRevision = annotationManager.draftRevision;
+    if (annotationManager.saveInFlight) {
+        annotationManager.pendingSave = snapshot;
+        return;
+    }
+    const { state: stateToSave, session: reqSession, revision: reqRevision } = snapshot;
     annotationManager.saveInFlight = true;
     const annotationData: AnnotationData = {
         user_id: annotationManager.userId,
@@ -274,9 +280,10 @@ function saveAnnotations(): void {
             return;
         }
         annotationManager.saveInFlight = false;
-        if (annotationManager.pendingSave) {
-            annotationManager.pendingSave = false;
-            saveAnnotations();
+        const next = annotationManager.pendingSave;
+        annotationManager.pendingSave = null;
+        if (next) {
+            saveAnnotations(next);
         }
     };
 
@@ -1079,7 +1086,7 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
 // Make all functions available globally
 window.initImageAnnotation = initImageAnnotation;
 window.addAnnotations = addAnnotations;
-window.saveAnnotations = saveAnnotations;
+window.saveAnnotations = () => saveAnnotations();
 window.hasUnsavedImageAnnotations = hasUnsavedImageAnnotations;
 window.clearAnnotations = clearAnnotations;
 window.downloadImage = downloadImage;

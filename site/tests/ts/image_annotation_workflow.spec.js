@@ -120,10 +120,12 @@ describe('Docked image annotation editor', () => {
         expect(document.getElementById('annotation-status').textContent).toBe('Annotations modified (not saved)');
 
         window.saveAnnotations();
+        editor.state = s1;
+        window.saveAnnotations();
         confirmSpy.mockReturnValue(true);
         window.clearAnnotations();
-        window.saveAnnotations();
         pending.shift().success({ status: 'success' });
+        expect(JSON.parse(pending[0].data.annotations).markers).toHaveLength(2);
         pending.shift().error({}, 'error', 'fail');
         expect(window.hasUnsavedImageAnnotations()).toBe(true);
 
