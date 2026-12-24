@@ -7,6 +7,7 @@ use app\libraries\CodeMirrorUtils;
 use app\libraries\CourseMaterialsUtils;
 use app\libraries\DateUtils;
 use app\libraries\FileUtils;
+use app\libraries\Logger;
 use app\libraries\NotebookUtils;
 use app\libraries\response\RedirectResponse;
 use app\libraries\response\WebResponse;
@@ -334,6 +335,22 @@ class MiscController extends AbstractController {
         return true;
     }
 
+    /**
+     * Records a submission download in the TA grading log.
+     */
+    private function logSubmissionDownload(string $gradeable_id, string $submitter_id, string $action): void {
+        // File names and URL parameters are user controlled, so they must not be able to forge log fields
+        $clean = fn(string $value): string => str_replace(["|", "\r", "\n"], "_", $value);
+        Logger::logTAGrading([
+            "course_semester" => $this->core->getConfig()->getTerm(),
+            "course_name" => $this->core->getDisplayedCourseName(),
+            "gradeable_id" => $clean($gradeable_id),
+            "grader_id" => $this->core->getUser()->getId(),
+            "submitter_id" => $clean($submitter_id),
+            "action" => $clean($action)
+        ]);
+    }
+
     #[Route("/courses/{_semester}/{_course}/download")]
     public function downloadCourseFile($dir = null, $path = null, $course_material_id = null, $gradeable_id = null) {
         // security check
@@ -380,6 +397,15 @@ class MiscController extends AbstractController {
 
         if ($dir === "course_materials") {
             CourseMaterialsUtils::insertCourseMaterialAccess($this->core, $path);
+        }
+
+        $submission_dirs = ["submissions", "submissions_processed", "submission_versions", "checkout", "results", "results_public"];
+        if (in_array($dir, $submission_dirs, true)) {
+            // Take the identity from the path that passed the access check, not from the request
+            $base_dir = $dir === "submission_versions" ? "submissions" : $dir;
+            $base = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), $base_dir) . "/";
+            [$path_gradeable_id, $submitter_id, $file] = explode("/", substr($path, strlen($base)), 3);
+            $this->logSubmissionDownload($path_gradeable_id, $submitter_id, "DOWNLOAD_FILE {$base_dir}/{$file}");
         }
 
         if (isset($title) && $title !== "") {
@@ -515,6 +541,8 @@ class MiscController extends AbstractController {
             $this->core->redirect($this->core->buildCourseUrl());
         }
 
+        $this->logSubmissionDownload($gradeable_id, $submitter_id, "DOWNLOAD_ZIP");
+
         $this->core->getOutput()->useHeader(false);
         $this->core->getOutput()->useFooter(false);
         $gradeable_path = $this->core->getConfig()->getCoursePath();
@@ -590,6 +618,9 @@ class MiscController extends AbstractController {
         if ($gradeable === false) {
             return;
         }
+
+        $this->logSubmissionDownload($gradeable_id, "multiple", "DOWNLOAD_BULK_ZIP " . ($type ?? "section"));
+
         $paths = ['submissions'];
         if ($gradeable->isVcs()) {
             //VCS submissions are stored in the checkout directory
