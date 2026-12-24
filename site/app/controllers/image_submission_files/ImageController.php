@@ -140,13 +140,13 @@ class ImageController extends AbstractController {
     #[Route(path: "/courses/{_semester}/{_course}/gradeable/{gradeable_id}/grading/img", methods: ["POST"])]
     public function showGraderImageEmbedded(string $gradeable_id): void {
         // User can be a team
-        $id = $_POST['user_id'] ?? null;
+        $anon_id = $_POST['user_id'] ?? null;
         $filename = $_POST['filename'] ?? null;
         $filename = html_entity_decode($filename);
         // this file_path is assumed to be an anonymous path
         $file_path = urldecode($_POST['file_path']);
 
-        $id = $this->core->getQueries()->getSubmitterIdFromAnonId($id, $gradeable_id);
+        $id = $this->core->getQueries()->getSubmitterIdFromAnonId($anon_id, $gradeable_id);
 
         $gradeable = $this->tryGetGradeable($gradeable_id);
         if ($gradeable === false) {
@@ -179,7 +179,8 @@ class ImageController extends AbstractController {
         $annotation_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), 'annotations', $gradeable_id, $id, $active_version);
         $annotation_jsons = $this->loadAnnotationJsons($annotation_dir, $file_path);
 
-        $this->core->getOutput()->renderOutput(['Image'], 'showImageEmbedded', $gradeable_id, $id, $filename, $file_path, $file_path, $file_path, $annotation_jsons, false, $is_peer_grader);
+        // Blind and peer graders can read the page source, so pass the anonymous id, not the real one
+        $this->core->getOutput()->renderOutput(['Image'], 'showImageEmbedded', $gradeable_id, $anon_id, $filename, $file_path, $file_path, $file_path, $annotation_jsons, false, $is_peer_grader);
     }
 
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/img/{target_dir}", methods: ["POST"])]
@@ -199,6 +200,12 @@ class ImageController extends AbstractController {
         $gradeable = $this->tryGetGradeable($gradeable_id);
         if ($gradeable === false) {
             return JsonResponse::getErrorResponse('Could not get gradeable');
+        }
+
+        // user_id is the anonymous id that showGraderImageEmbedded gave to the page
+        $user_id = $this->tryGetSubmitterIdFromAnonId($user_id, $gradeable_id, false);
+        if ($user_id === false) {
+            return JsonResponse::getErrorResponse('Could not get graded gradeable');
         }
 
         $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id);
