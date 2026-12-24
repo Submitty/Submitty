@@ -43,7 +43,8 @@ function confirmDiscardUnsavedAnnotations(): boolean {
 }
 
 export function gotoPrevStudent() {
-    if (!confirmDiscardUnsavedAnnotations()) {
+    const confirmed = Boolean(window.hasUnsavedImageAnnotations?.());
+    if (confirmed && !confirm('You have unsaved image annotations. Discard them and change student?')) {
         return;
     }
     let filter;
@@ -104,7 +105,9 @@ export function gotoPrevStudent() {
         closeAllComponents(true)
             .then(() => {
                 waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
+                    if (confirmed || confirmDiscardUnsavedAnnotations()) {
+                        window.location.href = window_location;
+                    }
                 });
             })
             .catch(() => {
@@ -112,6 +115,7 @@ export function gotoPrevStudent() {
                     confirm(
                         'Could not save open component, change student anyway?',
                     )
+                    && (confirmed || confirmDiscardUnsavedAnnotations())
                 ) {
                     window.location.href = window_location;
                 }
@@ -123,7 +127,8 @@ export function gotoPrevStudent() {
 };
 
 export function gotoNextStudent() {
-    if (!confirmDiscardUnsavedAnnotations()) {
+    const confirmed = Boolean(window.hasUnsavedImageAnnotations?.());
+    if (confirmed && !confirm('You have unsaved image annotations. Discard them and change student?')) {
         return;
     }
     let filter;
@@ -184,7 +189,9 @@ export function gotoNextStudent() {
         closeAllComponents(true)
             .then(() => {
                 waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
+                    if (confirmed || confirmDiscardUnsavedAnnotations()) {
+                        window.location.href = window_location;
+                    }
                 });
             })
             .catch(() => {
@@ -192,6 +199,7 @@ export function gotoNextStudent() {
                     confirm(
                         'Could not save open component, change student anyway?',
                     )
+                    && (confirmed || confirmDiscardUnsavedAnnotations())
                 ) {
                     window.location.href = window_location;
                 }
