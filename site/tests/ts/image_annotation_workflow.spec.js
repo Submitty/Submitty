@@ -147,4 +147,39 @@ test('Discard restores the saved baseline and Done keeps edits in the view', asy
     expect(document.getElementById('global-annotation-editor-wrapper').style.display).toBe('none');
     expect(document.getElementById('annotation-editor-status').textContent).toBe('Unsaved annotation changes discarded');
     expect(document.getElementById('annotation-status').textContent).toBe('Unsaved annotation changes discarded');
+
+    window.addAnnotations();
+    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(oneMarkerState);
+
+    document.getElementById('global-annotation-editor').markerArea.state = initialState;
+    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Done').click();
+    expect(document.getElementById('global-annotation-editor-wrapper').style.display).toBe('none');
+
+    window.addAnnotations();
+    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(initialState);
+});
+
+test('header Save captures live editor state and ignores stale session responses', async () => {
+    let firstOptions;
+    jest.spyOn($, 'ajax').mockImplementation((options) => {
+        firstOptions = options;
+        return {};
+    });
+
+    window.addAnnotations();
+    document.getElementById('global-annotation-editor').markerArea.state = oneMarkerState;
+    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save').click();
+    expect(JSON.parse(firstOptions.data.annotations)).toEqual(oneMarkerState);
+
+    prepareImageViewer();
+    window.initImageAnnotation('g1', 'u2', 'grader1', 'student-b.png', 'student-b.png', 'token', false, {
+        grader1: JSON.stringify(initialState),
+    });
+    await flushReady();
+
+    firstOptions.success({ status: 'success' });
+    window.addAnnotations();
+    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Discard').click();
+    window.addAnnotations();
+    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(initialState);
 });

@@ -8,6 +8,7 @@ declare global {
         initImageAnnotation(gId: string, uId: string, grId: string, fname: string, fPath: string, token: string, isStud: boolean, allAnnotations?: Record<string, AnnotationState | string>): void;
         addAnnotations(): void;
         saveAnnotations(): void;
+        hasUnsavedImageAnnotations(): boolean;
         clearAnnotations(): void;
         downloadImage(): void;
         cleanupAnnotationEditor(): void;
@@ -50,6 +51,9 @@ class AnnotationManager {
     isStudent: boolean;
     globalAnnotationEditor: AnnotationEditor | null;
     savedAnnotations: AnnotationState | null;
+    sessionId: number;
+    saveInFlight: boolean;
+    rasterPending: boolean;
 
     constructor() {
         this.currentAnnotations = null;
@@ -64,6 +68,9 @@ class AnnotationManager {
         this.isStudent = false;
         this.globalAnnotationEditor = null;
         this.savedAnnotations = null;
+        this.sessionId = 0;
+        this.saveInFlight = false;
+        this.rasterPending = false;
     }
 
     reset(): void {
@@ -79,6 +86,8 @@ class AnnotationManager {
         this.isStudent = false;
         this.globalAnnotationEditor = null;
         this.savedAnnotations = null;
+        this.saveInFlight = false;
+        this.rasterPending = false;
     }
 }
 
@@ -177,6 +186,33 @@ function createEditorWrapper(): HTMLElement {
     return editorWrapper;
 }
 
+function getLiveAnnotationState(): AnnotationState | null {
+    const editorState = annotationManager.globalAnnotationEditor?.markerArea?.getState();
+    return editorState ?? annotationManager.currentAnnotations;
+}
+
+function hasUnsavedImageAnnotations(): boolean {
+    const liveState = getLiveAnnotationState();
+    const baseline = annotationManager.savedAnnotations;
+    return JSON.stringify(liveState ?? createEmptyState()) !== JSON.stringify(baseline ?? createEmptyState());
+}
+
+function refreshAnnotatedImageRaster(): void {
+    annotationManager.annotatedImageDataUrl = null;
+    const state = annotationManager.currentAnnotations;
+    if (!state || !state.markers || state.markers.length === 0) {
+        annotationManager.rasterPending = false;
+        return;
+    }
+    annotationManager.rasterPending = true;
+    const expectedSessionId = annotationManager.sessionId;
+    void generateAnnotatedImageDataURL(expectedSessionId, cloneState(state)).finally(() => {
+        if (annotationManager.sessionId === expectedSessionId) {
+            annotationManager.rasterPending = false;
+        }
+    });
+}
+
 function closeAnnotationEditor(discard = false): void {
     const editor = annotationManager.globalAnnotationEditor;
     if (discard) {
@@ -189,6 +225,7 @@ function closeAnnotationEditor(discard = false): void {
         if (annotationManager.currentAnnotations) {
             renderAnnotationsOnImage();
         }
+        refreshAnnotatedImageRaster();
         setAnnotationStatus('Unsaved annotation changes discarded', 'blue');
         return;
     }
@@ -202,6 +239,7 @@ function closeAnnotationEditor(discard = false): void {
     if (annotationManager.currentAnnotations) {
         renderAnnotationsOnImage();
     }
+    refreshAnnotatedImageRaster();
     setAnnotationStatus('Annotation editor closed', 'blue');
 }
 
@@ -246,11 +284,12 @@ function addAnnotations(): void {
         }
 
         // Create fresh annotation editor
-        annotationManager.globalAnnotationEditor = new window.markerjsUI.AnnotationEditor();
-        annotationManager.globalAnnotationEditor.id = 'global-annotation-editor';
+        const editor = new window.markerjsUI.AnnotationEditor();
+        editor.id = 'global-annotation-editor';
+        annotationManager.globalAnnotationEditor = editor;
 
         // Set up event listeners
-        setupAnnotationEditor();
+        setupAnnotationEditor(editor, annotationManager.sessionId);
 
         // Configure editor for current image
         configureEditorForImage();
@@ -264,40 +303,48 @@ function addAnnotations(): void {
     }
 }
 
-function setupAnnotationEditor(): void {
-    if (!annotationManager.globalAnnotationEditor) {
-        console.error('setupAnnotationEditor: globalAnnotationEditor is null');
-        return;
-    }
+function setupAnnotationEditor(editor: AnnotationEditor, editorSessionId: number): void {
+    const isActiveEditor = () => (
+        annotationManager.globalAnnotationEditor === editor
+        && annotationManager.sessionId === editorSessionId
+    );
 
     // Set up event handlers for the annotation editor
-    annotationManager.globalAnnotationEditor.addEventListener('editorsave', (event) => {
+    editor.addEventListener('editorsave', (event) => {
+        if (!isActiveEditor()) {
+            return;
+        }
         const detail = event.detail;
         if (detail.state && detail.dataUrl) {
             annotationManager.currentAnnotations = detail.state;
             annotationManager.annotatedImageDataUrl = detail.dataUrl;
+            annotationManager.rasterPending = false;
         }
 
         // Hide the annotation editor
         hideEditorWrapper();
+        annotationManager.globalAnnotationEditor = null;
         setAnnotationStatus('Annotations modified (not saved)', 'blue');
 
         // Render the annotations on the image
         renderAnnotationsOnImage();
     });
 
-    annotationManager.globalAnnotationEditor.addEventListener('editorclose', () => {
-        closeAnnotationEditor(true);
+    editor.addEventListener('editorclose', () => {
+        if (!isActiveEditor()) {
+            return;
+        }
+        closeAnnotationEditor(false);
     });
 
     // Configure editor settings.
-    annotationManager.globalAnnotationEditor.settings.autoZoomIn = true;
-    annotationManager.globalAnnotationEditor.settings.autoZoomOut = true;
-    annotationManager.globalAnnotationEditor.settings.renderOnSave = true;
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.naturalSize = true;
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.imageType = 'image/png';
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.imageQuality = 1;
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.markersOnly = false;
+    editor.settings.autoZoomIn = true;
+    editor.settings.autoZoomOut = true;
+    editor.settings.renderOnSave = true;
+    editor.settings.rendererSettings.naturalSize = true;
+    editor.settings.rendererSettings.imageType = 'image/png';
+    editor.settings.rendererSettings.imageQuality = 1;
+    editor.settings.rendererSettings.markersOnly = false;
 }
 
 function configureEditorForImage(): void {
@@ -317,7 +364,16 @@ function configureEditorForImage(): void {
 }
 
 function saveAnnotations(): void {
-    const stateToSave = cloneState(annotationManager.currentAnnotations);
+    if (annotationManager.saveInFlight) {
+        return;
+    }
+    const liveState = getLiveAnnotationState();
+    const stateToSave = cloneState(liveState);
+    if (annotationManager.globalAnnotationEditor?.markerArea && stateToSave) {
+        annotationManager.currentAnnotations = stateToSave;
+    }
+    const requestSessionId = annotationManager.sessionId;
+    annotationManager.saveInFlight = true;
     const annotationData: AnnotationData = {
         user_id: annotationManager.userId,
         grader_id: annotationManager.graderId,
@@ -333,6 +389,10 @@ function saveAnnotations(): void {
         data: annotationData,
         dataType: 'json',
         success: function (response: ApiResponse) {
+            annotationManager.saveInFlight = false;
+            if (requestSessionId !== annotationManager.sessionId) {
+                return;
+            }
             if (response.status === 'success') {
                 annotationManager.savedAnnotations = stateToSave;
                 setAnnotationStatus('Annotations saved successfully!', 'green');
@@ -342,6 +402,10 @@ function saveAnnotations(): void {
             }
         },
         error: function (xhr: unknown, status: string, error: string) {
+            annotationManager.saveInFlight = false;
+            if (requestSessionId !== annotationManager.sessionId) {
+                return;
+            }
             setAnnotationStatus(`Error saving annotations: ${error}`, 'red');
         },
     });
@@ -365,6 +429,11 @@ function downloadImage(): void {
     if (!annotationManager.originalImg) {
         console.error('No image available for download');
         alert('Error: No image available for download');
+        return;
+    }
+
+    if (annotationManager.rasterPending) {
+        setAnnotationStatus('Annotated image is still rendering; try downloading again shortly', 'blue');
         return;
     }
 
@@ -647,8 +716,11 @@ function renderAnnotationsOnImage(): void {
     }
 }
 
-async function generateAnnotatedImageDataURL(): Promise<void> {
-    if (!annotationManager.originalImg || !annotationManager.currentAnnotations) {
+async function generateAnnotatedImageDataURL(
+    expectedSessionId = annotationManager.sessionId,
+    state = annotationManager.currentAnnotations,
+): Promise<void> {
+    if (!annotationManager.originalImg || !state) {
         return;
     }
 
@@ -657,11 +729,13 @@ async function generateAnnotatedImageDataURL(): Promise<void> {
         const renderer = new window.markerjs3.Renderer();
         renderer.targetImage = annotationManager.originalImg;
 
-        // Generate the annotated image dataURL using the current annotations
-        const dataUrl: string = await renderer.rasterize(annotationManager.currentAnnotations);
+        // Generate the annotated image dataURL using the snapshot state
+        const dataUrl: string = await renderer.rasterize(state);
 
-        // Store the annotated image data URL
-        annotationManager.annotatedImageDataUrl = dataUrl;
+        // Store the annotated image data URL only if the originating session is still active
+        if (expectedSessionId === annotationManager.sessionId) {
+            annotationManager.annotatedImageDataUrl = dataUrl;
+        }
     }
     catch (error) {
         console.error('Error generating annotated image dataURL:', error);
@@ -1038,7 +1112,8 @@ function openDownloadChooser(views: AnnotatedView[], originalFilename: string): 
 }
 
 function initImageAnnotation(gId: string, uId: string, grId: string, fname: string, fPath: string, token: string, isStud: boolean, allAnnotations?: Record<string, string>) {
-    // Set variables from parameters
+    // Set variables from parameters for a fresh image session
+    const initSessionId = ++annotationManager.sessionId;
     annotationManager.gradeableId = gId;
     annotationManager.userId = uId;
     annotationManager.graderId = grId;
@@ -1046,9 +1121,17 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
     annotationManager.filePath = fPath;
     annotationManager.csrfToken = token;
     annotationManager.isStudent = isStud;
+    annotationManager.saveInFlight = false;
+    annotationManager.rasterPending = false;
+    annotationManager.annotatedImageDataUrl = null;
+    annotationManager.savedAnnotations = null;
+    annotationManager.currentAnnotations = null;
 
     // Wait for DOM to be ready
     $(document).ready(() => {
+        if (annotationManager.sessionId !== initSessionId) {
+            return;
+        }
         // Get the original image element
         annotationManager.originalImg = document.getElementById('annotatable-image') as HTMLImageElement | null;
         const existingAnnotations = parseAnnotationState(allAnnotations?.[grId]);
@@ -1099,6 +1182,7 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
 window.initImageAnnotation = initImageAnnotation;
 window.addAnnotations = addAnnotations;
 window.saveAnnotations = saveAnnotations;
+window.hasUnsavedImageAnnotations = hasUnsavedImageAnnotations;
 window.clearAnnotations = clearAnnotations;
 window.downloadImage = downloadImage;
 window.cleanupAnnotationEditor = cleanupAnnotationEditor;

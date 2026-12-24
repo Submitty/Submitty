@@ -132,6 +132,15 @@ window.onkeydown = function (e) {
 
     for (let i = 0; i < keymap.length; i++) {
         if (keymap[i].code === codeName) {
+            const actionName = keymap[i].name;
+            if (
+                (actionName === 'Previous Student' || actionName === 'Next Student')
+                && window.hasUnsavedImageAnnotations?.()
+                && !confirm('You have unsaved image annotations. Discard them and change student?')
+            ) {
+                e.preventDefault();
+                return;
+            }
             keymap[i].fn?.(e, keymap[i].options);
         }
     }
@@ -166,10 +175,6 @@ window.registerKeyHandler = function (parameters: object, fn: Function) {
 
 function isSettingsVisible() {
     return $('#settings-popup').is(':visible');
-}
-
-function isAnnotationEditorVisible() {
-    return $('#global-annotation-editor-wrapper').is(':visible');
 }
 
 export function showSettings() {
