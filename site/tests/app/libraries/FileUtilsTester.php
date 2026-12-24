@@ -751,6 +751,33 @@ STRING;
         );
     }
 
+    public function testvalidateUploadedFilesEmptyFileWithoutWarning() {
+        FileUtils::createDir($this->path);
+        $this->buildFakeFile('empty.txt', 1, 0, 0);
+
+        set_error_handler(static function (int $severity, string $message): never {
+            throw new \ErrorException($message, 0, $severity);
+        });
+        try {
+            $stat = FileUtils::validateUploadedFiles($_FILES["files1"]);
+        }
+        finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(1, $stat);
+        $this->assertEquals(
+            ['name' => 'empty.txt',
+             'type' => 'application/x-empty',
+             'error' => 'No error.',
+             'size' => 0,
+             'is_zip' => false,
+             'success' => true
+            ],
+            $stat[0]
+        );
+    }
+
     public function testvalidateUploadedFilesFail() {
         $stat = FileUtils::validateUploadedFiles([]);
         $this->assertArrayHasKey("failed", $stat);

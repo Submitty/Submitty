@@ -626,6 +626,9 @@ class CourseMaterialsController extends AbstractController {
                 if ($stat['success'] === false) {
                     return JsonResponse::getErrorResponse($stat['error']);
                 }
+                if (!$stat['is_zip'] && $stat['size'] === 0) {
+                    return JsonResponse::getErrorResponse("The file \"{$stat['name']}\" is empty. Please check that you selected the correct file.");
+                }
             }
 
             // Retrieve the max size allowed from the course config
