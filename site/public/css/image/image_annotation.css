@@ -197,7 +197,8 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--always-default-white);
+    background: var(--default-white);
+    color: var(--text-black);
     border: 1px solid var(--standard-light-medium-gray);
     border-radius: 5px;
     box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
@@ -238,8 +239,8 @@
     padding: 4px 8px;
     border: 1px solid var(--standard-light-medium-gray);
     border-radius: 4px;
-    background: var(--always-default-white);
-    color: var(--btn-text-black);
+    background: var(--default-white);
+    color: var(--text-black);
     cursor: pointer;
     font: inherit;
 }
