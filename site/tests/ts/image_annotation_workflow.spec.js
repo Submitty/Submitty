@@ -183,3 +183,56 @@ test('header Save captures live editor state and ignores stale session responses
     window.addAnnotations();
     expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(initialState);
 });
+
+test('treats empty states with version field as clean', () => {
+    window.addAnnotations();
+    document.getElementById('global-annotation-editor').markerArea.state = {
+        width: 200,
+        height: 100,
+        version: 3,
+        markers: [],
+    };
+    expect(window.hasUnsavedImageAnnotations()).toBe(false);
+});
+
+test('Clear removes open editor so subsequent Save posts cleared state', () => {
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    const ajax = jest.spyOn($, 'ajax').mockImplementation((options) => {
+        options.success({ status: 'success' });
+        return {};
+    });
+
+    window.addAnnotations();
+    document.getElementById('global-annotation-editor').markerArea.state = oneMarkerState;
+    window.clearAnnotations();
+    expect(document.getElementById('global-annotation-editor')).toBeNull();
+
+    window.saveAnnotations();
+    expect(JSON.parse(ajax.mock.calls[0][0].data.annotations)).toBeNull();
+});
+
+test('stale session save response does not clear new session saveInFlight lock', async () => {
+    const calls = [];
+    jest.spyOn($, 'ajax').mockImplementation((options) => {
+        calls.push(options);
+        return {};
+    });
+
+    window.addAnnotations();
+    document.getElementById('global-annotation-editor').markerArea.state = oneMarkerState;
+    window.saveAnnotations();
+
+    prepareImageViewer();
+    window.initImageAnnotation('g1', 'u2', 'grader1', 'student-b.png', 'student-b.png', 'token', false, {
+        grader1: JSON.stringify(initialState),
+    });
+    await flushReady();
+    window.addAnnotations();
+    window.saveAnnotations();
+    expect(calls).toHaveLength(2);
+
+    // Session A finishes late; session B must remain locked against overlapping saves.
+    calls[0].success({ status: 'success' });
+    window.saveAnnotations();
+    expect(calls).toHaveLength(2);
+});

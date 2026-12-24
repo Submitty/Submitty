@@ -54,6 +54,7 @@ class AnnotationManager {
     sessionId: number;
     saveInFlight: boolean;
     rasterPending: boolean;
+    rasterRevision: number;
 
     constructor() {
         this.currentAnnotations = null;
@@ -71,6 +72,7 @@ class AnnotationManager {
         this.sessionId = 0;
         this.saveInFlight = false;
         this.rasterPending = false;
+        this.rasterRevision = 0;
     }
 
     reset(): void {
@@ -88,6 +90,7 @@ class AnnotationManager {
         this.savedAnnotations = null;
         this.saveInFlight = false;
         this.rasterPending = false;
+        this.rasterRevision = 0;
     }
 }
 
@@ -191,13 +194,43 @@ function getLiveAnnotationState(): AnnotationState | null {
     return editorState ?? annotationManager.currentAnnotations;
 }
 
+function canonicalizeValue(value: unknown): unknown {
+    if (Array.isArray(value)) {
+        return value.map(canonicalizeValue);
+    }
+    if (value && typeof value === 'object') {
+        const sorted: Record<string, unknown> = {};
+        for (const key of Object.keys(value).sort()) {
+            const entry = (value as Record<string, unknown>)[key];
+            if (entry !== undefined) {
+                sorted[key] = canonicalizeValue(entry);
+            }
+        }
+        return sorted;
+    }
+    return value;
+}
+
+function serializeCanonicalState(state: AnnotationState | null): string {
+    const markers = state?.markers ?? [];
+    if (markers.length === 0) {
+        return JSON.stringify({ markers: [] });
+    }
+    return JSON.stringify(canonicalizeValue({
+        width: state?.width ?? null,
+        height: state?.height ?? null,
+        markers,
+    }));
+}
+
 function hasUnsavedImageAnnotations(): boolean {
     const liveState = getLiveAnnotationState();
     const baseline = annotationManager.savedAnnotations;
-    return JSON.stringify(liveState ?? createEmptyState()) !== JSON.stringify(baseline ?? createEmptyState());
+    return serializeCanonicalState(liveState) !== serializeCanonicalState(baseline);
 }
 
 function refreshAnnotatedImageRaster(): void {
+    const expectedRasterRevision = ++annotationManager.rasterRevision;
     annotationManager.annotatedImageDataUrl = null;
     const state = annotationManager.currentAnnotations;
     if (!state || !state.markers || state.markers.length === 0) {
@@ -206,8 +239,11 @@ function refreshAnnotatedImageRaster(): void {
     }
     annotationManager.rasterPending = true;
     const expectedSessionId = annotationManager.sessionId;
-    void generateAnnotatedImageDataURL(expectedSessionId, cloneState(state)).finally(() => {
-        if (annotationManager.sessionId === expectedSessionId) {
+    void generateAnnotatedImageDataURL(expectedSessionId, cloneState(state), expectedRasterRevision).finally(() => {
+        if (
+            annotationManager.sessionId === expectedSessionId
+            && annotationManager.rasterRevision === expectedRasterRevision
+        ) {
             annotationManager.rasterPending = false;
         }
     });
@@ -317,6 +353,7 @@ function setupAnnotationEditor(editor: AnnotationEditor, editorSessionId: number
         const detail = event.detail;
         if (detail.state && detail.dataUrl) {
             annotationManager.currentAnnotations = detail.state;
+            annotationManager.rasterRevision += 1;
             annotationManager.annotatedImageDataUrl = detail.dataUrl;
             annotationManager.rasterPending = false;
         }
@@ -389,10 +426,10 @@ function saveAnnotations(): void {
         data: annotationData,
         dataType: 'json',
         success: function (response: ApiResponse) {
-            annotationManager.saveInFlight = false;
             if (requestSessionId !== annotationManager.sessionId) {
                 return;
             }
+            annotationManager.saveInFlight = false;
             if (response.status === 'success') {
                 annotationManager.savedAnnotations = stateToSave;
                 setAnnotationStatus('Annotations saved successfully!', 'green');
@@ -402,10 +439,10 @@ function saveAnnotations(): void {
             }
         },
         error: function (xhr: unknown, status: string, error: string) {
-            annotationManager.saveInFlight = false;
             if (requestSessionId !== annotationManager.sessionId) {
                 return;
             }
+            annotationManager.saveInFlight = false;
             setAnnotationStatus(`Error saving annotations: ${error}`, 'red');
         },
     });
@@ -415,9 +452,11 @@ function clearAnnotations(): void {
     if (confirm('Are you sure you want to clear all annotations?')) {
         annotationManager.currentAnnotations = null;
         annotationManager.annotatedImageDataUrl = null;
+        annotationManager.rasterPending = false;
+        annotationManager.rasterRevision += 1;
 
-        // Hide any open annotation editor instead of removing it
-        hideEditorWrapper();
+        // Clean up any open annotation editor so its hidden state cannot be saved later
+        cleanupAnnotationEditor();
 
         restoreOriginalImage();
 
@@ -437,7 +476,13 @@ function downloadImage(): void {
         return;
     }
 
-    if (annotationManager.annotatedImageDataUrl && annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
+    const hasMarkers = (annotationManager.currentAnnotations?.markers?.length ?? 0) > 0;
+    if (hasMarkers && !annotationManager.annotatedImageDataUrl) {
+        setAnnotationStatus('Annotated image is not available yet; press Done to render it, then download', 'red');
+        return;
+    }
+
+    if (annotationManager.annotatedImageDataUrl && hasMarkers) {
         // Download annotated version
         const downloadFilename = generateAnnotatedFilename(annotationManager.filename);
         triggerDownload(annotationManager.annotatedImageDataUrl, downloadFilename);
@@ -719,6 +764,7 @@ function renderAnnotationsOnImage(): void {
 async function generateAnnotatedImageDataURL(
     expectedSessionId = annotationManager.sessionId,
     state = annotationManager.currentAnnotations,
+    expectedRasterRevision = annotationManager.rasterRevision,
 ): Promise<void> {
     if (!annotationManager.originalImg || !state) {
         return;
@@ -732,13 +778,22 @@ async function generateAnnotatedImageDataURL(
         // Generate the annotated image dataURL using the snapshot state
         const dataUrl: string = await renderer.rasterize(state);
 
-        // Store the annotated image data URL only if the originating session is still active
-        if (expectedSessionId === annotationManager.sessionId) {
+        // Store the annotated image data URL only if the originating session and revision are still active
+        if (
+            expectedSessionId === annotationManager.sessionId
+            && expectedRasterRevision === annotationManager.rasterRevision
+        ) {
             annotationManager.annotatedImageDataUrl = dataUrl;
         }
     }
     catch (error) {
         console.error('Error generating annotated image dataURL:', error);
+        if (
+            expectedSessionId === annotationManager.sessionId
+            && expectedRasterRevision === annotationManager.rasterRevision
+        ) {
+            setAnnotationStatus('Error rendering annotated image; try Done again', 'red');
+        }
     }
 }
 // Utility function to generate annotated filename
@@ -1123,6 +1178,7 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
     annotationManager.isStudent = isStud;
     annotationManager.saveInFlight = false;
     annotationManager.rasterPending = false;
+    annotationManager.rasterRevision += 1;
     annotationManager.annotatedImageDataUrl = null;
     annotationManager.savedAnnotations = null;
     annotationManager.currentAnnotations = null;
