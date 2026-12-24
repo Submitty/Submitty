@@ -114,4 +114,16 @@ describe('Docked image annotation editor', () => {
         expect(document.getElementById('annotation-status').textContent).toContain('not ready');
         errSpy.mockRestore();
     });
+
+    test('confirms before collapsing a file while editor is open', async () => {
+        await import('../../ts/ta-grading.ts');
+        const wrapper = document.getElementById('image-viewer').appendChild(document.createElement('div'));
+        wrapper.id = 'global-annotation-editor-wrapper';
+        wrapper.style.display = 'flex';
+        const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+        window.collapseFile('submission');
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+        expect(document.getElementById('global-annotation-editor-wrapper')).not.toBeNull();
+        confirmSpy.mockRestore();
+    });
 });

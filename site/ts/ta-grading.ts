@@ -951,6 +951,14 @@ window.zoomFile = function (delta: number) {
 };
 
 window.collapseFile = function (rawPanel: string = 'submission') {
+    const editorWrapper = document.getElementById('global-annotation-editor-wrapper');
+    if (
+        editorWrapper
+        && editorWrapper.style.display !== 'none'
+        && !confirm('Close the open image annotation editor and discard unsaved changes?')
+    ) {
+        return;
+    }
     const panel: FileFullPanelOptions = rawPanel as FileFullPanelOptions;
     // Removing these two to reset the full panel viewer.
     $(`#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}`).remove();
