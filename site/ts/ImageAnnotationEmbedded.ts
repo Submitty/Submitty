@@ -37,12 +37,16 @@ interface AnnotationData {
 }
 
 interface QueuedAnnotationSave {
+    key: string;
     gradeableId: string;
     data: AnnotationData;
     state: AnnotationState | null;
     session: number;
     revision: number;
 }
+
+const getImageKey = (gId: string, uId: string, grId: string, fPath: string): string => JSON.stringify([gId, uId, grId, fPath]);
+const currentImageKey = (): string => getImageKey(annotationManager.gradeableId, annotationManager.userId, annotationManager.graderId, annotationManager.filePath);
 
 // Image annotation manager class to encapsulate all state
 // TODO: Clean up what we store here, and evaluate if a global variable like this is even a good approach.
@@ -98,7 +102,7 @@ class AnnotationManager {
 
 // Single instance to manage the current image annotation state
 const annotationManager: AnnotationManager = new AnnotationManager();
-let saveInFlight = false;
+let inFlightSave: QueuedAnnotationSave | null = null;
 const pendingSaves: QueuedAnnotationSave[] = [];
 
 const emptyState: AnnotationState = {
@@ -260,6 +264,7 @@ function hasUnsavedImageAnnotations(): boolean {
 function createQueuedSave(): QueuedAnnotationSave {
     const state = getLiveEditorState() ?? annotationManager.currentAnnotations;
     return {
+        key: currentImageKey(),
         gradeableId: annotationManager.gradeableId,
         data: {
             user_id: annotationManager.userId,
@@ -277,15 +282,15 @@ function createQueuedSave(): QueuedAnnotationSave {
 
 function saveAnnotations(queued?: QueuedAnnotationSave): void {
     const snapshot = queued ?? createQueuedSave();
-    if (saveInFlight) {
-        const idx = pendingSaves.findIndex((entry) => entry.session === snapshot.session);
+    if (inFlightSave) {
+        const idx = pendingSaves.findIndex((entry) => entry.key === snapshot.key);
         pendingSaves.splice(idx >= 0 ? idx : pendingSaves.length, idx >= 0 ? 1 : 0, snapshot);
         return;
     }
-    const { gradeableId, data, state: stateToSave, session: reqSession, revision: reqRevision } = snapshot;
-    saveInFlight = true;
+    const { key: reqKey, gradeableId, data, state: stateToSave, session: reqSession, revision: reqRevision } = snapshot;
+    inFlightSave = snapshot;
     const finishSave = (): void => {
-        saveInFlight = false;
+        inFlightSave = null;
         const next = pendingSaves.shift();
         if (next) {
             saveAnnotations(next);
@@ -297,24 +302,28 @@ function saveAnnotations(queued?: QueuedAnnotationSave): void {
         data,
         dataType: 'json',
         success(response: ApiResponse) {
+            const isSameImage = reqKey === currentImageKey();
+            if (isSameImage && response.status === 'success') {
+                annotationManager.savedAnnotations = stateToSave;
+            }
             if (reqSession === annotationManager.sessionId) {
                 if (response.status === 'success') {
-                    annotationManager.savedAnnotations = stateToSave;
                     if (reqRevision === annotationManager.draftRevision) {
                         if (stateToSave !== annotationManager.currentAnnotations) {
                             annotationManager.currentAnnotations = stateToSave;
                             annotationManager.annotatedImageDataUrl = null;
                             const markerView = document.getElementById('annotation-marker-view') as MarkerView | null;
-                            if (markerView) {
-                                if (stateToSave) {
+                            if (stateToSave?.markers?.length) {
+                                if (markerView) {
                                     markerView.show(stateToSave);
                                 }
                                 else {
-                                    restoreOriginalImage();
+                                    renderAnnotationsOnImage();
                                 }
-                            }
-                            if (stateToSave?.markers?.length) {
                                 void generateAnnotatedImageDataURL().catch(console.error);
+                            }
+                            else if (markerView) {
+                                restoreOriginalImage();
                             }
                         }
                         const live = getLiveEditorState();
@@ -1061,10 +1070,15 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
             };
         }
 
-        // Load existing annotations if available
+        // Load existing annotations if available, reconciling any pending write for the same image
         if (existingAnnotations && existingAnnotations.markers) {
             annotationManager.currentAnnotations = existingAnnotations;
             annotationManager.savedAnnotations = existingAnnotations;
+        }
+        const key = currentImageKey();
+        const pending = pendingSaves.find((entry) => entry.key === key) ?? (inFlightSave?.key === key ? inFlightSave : null);
+        if (pending) {
+            annotationManager.currentAnnotations = pending.state;
         }
 
         // Wait for image to load before rendering annotations
