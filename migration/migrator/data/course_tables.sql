@@ -1287,7 +1287,7 @@ CREATE TABLE public.gradeable_component (
     gc_is_text boolean NOT NULL,
     gc_is_peer boolean NOT NULL,
     gc_order integer NOT NULL,
-    gc_page integer NOT NULL,
+    gc_page text NOT NULL,
     gc_is_itempool_linked boolean DEFAULT false NOT NULL,
     gc_itempool character varying(100) DEFAULT ''::character varying NOT NULL
 );

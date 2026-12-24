@@ -62,7 +62,7 @@ type Gradeable = {
     components: Component[];
 };
 type Component = {
-    id: number; title: string; ta_comment: string; student_comment: string; page: number; lower_clamp: number; default: number; max_value: number; upper_clamp: number; is_itempool_linked: boolean; itempool_option: string; peer: boolean;
+    id: number; title: string; ta_comment: string; student_comment: string; page: string; lower_clamp: number; default: number; max_value: number; upper_clamp: number; is_itempool_linked: boolean; itempool_option: string; peer: boolean;
     marks: Mark[];
 };
 interface GradedComponent extends Component, ComponentGradeInfo {
@@ -285,7 +285,7 @@ async function ajaxGetGradeableRubric(gradeable_id: string) {
  * @throws {Error} Throws except when the response returns status 'success'
  * @returns {Object}
  */
-async function ajaxSaveComponent(gradeable_id: string | undefined, component_id: number, title: string | number | string[] | undefined, ta_comment: string | number | string[] | undefined, student_comment: string | number | string[] | undefined, page: number, lower_clamp: number, default_value: number, max_value: number, upper_clamp: number, is_itempool_linked: boolean, itempool_option: string | number | string[] | undefined, peer: boolean) {
+async function ajaxSaveComponent(gradeable_id: string | undefined, component_id: number, title: string | number | string[] | undefined, ta_comment: string | number | string[] | undefined, student_comment: string | number | string[] | undefined, page: string, lower_clamp: number, default_value: number, max_value: number, upper_clamp: number, is_itempool_linked: boolean, itempool_option: string | number | string[] | undefined, peer: boolean) {
     let response: Record<string, string> | null;
     try {
         response = await $.ajax({
@@ -1309,19 +1309,51 @@ function getAllComponentsFromDOM() {
 }
 
 /**
- * Gets the page number assigned to a component
+ * Checks if a page specification is valid: -1 (student-assigned), 0 (none), or a
+ * comma-separated list of pages and ranges such as '3', '3-5', '3,5', '3-4,10'
+ * @param {string} pages
+ * @returns {boolean}
+ */
+function isValidPageList(pages: string): boolean {
+    const trimmed = pages.replace(/\s+/g, '');
+    if (/^-?\d+$/.test(trimmed)) {
+        return true;
+    }
+    return trimmed.split(',').every((segment) => {
+        const match = /^(\d+)(?:-(\d+))?$/.exec(segment);
+        if (match === null) {
+            return false;
+        }
+        const start = parseInt(match[1]);
+        const end = match[2] === undefined ? start : parseInt(match[2]);
+        return start >= 1 && end >= start;
+    });
+}
+
+/**
+ * Gets the page specification assigned to a component, e.g. '3', '3-5', or '3-4,10'
+ * @param {int} component_id
+ * @returns {string}
+ */
+function getComponentPageList(component_id: number): string {
+    const domElement = getComponentJQuery(component_id);
+    if (isInstructorEditEnabled()) {
+        const pageNumberInput: JQuery<HTMLInputElement> = domElement.find('input.page-number');
+        return pageNumberInput.val()!.replace(/\s+/g, '');
+    }
+    else {
+        return domElement.attr('data-page')!;
+    }
+}
+
+/**
+ * Gets the first page assigned to a component (used to auto-open the page when grading)
+ * Returns -1 or 0 for student-assigned or no page, or NaN if the specification is invalid
  * @param {int} component_id
  * @returns {int}
  */
 function getComponentPageNumber(component_id: number) {
-    const domElement = getComponentJQuery(component_id);
-    if (isInstructorEditEnabled()) {
-        const pageNumberInput: JQuery<HTMLInputElement> = domElement.find('input.page-number');
-        return parseInt(pageNumberInput.val()!);
-    }
-    else {
-        return parseInt(domElement.attr('data-page')!);
-    }
+    return parseInt(getComponentPageList(component_id));
 }
 
 /**
@@ -1346,7 +1378,7 @@ function getComponentFromDOM(component_id: number): Component {
             title: domElement.find('input.component-title').val() as string,
             ta_comment: domElement.find('textarea.ta-comment').val() as string,
             student_comment: domElement.find('textarea.student-comment').val() as string,
-            page: getComponentPageNumber(component_id),
+            page: getComponentPageList(component_id),
             lower_clamp: -penaltyPoints,
             default: countUp ? 0.0 : maxValue,
             max_value: maxValue,
@@ -1362,7 +1394,7 @@ function getComponentFromDOM(component_id: number): Component {
         title: domElement.attr('data-title') as string,
         ta_comment: domElement.attr('data-ta_comment') as string,
         student_comment: domElement.attr('data-student_comment') as string,
-        page: parseInt(domElement.attr('data-page')!),
+        page: domElement.attr('data-page')!,
         lower_clamp: parseFloat(domElement.attr('data-lower_clamp')!),
         default: parseFloat(domElement.attr('data-default')!),
         max_value: parseFloat(domElement.attr('data-max_value')!),
@@ -2561,7 +2593,11 @@ window.onComponentTitleChange = function (me: HTMLElement) {
  * @param me DOM element of the input box
  */
 window.onComponentPageNumberChange = function (me: HTMLElement) {
-    getComponentJQuery(getComponentIdFromDOMElement(me)).find('.component-page-number-text').text($(me).val() as string);
+    const input = me as HTMLInputElement;
+    const valid = isValidPageList(input.value);
+    input.setCustomValidity(valid ? '' : 'Enter pages like 3, 3-5, 3,5, or 3-4,10');
+    input.classList.toggle('invalid', !valid);
+    getComponentJQuery(getComponentIdFromDOMElement(me)).find('.component-page-number-text').text(input.value);
 };
 
 /**
