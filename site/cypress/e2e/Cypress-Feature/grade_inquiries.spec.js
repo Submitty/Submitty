@@ -118,41 +118,55 @@ describe('Test cases revolving around grade inquiries', () => {
     describe('Open grade inquiries', () => {
         const peerGradeableId = 'grading_pdf_peer_homework';
         const inquiries = [
-            { gradeable: gradeableId, student: 'boehmd' },
-            { gradeable: peerGradeableId, student: 'champd' },
+            { gradeable: gradeableId, student: 'boehmd', originalDueDate: originalGradeInquiryDate },
+            { gradeable: peerGradeableId, student: 'champd', originalDueDate: '1974-01-13 23:59:59' },
         ];
 
-        const sendInquiryRequest = (gradeable, student, action) => {
+        const sendRequest = (urlParts, body) => {
             return cy.window().then((win) => cy.request({
                 method: 'POST',
-                url: win.buildCourseUrl(['gradeable', gradeable, 'grade_inquiry', action]),
+                url: win.buildCourseUrl(['gradeable', ...urlParts]),
                 form: true,
-                body: {
-                    submitter_id: student,
-                    gc_id: 0,
-                    replyTextArea: 'Please check my grade again',
-                    csrf_token: win.csrfToken,
-                },
-            }));
+                body: { ...body, csrf_token: win.csrfToken },
+            })).its('body');
+        };
+
+        const sendInquiryRequest = (gradeable, student, action) => {
+            return sendRequest([gradeable, 'grade_inquiry', action], {
+                submitter_id: student,
+                gc_id: 0,
+                replyTextArea: 'Please check my grade again',
+            });
+        };
+
+        const setDueDate = (gradeable, date) => {
+            sendRequest([gradeable, 'update'], { grade_inquiry_due_date: date }).should('contain', 'success');
+        };
+
+        const setInquiryOpen = (gradeable, student, open) => {
+            sendInquiryRequest(gradeable, student, 'discussion').then((body) => {
+                if (body.includes('Unresolved Grade Inquiry') !== open) {
+                    sendInquiryRequest(gradeable, student, 'toggle_status').should('contain', 'success');
+                }
+            });
         };
 
         before(() => {
             cy.login();
+            cy.visit(['sample']);
             inquiries.forEach(({ gradeable, student }) => {
-                setGradeInquiriesForGradeable(gradeable, gradeInquiryDeadlineDate);
-                sendInquiryRequest(gradeable, student, 'new').then(({ body }) => {
-                    if (!body.includes('success')) {
-                        sendInquiryRequest(gradeable, student, 'toggle_status').its('body').should('contain', 'success');
-                    }
-                });
+                setDueDate(gradeable, gradeInquiryDeadlineDate);
+                sendInquiryRequest(gradeable, student, 'new');
+                setInquiryOpen(gradeable, student, true);
             });
         });
 
         after(() => {
             cy.login();
-            inquiries.forEach(({ gradeable, student }) => {
-                setGradeInquiriesForGradeable(gradeable, originalGradeInquiryDate);
-                sendInquiryRequest(gradeable, student, 'toggle_status').its('body').should('contain', 'success');
+            cy.visit(['sample']);
+            inquiries.forEach(({ gradeable, student, originalDueDate }) => {
+                setInquiryOpen(gradeable, student, false);
+                setDueDate(gradeable, originalDueDate);
             });
         });
 
