@@ -19,6 +19,15 @@
 						<i class="fas fa-magnifying-glass-plus"></i>
 					</button>
 				</div>
+				<div id="file-page-controls" class="hide" data-testid="file-page-controls">
+					<button type="button" id="file-page-prev" onclick="changeImagePage(-1)" aria-label="Previous page">
+						<i class="fas fa-chevron-up"></i>
+					</button>
+					<span id="file-page-display">Page 1 / 1</span>
+					<button type="button" id="file-page-next" onclick="changeImagePage(1)" aria-label="Next page">
+						<i class="fas fa-chevron-down"></i>
+					</button>
+				</div>
                 {% endif %}
             </span>
             <strong id="{{ save_status_id|default('save_status') }}">No changes</strong>
