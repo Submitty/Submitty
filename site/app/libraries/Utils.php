@@ -9,6 +9,71 @@ use Ds\Set;
  */
 class Utils {
     /**
+     * Transports a course repository may be fetched over. "file://" and bare
+     * local paths would let a course pull any repository readable by the
+     * daemon, and "ext::" hands git a command to run.
+     */
+    const ALLOWED_REPO_SCHEMES = ['https://', 'http://', 'ssh://', 'git://'];
+    /** scp-style shorthand, e.g. git@github.com:owner/repo.git */
+    const SCP_LIKE_REPO_PATTERN = '#^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:(?!/)[A-Za-z0-9._/~-]+$#';
+    /**
+     * "user:password@host" in the authority of a scheme URL. Git turns this
+     * into HTTP Basic credentials, so it may only ride on an encrypted
+     * transport.
+     */
+    const URL_CREDENTIALS_PATTERN = '#^[A-Za-z][A-Za-z0-9+.-]*://[^/@]*:[^/@]*@#';
+
+    /**
+     * Whether a course repository URL may be handed to git.
+     *
+     * Mirrors SyncCourseRepo._validate_repo_url in the daemon; keep the two in
+     * step so the site never accepts a URL the worker will refuse.
+     */
+    public static function isAllowedCourseRepositoryUrl(string $url): bool {
+        // \p{Z} and \p{C} cover the separators and control characters that
+        // Python's str.isspace() accepts, so both validators agree.
+        if ($url === '' || preg_match('/[\s\p{Z}\p{C}]/u', $url) === 1 || str_starts_with($url, '-')) {
+            return false;
+        }
+        $lowered = strtolower($url);
+        if (preg_match(self::URL_CREDENTIALS_PATTERN, $url) === 1 && !str_starts_with($lowered, 'https://')) {
+            return false;
+        }
+        foreach (self::ALLOWED_REPO_SCHEMES as $scheme) {
+            if (str_starts_with($lowered, $scheme)) {
+                return true;
+            }
+        }
+        return preg_match(self::SCP_LIKE_REPO_PATTERN, $url) === 1;
+    }
+
+    /** Stands in for a repository password or token that is already stored. */
+    const REPO_CREDENTIAL_MASK = '****';
+
+    /**
+     * A course repository URL with any embedded password or token masked.
+     *
+     * The stored URL may carry an access token, and the course settings page is
+     * readable by every instructor in the course. Showing the token there, and
+     * in the page source of every settings load, hands it to anyone who can
+     * open the page. The username is kept so an instructor can still tell which
+     * credential is configured.
+     */
+    public static function maskCourseRepositoryUrlCredentials(string $url): string {
+        if ($url === '' || preg_match(self::URL_CREDENTIALS_PATTERN, $url) !== 1) {
+            return $url;
+        }
+        // The username capture excludes ':' on purpose: a greedy [^/@]* would run
+        // to the last colon, leaving a password that contains one partly masked.
+        return preg_replace(
+            '#^([A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):[^/@]*@#',
+            '$1:' . self::REPO_CREDENTIAL_MASK . '@',
+            $url,
+            1
+        );
+    }
+
+    /**
      * Defines a new default str_pad that's useful for things like parts of a datetime
      *
      * @param mixed  $string
