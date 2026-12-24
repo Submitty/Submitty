@@ -5,6 +5,8 @@
 import fcntl
 import json
 import os
+import stat
+import tempfile
 
 
 def write_to_log(log_file_path, msg, newline=True):
@@ -31,22 +33,45 @@ def write_to_log(log_file_path, msg, newline=True):
 
 
 def write_to_json(json_path, json_data):
-    """Lock and update a json file, create it if doesn't exist."""
-    json_fd = ""
+    """Lock and atomically update a json file, create it if it doesn't exist."""
+    abs_json_path = os.path.abspath(json_path)
+    parent_dir = os.path.dirname(abs_json_path)
+    tmp_path = None
+
+    dir_fd = os.open(parent_dir, os.O_RDONLY)
     try:
-        json_fd = os.open(json_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        fcntl.flock(json_fd, fcntl.LOCK_EX)
+        fcntl.flock(dir_fd, fcntl.LOCK_EX)
 
-        with os.fdopen(json_fd, "w") as file:
-            json.dump(json_data, file, sort_keys=True, indent=4)
-    except Exception:
-        json_fd = os.open(json_path, os.O_APPEND | os.O_RDWR)
-        fcntl.flock(json_fd, fcntl.LOCK_EX)
+        if os.path.exists(abs_json_path):
+            mode = stat.S_IMODE(os.stat(abs_json_path).st_mode)
+            with open(abs_json_path, "r", encoding="utf-8") as file:
+                data = json.load(file)
+            data.update(json_data)
+        else:
+            mode = stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IWGRP
+            data = dict(json_data)
 
-        # json file exists, update previous data and write back
-        with os.fdopen(json_fd, "r+") as file:
-            prev_data = json.load(file)
-            prev_data.update(json_data)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            dir=parent_dir,
+            prefix=f".{os.path.basename(abs_json_path)}.",
+            suffix=".tmp",
+            delete=False,
+            encoding="utf-8",
+        ) as tmp_file:
+            tmp_path = tmp_file.name
+            json.dump(data, tmp_file, sort_keys=True, indent=4)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
 
-            file.truncate(0)
-            json.dump(prev_data, file, sort_keys=True, indent=4)
+        os.chmod(tmp_path, mode)
+        os.replace(tmp_path, abs_json_path)
+        tmp_path = None
+        os.fsync(dir_fd)
+    finally:
+        if tmp_path is not None:
+            try:
+                os.unlink(tmp_path)
+            except FileNotFoundError:
+                pass
+        os.close(dir_fd)
