@@ -107,16 +107,26 @@ window.onkeydown = function (e) {
         return;
     }
 
-    // Disable hotkeys while in the menu or the annotation editor
-    // so we don't accidentally press anything
-    if (isSettingsVisible() || isAnnotationEditorVisible()) {
+    // Disable hotkeys while in the settings menu so we don't accidentally press anything.
+    // Keep hotkeys active while the docked annotation editor is open so graders can
+    // still navigate students and use rubric shortcuts, except when typing in a field.
+    if (isSettingsVisible()) {
         return;
     }
 
-    const target = e.target as HTMLElement;
-    if (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'checkbox') || target.tagName === 'SELECT') {
+    const composedTarget = typeof e.composedPath === 'function' ? e.composedPath()[0] : e.target;
+    const target = composedTarget instanceof HTMLElement ? composedTarget : null;
+    if (
+        target
+        && (
+            target.tagName === 'TEXTAREA'
+            || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'checkbox')
+            || target.tagName === 'SELECT'
+            || target.isContentEditable
+        )
+    ) {
         return;
-    } // disable keyboard event when typing to textarea/input
+    } // disable keyboard event when typing to textarea/input (including shadow DOM inputs)
 
     const codeName = eventToKeyCode(e);
 
