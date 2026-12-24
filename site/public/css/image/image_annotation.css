@@ -204,22 +204,23 @@
     box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
 }
 
-.annotation-editor-header {
+.annotation-editor-header,
+.annotation-editor-heading,
+.annotation-editor-header-actions {
     display: flex;
-    flex: 0 0 auto;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: 8px;
+}
+
+.annotation-editor-header {
+    flex: 0 0 auto;
+    justify-content: space-between;
     padding: 6px 10px;
     border-bottom: 1px solid var(--standard-light-medium-gray);
 }
 
 .annotation-editor-heading {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
     min-width: 0;
 }
 
@@ -229,9 +230,6 @@
 }
 
 .annotation-editor-header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     gap: 6px;
 }
 

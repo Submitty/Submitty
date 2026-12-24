@@ -57,115 +57,71 @@ class AnnotationManager {
     rasterRevision = 0;
 
     reset(): void {
-        this.currentAnnotations = null;
-        this.originalImg = null;
-        this.annotatedImageDataUrl = null;
-        this.gradeableId = '';
-        this.userId = '';
-        this.graderId = '';
-        this.filename = '';
-        this.filePath = '';
-        this.csrfToken = '';
-        this.isStudent = false;
-        this.globalAnnotationEditor = null;
-        this.savedAnnotations = null;
-        this.saveInFlight = false;
-        this.rasterPending = false;
-        this.rasterRevision = 0;
+        const sid = this.sessionId;
+        Object.assign(this, new AnnotationManager(), { sessionId: sid });
     }
 }
 
 // Single instance to manage the current image annotation state
 const annotationManager: AnnotationManager = new AnnotationManager();
 
-function createEmptyState(): AnnotationState {
-    return {
-        width: annotationManager.originalImg?.naturalWidth || 600,
-        height: annotationManager.originalImg?.naturalHeight || 800,
-        markers: [],
-    };
-}
-
-function cloneState(state: AnnotationState | null): AnnotationState | null {
-    if (!state) {
-        return null;
-    }
-    return JSON.parse(JSON.stringify(state)) as AnnotationState;
-}
-
-function parseAnnotationState(raw: AnnotationState | string | undefined): AnnotationState {
-    if (!raw) {
-        return createEmptyState();
-    }
-    if (typeof raw === 'string') {
-        return JSON.parse(raw) as AnnotationState;
-    }
-    return cloneState(raw) ?? createEmptyState();
-}
+const createEmptyState = (): AnnotationState => ({
+    width: annotationManager.originalImg?.naturalWidth || 600,
+    height: annotationManager.originalImg?.naturalHeight || 800,
+    markers: [],
+});
+const cloneState = (s: AnnotationState | null): AnnotationState | null => (s ? JSON.parse(JSON.stringify(s)) as AnnotationState : null);
+const parseAnnotationState = (raw: AnnotationState | string | undefined): AnnotationState => (
+    !raw ? createEmptyState() : typeof raw === 'string' ? JSON.parse(raw) as AnnotationState : cloneState(raw) ?? createEmptyState()
+);
 
 function setAnnotationStatus(message: string, color: string): void {
-    $('#annotation-status').text(message).css('color', color);
-    $('#annotation-editor-status').text(message).css('color', color);
+    $('#annotation-status, #annotation-editor-status').text(message).css('color', color);
 }
 
 function createToolbarButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'annotation-editor-button';
-    button.textContent = label;
-    button.title = title;
-    button.addEventListener('click', onClick);
-    return button;
+    return Object.assign(document.createElement('button'), {
+        type: 'button',
+        className: 'annotation-editor-button',
+        textContent: label,
+        title,
+        onclick: onClick,
+    });
 }
 
 function createEditorWrapper(): HTMLElement {
-    const editorWrapper = document.createElement('div');
-    editorWrapper.id = 'global-annotation-editor-wrapper';
-
-    const editorPanel = document.createElement('section');
-    editorPanel.id = 'global-annotation-editor-panel';
+    const editorWrapper = Object.assign(document.createElement('div'), { id: 'global-annotation-editor-wrapper' });
+    const editorPanel = Object.assign(document.createElement('section'), { id: 'global-annotation-editor-panel' });
     editorPanel.setAttribute('aria-label', 'Image annotation editor');
 
-    const header = document.createElement('div');
-    header.className = 'annotation-editor-header';
-
-    const headingGroup = document.createElement('div');
-    headingGroup.className = 'annotation-editor-heading';
-    const heading = document.createElement('strong');
-    heading.textContent = 'Image annotations';
-    const status = document.createElement('span');
-    status.id = 'annotation-editor-status';
+    const header = Object.assign(document.createElement('div'), { className: 'annotation-editor-header' });
+    const headingGroup = Object.assign(document.createElement('div'), { className: 'annotation-editor-heading' });
+    const heading = Object.assign(document.createElement('strong'), { textContent: 'Image annotations' });
+    const existingStatus = document.getElementById('annotation-status');
+    const status = Object.assign(document.createElement('span'), {
+        id: 'annotation-editor-status',
+        textContent: existingStatus?.textContent || '',
+    });
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    const existingStatus = document.getElementById('annotation-status');
-    if (existingStatus && existingStatus.textContent) {
-        status.textContent = existingStatus.textContent;
+    if (existingStatus?.style.color) {
         status.style.color = existingStatus.style.color;
     }
     headingGroup.append(heading, status);
 
-    const headerActions = document.createElement('div');
-    headerActions.className = 'annotation-editor-header-actions';
+    const headerActions = Object.assign(document.createElement('div'), { className: 'annotation-editor-header-actions' });
     headerActions.append(
-        createToolbarButton('Save', 'Save annotations', () => {
-            saveAnnotations();
-        }),
-        createToolbarButton('Discard', 'Discard unsaved annotation changes', () => {
-            closeAnnotationEditor(true);
-        }),
-        createToolbarButton('Done', 'Close the annotation editor', () => {
-            closeAnnotationEditor(false);
-        }),
+        createToolbarButton('Save', 'Save annotations', () => saveAnnotations()),
+        createToolbarButton('Discard', 'Discard unsaved annotation changes', () => closeAnnotationEditor(true)),
+        createToolbarButton('Done', 'Close the annotation editor', () => closeAnnotationEditor(false)),
     );
     header.append(headingGroup, headerActions);
-
     editorPanel.append(header);
     if (annotationManager.globalAnnotationEditor) {
         editorPanel.appendChild(annotationManager.globalAnnotationEditor);
     }
     editorWrapper.appendChild(editorPanel);
-    const imageViewer = document.getElementById('image-viewer');
-    (imageViewer ?? document.body).appendChild(editorWrapper);
+    (document.getElementById('image-viewer') ?? document.body).appendChild(editorWrapper);
     editorWrapper.style.display = 'flex';
     return editorWrapper;
 }
