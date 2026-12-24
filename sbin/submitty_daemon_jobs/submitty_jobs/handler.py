@@ -11,6 +11,7 @@ new files which should be structured:
 where the job is the name of a class within submitty_daemon_jobs.submitty_daemon_jobs
 """
 
+import fcntl
 import json
 import os
 import time
@@ -114,9 +115,22 @@ def process_job(job):
     logMessage("START JOB " + job)
     fullpath_job = os.path.join(str(QUEUE_DIR), job)
     fullpath_processing_job = os.path.join(str(QUEUE_DIR), ("PROCESSING_" + job))
-    with open(fullpath_job) as job_file:
-        job_details = json.load(job_file)
-    shutil.copy2(fullpath_job, fullpath_processing_job)
+    max_attempts = 5
+    for attempt in range(1, max_attempts + 1):
+        try:
+            with open(fullpath_job) as job_file:
+                fcntl.flock(job_file.fileno(), fcntl.LOCK_SH)
+                try:
+                    job_details = json.load(job_file)
+                    shutil.copy2(fullpath_job, fullpath_processing_job)
+                finally:
+                    fcntl.flock(job_file.fileno(), fcntl.LOCK_UN)
+            break
+        except json.JSONDecodeError:
+            if attempt == max_attempts:
+                raise
+            logMessage(f"Incomplete JSON for job {job}, retrying ({attempt}/{max_attempts})")
+            time.sleep(0.05)
     logMessage(f"ready to run job {job}")
 
     try:
