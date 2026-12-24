@@ -1438,7 +1438,7 @@ class Gradeable extends AbstractModel {
      * @return bool
      */
     public function anyActiveGradeInquiries() {
-        return $this->active_grade_inquiries_count > 0 && $this->core->getUser()->getGroup() < User::GROUP_STUDENT;
+        return $this->active_grade_inquiries_count > 0 && $this->core->getUser()->accessFullGrading();
     }
 
     /**

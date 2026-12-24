@@ -115,6 +115,85 @@ describe('Test cases revolving around grade inquiries', () => {
         cy.get('[data-testid="grade-inquiry-container"]').should('contain', 'There will be no grade inquiries. Contact the instructor if this is a mistake.');
     });
 
+    describe('Open grade inquiries', () => {
+        const peerGradeableId = 'grading_pdf_peer_homework';
+        const inquiries = [
+            { gradeable: gradeableId, student: 'boehmd' },
+            { gradeable: peerGradeableId, student: 'champd' },
+        ];
+
+        const sendInquiryRequest = (gradeable, student, action) => {
+            return cy.window().then((win) => cy.request({
+                method: 'POST',
+                url: win.buildCourseUrl(['gradeable', gradeable, 'grade_inquiry', action]),
+                form: true,
+                body: {
+                    submitter_id: student,
+                    gc_id: 0,
+                    replyTextArea: 'Please check my grade again',
+                    csrf_token: win.csrfToken,
+                },
+            }));
+        };
+
+        before(() => {
+            cy.login();
+            inquiries.forEach(({ gradeable, student }) => {
+                setGradeInquiriesForGradeable(gradeable, gradeInquiryDeadlineDate);
+                sendInquiryRequest(gradeable, student, 'new').then(({ body }) => {
+                    if (!body.includes('success')) {
+                        sendInquiryRequest(gradeable, student, 'toggle_status').its('body').should('contain', 'success');
+                    }
+                });
+            });
+        });
+
+        after(() => {
+            cy.login();
+            inquiries.forEach(({ gradeable, student }) => {
+                setGradeInquiriesForGradeable(gradeable, originalGradeInquiryDate);
+                sendInquiryRequest(gradeable, student, 'toggle_status').its('body').should('contain', 'success');
+            });
+        });
+
+        afterEach(() => {
+            cy.visit('/');
+            cy.logout();
+        });
+
+        it('should show open grade inquiries to full access graders', () => {
+            cy.login('ta');
+            cy.visit(['sample']);
+            cy.get(`[data-testid="${gradeableId}"]`).should('contain', 'REGRADE');
+            cy.get(`[data-testid="${gradeableId}"]`).find('[data-testid="grade-btn"]').should('not.exist');
+            cy.visit(['sample', 'gradeable', gradeableId, 'grading', 'status']);
+            cy.contains('li', 'Grade Inquiries').should('exist');
+            cy.get('#container-rubric').should('contain', 'Grade Inquiries:');
+            cy.setCookie('grading_view_sections', 'all');
+            cy.visit(['sample', 'gradeable', gradeableId, 'grading', 'details']);
+            cy.contains('[data-testid="grade-button"]', 'Grade Inquiry').should('exist');
+        });
+
+        it('should hide open grade inquiries from limited access graders', () => {
+            cy.login('grader');
+            cy.visit(['sample']);
+            cy.get(`[data-testid="${gradeableId}"]`).find('[data-testid="grade-btn"]').should('exist');
+            cy.visit(['sample', 'gradeable', gradeableId, 'grading', 'status']);
+            cy.get('#container-rubric').should('contain', 'Version Conflicts:');
+            cy.contains('Grade Inquiries').should('not.exist');
+            cy.visit(['sample', 'gradeable', gradeableId, 'grading', 'details']);
+            cy.get('[data-testid="grade-button"]').should('exist').and('not.contain', 'Grade Inquiry');
+        });
+
+        it('should hide open grade inquiries from peer graders', () => {
+            cy.login('aphacker');
+            cy.visit(['sample']);
+            cy.get(`[data-testid="${peerGradeableId}"]`).find('[data-testid="grade-btn"]').should('exist');
+            cy.visit(['sample', 'gradeable', peerGradeableId, 'grading', 'details']);
+            cy.get('[data-testid="grade-button"]').should('exist').and('not.contain', 'Grade Inquiry');
+        });
+    });
+
     after(() => {
         cy.login();
         setGradeInquiriesForGradeable(gradeableId, originalGradeInquiryDate);
