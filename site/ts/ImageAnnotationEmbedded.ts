@@ -36,6 +36,14 @@ interface AnnotationData {
     csrf_token: string;
 }
 
+interface QueuedAnnotationSave {
+    gradeableId: string;
+    data: AnnotationData;
+    state: AnnotationState | null;
+    session: number;
+    revision: number;
+}
+
 // Image annotation manager class to encapsulate all state
 // TODO: Clean up what we store here, and evaluate if a global variable like this is even a good approach.
 class AnnotationManager {
@@ -54,8 +62,6 @@ class AnnotationManager {
     editorReady = false;
     sessionId = 0;
     draftRevision = 0;
-    saveInFlight = false;
-    pendingSave: { state: AnnotationState | null; session: number; revision: number } | null = null;
 
     constructor() {
         this.currentAnnotations = null;
@@ -87,13 +93,13 @@ class AnnotationManager {
         this.editorReady = false;
         this.sessionId++;
         this.draftRevision = 0;
-        this.saveInFlight = false;
-        this.pendingSave = null;
     }
 }
 
 // Single instance to manage the current image annotation state
 const annotationManager: AnnotationManager = new AnnotationManager();
+let saveInFlight = false;
+const pendingSaves: QueuedAnnotationSave[] = [];
 
 const emptyState: AnnotationState = {
     width: annotationManager.originalImg?.naturalWidth || 600,
@@ -251,72 +257,78 @@ function hasUnsavedImageAnnotations(): boolean {
     return JSON.stringify(activeState?.markers ?? []) !== JSON.stringify(annotationManager.savedAnnotations?.markers ?? []);
 }
 
-function saveAnnotations(queued?: { state: AnnotationState | null; session: number; revision: number }): void {
-    const snapshot = queued ?? {
-        state: getLiveEditorState() ?? annotationManager.currentAnnotations,
+function createQueuedSave(): QueuedAnnotationSave {
+    const state = getLiveEditorState() ?? annotationManager.currentAnnotations;
+    return {
+        gradeableId: annotationManager.gradeableId,
+        data: {
+            user_id: annotationManager.userId,
+            grader_id: annotationManager.graderId,
+            filename: annotationManager.filename,
+            file_path: annotationManager.filePath,
+            annotations: JSON.stringify(state),
+            csrf_token: annotationManager.csrfToken,
+        },
+        state,
         session: annotationManager.sessionId,
         revision: annotationManager.draftRevision,
     };
-    if (snapshot.session !== annotationManager.sessionId) {
-        return;
-    }
-    if (annotationManager.saveInFlight) {
-        annotationManager.pendingSave = snapshot;
-        return;
-    }
-    const { state: stateToSave, session: reqSession, revision: reqRevision } = snapshot;
-    annotationManager.saveInFlight = true;
-    const annotationData: AnnotationData = {
-        user_id: annotationManager.userId,
-        grader_id: annotationManager.graderId,
-        filename: annotationManager.filename,
-        file_path: annotationManager.filePath,
-        annotations: JSON.stringify(stateToSave),
-        csrf_token: annotationManager.csrfToken,
-    };
+}
 
+function saveAnnotations(queued?: QueuedAnnotationSave): void {
+    const snapshot = queued ?? createQueuedSave();
+    if (saveInFlight) {
+        const idx = pendingSaves.findIndex((entry) => entry.session === snapshot.session);
+        pendingSaves.splice(idx >= 0 ? idx : pendingSaves.length, idx >= 0 ? 1 : 0, snapshot);
+        return;
+    }
+    const { gradeableId, data, state: stateToSave, session: reqSession, revision: reqRevision } = snapshot;
+    saveInFlight = true;
     const finishSave = (): void => {
-        if (reqSession !== annotationManager.sessionId) {
-            return;
-        }
-        annotationManager.saveInFlight = false;
-        const next = annotationManager.pendingSave;
-        annotationManager.pendingSave = null;
+        saveInFlight = false;
+        const next = pendingSaves.shift();
         if (next) {
             saveAnnotations(next);
         }
     };
-
     $.ajax({
-        url: buildCourseUrl(['gradeable', annotationManager.gradeableId, 'img', 'annotations']),
+        url: buildCourseUrl(['gradeable', gradeableId, 'img', 'annotations']),
         type: 'POST',
-        data: annotationData,
+        data,
         dataType: 'json',
-        success: function (response: ApiResponse) {
-            if (reqSession !== annotationManager.sessionId) {
-                return;
-            }
-            if (response.status === 'success') {
-                annotationManager.savedAnnotations = stateToSave;
-                if (reqRevision === annotationManager.draftRevision) {
-                    if (stateToSave !== annotationManager.currentAnnotations) {
-                        annotationManager.currentAnnotations = stateToSave;
-                        annotationManager.annotatedImageDataUrl = null;
-                        if (stateToSave?.markers?.length) {
-                            void generateAnnotatedImageDataURL().catch(console.error);
+        success(response: ApiResponse) {
+            if (reqSession === annotationManager.sessionId) {
+                if (response.status === 'success') {
+                    annotationManager.savedAnnotations = stateToSave;
+                    if (reqRevision === annotationManager.draftRevision) {
+                        if (stateToSave !== annotationManager.currentAnnotations) {
+                            annotationManager.currentAnnotations = stateToSave;
+                            annotationManager.annotatedImageDataUrl = null;
+                            const markerView = document.getElementById('annotation-marker-view') as MarkerView | null;
+                            if (markerView) {
+                                if (stateToSave) {
+                                    markerView.show(stateToSave);
+                                }
+                                else {
+                                    restoreOriginalImage();
+                                }
+                            }
+                            if (stateToSave?.markers?.length) {
+                                void generateAnnotatedImageDataURL().catch(console.error);
+                            }
                         }
+                        const live = getLiveEditorState();
+                        const dirty = live && JSON.stringify(live.markers ?? []) !== JSON.stringify(stateToSave?.markers ?? []);
+                        $('#annotation-status').text(dirty ? 'Annotations modified (not saved)' : 'Annotations saved successfully!').css('color', dirty ? 'blue' : 'green');
                     }
-                    const live = getLiveEditorState();
-                    const dirty = live && JSON.stringify(live.markers ?? []) !== JSON.stringify(stateToSave?.markers ?? []);
-                    $('#annotation-status').text(dirty ? 'Annotations modified (not saved)' : 'Annotations saved successfully!').css('color', dirty ? 'blue' : 'green');
                 }
-            }
-            else {
-                $('#annotation-status').text(`Error saving annotations: ${response.message || 'Unknown error'}`).css('color', 'red');
+                else {
+                    $('#annotation-status').text(`Error saving annotations: ${response.message || 'Unknown error'}`).css('color', 'red');
+                }
             }
             finishSave();
         },
-        error: function (xhr: unknown, status: string, error: string) {
+        error(_xhr: unknown, _status: string, error: string) {
             if (reqSession === annotationManager.sessionId) {
                 $('#annotation-status').text(`Error saving annotations: ${error}`).css('color', 'red');
             }
