@@ -519,7 +519,7 @@ window.savePeerComponent = function (submitter_id: string, gradeable_id: string,
             mark_ids,
         },
         type: 'POST',
-        success: function (response: { data?: { earned?: number; max?: number; extra_credit?: boolean } }) {
+        success: function (response: { data?: { earned?: number; max?: number; extra_credit?: boolean; has_grade?: boolean } }) {
             const save_status = $(`.peer-component-save-status[data-component-id="${component_id}"][data-peer-id="${peer_id}"]`);
             save_status.text('Saved');
             $(`.peer-save-component[data-component-id="${component_id}"][data-peer-id="${peer_id}"]`).removeClass('btn-primary');
