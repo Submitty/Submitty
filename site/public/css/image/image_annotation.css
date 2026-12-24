@@ -250,12 +250,6 @@
     background: var(--background-blue);
 }
 
-.annotation-editor-button.active {
-    border-color: var(--standard-medium-blue);
-    background: var(--standard-aqua);
-    font-weight: 600;
-}
-
 #global-annotation-editor {
     display: block;
     flex: 1 1 auto;

@@ -39,41 +39,22 @@ interface AnnotationData {
 // Image annotation manager class to encapsulate all state
 // TODO: Clean up what we store here, and evaluate if a global variable like this is even a good approach.
 class AnnotationManager {
-    currentAnnotations: AnnotationState | null;
-    originalImg: HTMLImageElement | null;
-    annotatedImageDataUrl: string | null;
-    gradeableId: string;
-    userId: string;
-    graderId: string;
-    filename: string;
-    filePath: string;
-    csrfToken: string;
-    isStudent: boolean;
-    globalAnnotationEditor: AnnotationEditor | null;
-    savedAnnotations: AnnotationState | null;
-    sessionId: number;
-    saveInFlight: boolean;
-    rasterPending: boolean;
-    rasterRevision: number;
-
-    constructor() {
-        this.currentAnnotations = null;
-        this.originalImg = null;
-        this.annotatedImageDataUrl = null;
-        this.gradeableId = '';
-        this.userId = '';
-        this.graderId = '';
-        this.filename = '';
-        this.filePath = '';
-        this.csrfToken = '';
-        this.isStudent = false;
-        this.globalAnnotationEditor = null;
-        this.savedAnnotations = null;
-        this.sessionId = 0;
-        this.saveInFlight = false;
-        this.rasterPending = false;
-        this.rasterRevision = 0;
-    }
+    currentAnnotations: AnnotationState | null = null;
+    originalImg: HTMLImageElement | null = null;
+    annotatedImageDataUrl: string | null = null;
+    gradeableId = '';
+    userId = '';
+    graderId = '';
+    filename = '';
+    filePath = '';
+    csrfToken = '';
+    isStudent = false;
+    globalAnnotationEditor: AnnotationEditor | null = null;
+    savedAnnotations: AnnotationState | null = null;
+    sessionId = 0;
+    saveInFlight = false;
+    rasterPending = false;
+    rasterRevision = 0;
 
     reset(): void {
         this.currentAnnotations = null;
@@ -198,52 +179,39 @@ function canonicalizeValue(value: unknown): unknown {
     if (Array.isArray(value)) {
         return value.map(canonicalizeValue);
     }
-    if (value && typeof value === 'object') {
-        const sorted: Record<string, unknown> = {};
-        for (const key of Object.keys(value).sort()) {
-            const entry = (value as Record<string, unknown>)[key];
-            if (entry !== undefined) {
-                sorted[key] = canonicalizeValue(entry);
-            }
-        }
-        return sorted;
+    if (!value || typeof value !== 'object') {
+        return value;
     }
-    return value;
+    return Object.fromEntries(
+        Object.keys(value).sort()
+            .filter((key) => (value as Record<string, unknown>)[key] !== undefined)
+            .map((key) => [key, canonicalizeValue((value as Record<string, unknown>)[key])]),
+    );
 }
 
 function serializeCanonicalState(state: AnnotationState | null): string {
     const markers = state?.markers ?? [];
-    if (markers.length === 0) {
-        return JSON.stringify({ markers: [] });
-    }
-    return JSON.stringify(canonicalizeValue({
-        width: state?.width ?? null,
-        height: state?.height ?? null,
-        markers,
-    }));
+    return markers.length === 0
+        ? '{"markers":[]}'
+        : JSON.stringify(canonicalizeValue({ width: state?.width ?? null, height: state?.height ?? null, markers }));
 }
 
 function hasUnsavedImageAnnotations(): boolean {
-    const liveState = getLiveAnnotationState();
-    const baseline = annotationManager.savedAnnotations;
-    return serializeCanonicalState(liveState) !== serializeCanonicalState(baseline);
+    return serializeCanonicalState(getLiveAnnotationState()) !== serializeCanonicalState(annotationManager.savedAnnotations);
 }
 
 function refreshAnnotatedImageRaster(): void {
     const expectedRasterRevision = ++annotationManager.rasterRevision;
     annotationManager.annotatedImageDataUrl = null;
     const state = annotationManager.currentAnnotations;
-    if (!state || !state.markers || state.markers.length === 0) {
+    if (!state?.markers?.length) {
         annotationManager.rasterPending = false;
         return;
     }
     annotationManager.rasterPending = true;
     const expectedSessionId = annotationManager.sessionId;
     void generateAnnotatedImageDataURL(expectedSessionId, cloneState(state), expectedRasterRevision).finally(() => {
-        if (
-            annotationManager.sessionId === expectedSessionId
-            && annotationManager.rasterRevision === expectedRasterRevision
-        ) {
+        if (annotationManager.sessionId === expectedSessionId && annotationManager.rasterRevision === expectedRasterRevision) {
             annotationManager.rasterPending = false;
         }
     });
@@ -255,18 +223,8 @@ function closeAnnotationEditor(discard = false): void {
         const baseline = cloneState(annotationManager.savedAnnotations);
         annotationManager.currentAnnotations = baseline;
         editor?.markerArea?.restoreState(baseline ?? createEmptyState(), false);
-        hideEditorWrapper();
-        annotationManager.globalAnnotationEditor = null;
-        restoreOriginalImage();
-        if (annotationManager.currentAnnotations) {
-            renderAnnotationsOnImage();
-        }
-        refreshAnnotatedImageRaster();
-        setAnnotationStatus('Unsaved annotation changes discarded', 'blue');
-        return;
     }
-
-    if (editor?.markerArea) {
+    else if (editor?.markerArea) {
         annotationManager.currentAnnotations = editor.markerArea.getState();
     }
     hideEditorWrapper();
@@ -276,7 +234,7 @@ function closeAnnotationEditor(discard = false): void {
         renderAnnotationsOnImage();
     }
     refreshAnnotatedImageRaster();
-    setAnnotationStatus('Annotation editor closed', 'blue');
+    setAnnotationStatus(discard ? 'Unsaved annotation changes discarded' : 'Annotation editor closed', 'blue');
 }
 
 function hideEditorWrapper(also_remove: boolean = false): void {

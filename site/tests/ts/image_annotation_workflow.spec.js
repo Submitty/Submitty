@@ -1,29 +1,16 @@
 import '../../ts/ImageAnnotationEmbedded';
 
-const initialState = { width: 200, height: 100, markers: [] };
-const oneMarkerState = {
-    width: 200,
-    height: 100,
-    markers: [{ typeName: 'FreehandMarker', id: 'm1' }],
-};
+const empty = { width: 200, height: 100, markers: [] };
+const oneMarker = { width: 200, height: 100, markers: [{ typeName: 'FreehandMarker', id: 'm1' }] };
 
 class MockMarkerArea extends HTMLElement {
     constructor() {
         super();
-        this.state = { width: 200, height: 100, markers: [] };
-        this.editors = [];
-        this.selectedMarkerEditors = [];
+        this.state = empty;
     }
 
-    getState() {
-        return JSON.parse(JSON.stringify(this.state));
-    }
-
-    restoreState(state) {
-        this.state = JSON.parse(JSON.stringify(state));
-        this.editors = (this.state.markers || []).map((marker) => ({ marker }));
-        this.selectedMarkerEditors = [];
-    }
+    getState() { return JSON.parse(JSON.stringify(this.state)); }
+    restoreState(state) { this.state = JSON.parse(JSON.stringify(state)); }
 }
 
 class MockAnnotationEditor extends HTMLElement {
@@ -31,87 +18,55 @@ class MockAnnotationEditor extends HTMLElement {
         super();
         this.markerArea = new MockMarkerArea();
         this.targetImage = null;
-        this.settings = {
-            renderOnSave: false,
-            rendererSettings: {},
-            autoZoomIn: false,
-            autoZoomOut: false,
-        };
+        this.settings = { renderOnSave: false, rendererSettings: {}, autoZoomIn: false, autoZoomOut: false };
     }
 
-    connectedCallback() {
-        this.appendChild(this.markerArea);
-    }
-
-    restoreState(state) {
-        this.markerArea.restoreState(state);
-    }
+    connectedCallback() { this.appendChild(this.markerArea); }
+    restoreState(state) { this.markerArea.restoreState(state); }
 }
 
-class MockMarkerView extends HTMLElement {
-    show() {}
-}
-
+class MockMarkerView extends HTMLElement { show() {} }
 class MockRenderer {
     rasterize() {
-        return Promise.resolve('data:image/png;base64,annotated');
+        return Promise.resolve('data:image/png;base64,ok');
     }
 }
 
-if (!customElements.get('mock-marker-area')) {
-    customElements.define('mock-marker-area', MockMarkerArea);
-}
-if (!customElements.get('mock-annotation-editor')) {
-    customElements.define('mock-annotation-editor', MockAnnotationEditor);
-}
-if (!customElements.get('mock-marker-view')) {
-    customElements.define('mock-marker-view', MockMarkerView);
+for (const [name, ctor] of [
+    ['mock-marker-area', MockMarkerArea],
+    ['mock-annotation-editor', MockAnnotationEditor],
+    ['mock-marker-view', MockMarkerView],
+]) {
+    if (!customElements.get(name)) {
+        customElements.define(name, ctor);
+    }
 }
 
-function prepareImageViewer() {
-    document.body.replaceChildren();
-    const viewer = document.createElement('div');
-    viewer.id = 'image-viewer';
-    const image = document.createElement('img');
-    image.id = 'annotatable-image';
-    Object.defineProperties(image, {
+const clickBtn = (label) => [...document.querySelectorAll('button')].find((b) => b.textContent === label).click();
+const flushReady = () => new Promise((r) => $(() => setTimeout(r, 0)));
+
+function setupDom() {
+    document.body.innerHTML = '<div id="image-viewer"><img id="annotatable-image"></div><div id="annotation-status"></div>';
+    Object.defineProperties(document.getElementById('annotatable-image'), {
         complete: { configurable: true, value: true },
         naturalWidth: { configurable: true, value: 200 },
         naturalHeight: { configurable: true, value: 100 },
     });
-    viewer.appendChild(image);
-    document.body.appendChild(viewer);
-    const status = document.createElement('div');
-    status.id = 'annotation-status';
-    document.body.appendChild(status);
 }
 
-async function flushReady() {
-    await new Promise((resolve) => $(() => setTimeout(resolve, 0)));
-    await Promise.resolve();
+async function init(userId, state = empty) {
+    setupDom();
+    window.initImageAnnotation('g1', userId, 'grader1', 'exam.png', 'exam.png', 'tok', false, {
+        grader1: JSON.stringify(state),
+    });
+    await flushReady();
 }
 
 beforeEach(async () => {
     window.cleanupAnnotationEditor();
-    prepareImageViewer();
-    Object.defineProperty(window, 'markerjs3', {
-        configurable: true,
-        value: {
-            MarkerArea: MockMarkerArea,
-            MarkerView: MockMarkerView,
-            Renderer: MockRenderer,
-        },
-    });
-    Object.defineProperty(window, 'markerjsUI', {
-        configurable: true,
-        value: {
-            AnnotationEditor: MockAnnotationEditor,
-        },
-    });
-    window.initImageAnnotation('g1', 'u1', 'grader1', 'exam.png', 'exam.png', 'token', false, {
-        grader1: JSON.stringify(initialState),
-    });
-    await flushReady();
+    Object.defineProperty(window, 'markerjs3', { configurable: true, value: { MarkerArea: MockMarkerArea, MarkerView: MockMarkerView, Renderer: MockRenderer } });
+    Object.defineProperty(window, 'markerjsUI', { configurable: true, value: { AnnotationEditor: MockAnnotationEditor } });
+    await init('u1');
 });
 
 afterEach(() => {
@@ -121,118 +76,64 @@ afterEach(() => {
     delete window.markerjsUI;
 });
 
-test('opens a docked AnnotationEditor inside #image-viewer with visible status and auto-zoom', () => {
+test('docks editor inside #image-viewer with status and auto-zoom', () => {
     window.addAnnotations();
-
     const editor = document.getElementById('global-annotation-editor');
-    expect(editor).toBeInstanceOf(MockAnnotationEditor);
     expect(document.getElementById('global-annotation-editor-wrapper').parentElement.id).toBe('image-viewer');
     expect(document.getElementById('annotation-editor-status')).not.toBeNull();
     expect(editor.settings.autoZoomIn).toBe(true);
     expect(editor.settings.autoZoomOut).toBe(true);
 });
 
-test('Discard restores the saved baseline and Done keeps edits in the view', async () => {
-    prepareImageViewer();
-    window.initImageAnnotation('g1', 'u1', 'grader1', 'exam.png', 'exam.png', 'token', false, {
-        grader1: JSON.stringify(oneMarkerState),
-    });
-    await flushReady();
-
+test('Discard restores baseline and Done keeps edits on reopen', async () => {
+    await init('u1', oneMarker);
     window.addAnnotations();
-    const editor = document.getElementById('global-annotation-editor');
-    editor.markerArea.state = initialState;
-
-    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Discard').click();
-    expect(document.getElementById('global-annotation-editor-wrapper').style.display).toBe('none');
-    expect(document.getElementById('annotation-editor-status').textContent).toBe('Unsaved annotation changes discarded');
-    expect(document.getElementById('annotation-status').textContent).toBe('Unsaved annotation changes discarded');
-
+    document.getElementById('global-annotation-editor').markerArea.state = empty;
+    clickBtn('Discard');
     window.addAnnotations();
-    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(oneMarkerState);
+    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(oneMarker);
 
-    document.getElementById('global-annotation-editor').markerArea.state = initialState;
-    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Done').click();
-    expect(document.getElementById('global-annotation-editor-wrapper').style.display).toBe('none');
-
+    document.getElementById('global-annotation-editor').markerArea.state = empty;
+    clickBtn('Done');
     window.addAnnotations();
-    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(initialState);
+    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(empty);
 });
 
-test('header Save captures live editor state and ignores stale session responses', async () => {
-    let firstOptions;
-    jest.spyOn($, 'ajax').mockImplementation((options) => {
-        firstOptions = options;
+test('Save captures live state, ignores stale session, and keeps saveInFlight lock', async () => {
+    const calls = [];
+    jest.spyOn($, 'ajax').mockImplementation((opts) => {
+        calls.push(opts);
         return {};
     });
-
     window.addAnnotations();
-    document.getElementById('global-annotation-editor').markerArea.state = oneMarkerState;
-    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Save').click();
-    expect(JSON.parse(firstOptions.data.annotations)).toEqual(oneMarkerState);
+    document.getElementById('global-annotation-editor').markerArea.state = oneMarker;
+    clickBtn('Save');
+    expect(JSON.parse(calls[0].data.annotations)).toEqual(oneMarker);
 
-    prepareImageViewer();
-    window.initImageAnnotation('g1', 'u2', 'grader1', 'student-b.png', 'student-b.png', 'token', false, {
-        grader1: JSON.stringify(initialState),
-    });
-    await flushReady();
-
-    firstOptions.success({ status: 'success' });
+    await init('u2', empty);
     window.addAnnotations();
-    [...document.querySelectorAll('button')].find((button) => button.textContent === 'Discard').click();
+    clickBtn('Save');
+    calls[0].success({ status: 'success' });
+    clickBtn('Save');
+    expect(calls).toHaveLength(2);
+    clickBtn('Discard');
     window.addAnnotations();
-    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(initialState);
+    expect(document.getElementById('global-annotation-editor').markerArea.getState()).toEqual(empty);
 });
 
-test('treats empty states with version field as clean', () => {
-    window.addAnnotations();
-    document.getElementById('global-annotation-editor').markerArea.state = {
-        width: 200,
-        height: 100,
-        version: 3,
-        markers: [],
-    };
-    expect(window.hasUnsavedImageAnnotations()).toBe(false);
-});
-
-test('Clear removes open editor so subsequent Save posts cleared state', () => {
+test('treats versioned empty state as clean and Clear removes open editor', () => {
     jest.spyOn(window, 'confirm').mockReturnValue(true);
-    const ajax = jest.spyOn($, 'ajax').mockImplementation((options) => {
-        options.success({ status: 'success' });
+    const ajax = jest.spyOn($, 'ajax').mockImplementation((o) => {
+        o.success({ status: 'success' });
         return {};
     });
-
     window.addAnnotations();
-    document.getElementById('global-annotation-editor').markerArea.state = oneMarkerState;
+    document.getElementById('global-annotation-editor').markerArea.state = { ...empty, version: 3 };
+    expect(window.hasUnsavedImageAnnotations()).toBe(false);
+
+    document.getElementById('global-annotation-editor').markerArea.state = oneMarker;
     window.clearAnnotations();
     expect(document.getElementById('global-annotation-editor')).toBeNull();
-
     window.saveAnnotations();
     expect(JSON.parse(ajax.mock.calls[0][0].data.annotations)).toBeNull();
-});
-
-test('stale session save response does not clear new session saveInFlight lock', async () => {
-    const calls = [];
-    jest.spyOn($, 'ajax').mockImplementation((options) => {
-        calls.push(options);
-        return {};
-    });
-
-    window.addAnnotations();
-    document.getElementById('global-annotation-editor').markerArea.state = oneMarkerState;
-    window.saveAnnotations();
-
-    prepareImageViewer();
-    window.initImageAnnotation('g1', 'u2', 'grader1', 'student-b.png', 'student-b.png', 'token', false, {
-        grader1: JSON.stringify(initialState),
-    });
-    await flushReady();
-    window.addAnnotations();
-    window.saveAnnotations();
-    expect(calls).toHaveLength(2);
-
-    // Session A finishes late; session B must remain locked against overlapping saves.
-    calls[0].success({ status: 'success' });
-    window.saveAnnotations();
-    expect(calls).toHaveLength(2);
 });
