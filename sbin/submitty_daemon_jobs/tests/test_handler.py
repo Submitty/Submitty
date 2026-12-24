@@ -2,7 +2,6 @@ import fcntl
 import json
 import tempfile
 import threading
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -40,32 +39,23 @@ class TestHandlerProcessJob(unittest.TestCase):
         job_name = "partial.json"
         job_path = self.queue_dir / job_name
         job_path.write_text('{"job": "Dum')
-        retry_started = threading.Event()
+        sleep_calls: list[float] = []
 
-        def record_log(message: str):
-            self.logs.append(message)
-            if "retrying" in message:
-                retry_started.set()
-
-        def finish_write():
-            if not retry_started.wait(timeout=2.0):
-                return
+        def finish_write_on_sleep(seconds: float):
+            sleep_calls.append(seconds)
             with open(job_path, "w") as job_file:
-                fcntl.flock(job_file.fileno(), fcntl.LOCK_EX)
                 json.dump({"job": "DummyJob", "id": 1}, job_file)
                 job_file.flush()
-                fcntl.flock(job_file.fileno(), fcntl.LOCK_UN)
 
-        writer = threading.Thread(target=finish_write)
-        writer.start()
         with (
             patch.object(handler, "QUEUE_DIR", self.queue_dir),
-            patch.object(handler, "logMessage", side_effect=record_log),
+            patch.object(handler, "logMessage", side_effect=self.logs.append),
+            patch.object(handler.time, "sleep", side_effect=finish_write_on_sleep),
             patch.object(handler.jobs, "DummyJob", _DummyJob, create=True),
         ):
             handler.process_job(job_name)
-        writer.join(timeout=2.0)
 
+        self.assertEqual(sleep_calls, [0.05])
         self.assertEqual(_DummyJob.ran, [{"job": "DummyJob", "id": 1}])
         processing_path = self.queue_dir / f"PROCESSING_{job_name}"
         self.assertTrue(processing_path.exists())
@@ -75,28 +65,47 @@ class TestHandlerProcessJob(unittest.TestCase):
     def test_waits_for_exclusive_lock_without_retrying(self):
         job_name = "locked.json"
         job_path = self.queue_dir / job_name
+        real_flock = fcntl.flock
+        reader_attempted_sh = threading.Event()
+        sh_attempts = 0
+
+        def tracking_flock(fd, operation):
+            nonlocal sh_attempts
+            if operation == fcntl.LOCK_SH:
+                sh_attempts += 1
+                reader_attempted_sh.set()
+            return real_flock(fd, operation)
+
         writer_file = open(job_path, "w")
-        fcntl.flock(writer_file.fileno(), fcntl.LOCK_EX)
+        real_flock(writer_file.fileno(), fcntl.LOCK_EX)
         writer_file.write('{"job": "Dum')
         writer_file.flush()
 
         def release_writer():
-            time.sleep(0.08)
-            writer_file.write('myJob", "id": 2}')
-            writer_file.flush()
-            fcntl.flock(writer_file.fileno(), fcntl.LOCK_UN)
-            writer_file.close()
+            try:
+                if not reader_attempted_sh.wait(timeout=2.0):
+                    return
+                writer_file.write('myJob", "id": 2}')
+                writer_file.flush()
+            finally:
+                real_flock(writer_file.fileno(), fcntl.LOCK_UN)
+                writer_file.close()
 
         writer = threading.Thread(target=release_writer)
         writer.start()
-        with (
-            patch.object(handler, "QUEUE_DIR", self.queue_dir),
-            patch.object(handler, "logMessage", side_effect=self.logs.append),
-            patch.object(handler.jobs, "DummyJob", _DummyJob, create=True),
-        ):
-            handler.process_job(job_name)
-        writer.join()
+        try:
+            with (
+                patch.object(handler, "QUEUE_DIR", self.queue_dir),
+                patch.object(handler, "logMessage", side_effect=self.logs.append),
+                patch.object(handler.fcntl, "flock", side_effect=tracking_flock),
+                patch.object(handler.jobs, "DummyJob", _DummyJob, create=True),
+            ):
+                handler.process_job(job_name)
+        finally:
+            writer.join(timeout=2.0)
 
+        self.assertTrue(reader_attempted_sh.is_set())
+        self.assertGreaterEqual(sh_attempts, 1)
         self.assertEqual(_DummyJob.ran, [{"job": "DummyJob", "id": 2}])
         self.assertFalse(any("retrying" in msg for msg in self.logs))
 
