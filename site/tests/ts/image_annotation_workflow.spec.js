@@ -9,9 +9,16 @@ function createEditorMock() {
                 rendererSettings: {},
             };
             this.targetImage = null;
+            this.state = { width: 600, height: 800, markers: [] };
         }
 
-        restoreState() {}
+        restoreState(state) {
+            this.state = state;
+        }
+
+        getState() {
+            return this.state;
+        }
     }
     return MockAnnotationEditor;
 }
@@ -54,7 +61,7 @@ describe('Docked image annotation editor', () => {
             return jq;
         };
 
-        const MockEditor = createEditorMock();
+        const MockEditor = customElements.get('mock-annotation-editor') || createEditorMock();
         if (!customElements.get('mock-annotation-editor')) {
             customElements.define('mock-annotation-editor', MockEditor);
         }
@@ -93,5 +100,33 @@ describe('Docked image annotation editor', () => {
         Object.defineProperty(inputEvent, 'composedPath', { value: () => [input] });
         window.onkeydown(inputEvent);
         expect(hotkeySpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('guards student-navigation hotkey and saves live markers', async () => {
+        await import('../../ts/ImageAnnotationEmbedded.ts');
+        await import('../../ts/ta-grading-keymap.ts');
+        window.initImageAnnotation('g1', 'u1', 'gr1', 'img.png', '/tmp/img.png', 'tok', false, {});
+        window.addAnnotations();
+
+        const editor = document.getElementById('global-annotation-editor');
+        editor.state = { width: 600, height: 800, markers: [{ id: 'm1' }] };
+        expect(window.hasUnsavedImageAnnotations()).toBe(true);
+
+        const confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(false);
+        const navSpy = jest.fn();
+        window.registerKeyHandler({ name: 'Next Student', code: 'ArrowRight' }, navSpy);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+        expect(navSpy).not.toHaveBeenCalled();
+
+        let sentPayload = null;
+        global.$.ajax = (opts) => {
+            sentPayload = JSON.parse(opts.data.annotations);
+            opts.success({ status: 'success' });
+        };
+        window.saveAnnotations();
+        expect(sentPayload.markers).toHaveLength(1);
+        expect(window.hasUnsavedImageAnnotations()).toBe(false);
+        confirmSpy.mockRestore();
     });
 });
