@@ -395,7 +395,7 @@ class SimpleGraderController extends AbstractController {
                 $this->sendSocketMessage($msg);
             }
         }
-        elseif ($gradeable->getType() === GradeableType::NUMERIC_TEXT) {
+        else {
             $this->sendSocketMessage([
                 'type' => 'update_numeric',
                 'g_id' => $gradeable_id,
