@@ -37,7 +37,7 @@ class ConfigTester extends \PHPUnit\Framework\TestCase {
         $this->assertFalse($properties['debug']);
     }
 
-    private function createConfigFile($extra = []) {
+    private function createConfigFile($extra = []): void {
         $this->temp_dir = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
         FileUtils::createDir($this->temp_dir);
         $this->config_path = FileUtils::joinPaths($this->temp_dir, 'config');

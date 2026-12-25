@@ -493,7 +493,7 @@ class ReportController extends AbstractController {
      * @param GradedGradeable[] $ggs The list of graded gradeables, indexed by gradeable id
      * @param LateDays $late_days The late day info for these graded gradeables
      */
-    private function saveUserToFile(string $base_path, User $user, array $ggs, LateDays $late_days) {
+    private function saveUserToFile(string $base_path, User $user, array $ggs, LateDays $late_days): void {
 
         $user_data = [];
         $user_data['user_id'] = $user->getId();

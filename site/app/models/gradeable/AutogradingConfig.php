@@ -275,7 +275,7 @@ class AutogradingConfig extends AbstractModel {
         return $ret;
     }
 
-    private function setTestCasePoints() {
+    private function setTestCasePoints(): void {
         // Accumulate only the positive points
         foreach ($this->getBaseTestCases() as $testcase) {
             $points = $testcase->getPoints();

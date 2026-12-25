@@ -38,7 +38,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
         $_FILES = [];
     }
 
-    private function buildFakeFile($filename, $part = 1) {
+    private function buildFakeFile($filename, $part = 1): void {
         $_FILES["files{$part}"]['name'][] = $filename;
         $_FILES["files{$part}"]['type'][] = mime_content_type($this->upload_path . "/" . $filename);
         $_FILES["files{$part}"]['size'][] = filesize($this->upload_path . "/" . $filename);

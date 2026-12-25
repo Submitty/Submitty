@@ -696,7 +696,7 @@ class Config extends AbstractModel {
         $this->course_loaded = true;
     }
 
-    private function setConfigValues($config, $section, $keys) {
+    private function setConfigValues($config, $section, $keys): void {
         if (!isset($config[$section]) || !is_array($config[$section])) {
             throw new ConfigException("Missing config section '{$section}' in json file");
         }

@@ -81,7 +81,7 @@ class Mark extends AbstractModel {
      * Sets the mark's component
      * @param Component $component A non-null component
      */
-    private function setComponent(Component $component) {
+    private function setComponent(Component $component): void {
         if ($component === null) {
             throw new \InvalidArgumentException('Component Cannot be null!');
         }
@@ -92,7 +92,7 @@ class Mark extends AbstractModel {
      * Sets the mark id
      * @param int $id Must be a non-negative integer
      */
-    private function setIdInternal($id) {
+    private function setIdInternal($id): void {
         if ((is_int($id) || ctype_digit($id)) && intval($id) >= 0) {
             $this->id = intval($id);
         }

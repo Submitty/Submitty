@@ -273,7 +273,7 @@ class CourseMaterialsController extends AbstractController {
         return JsonResponse::getSuccessResponse();
     }
 
-    private function setFileTimeStamp(CourseMaterial $courseMaterial, array $courseMaterials, \DateTime $dateTime) {
+    private function setFileTimeStamp(CourseMaterial $courseMaterial, array $courseMaterials, \DateTime $dateTime): void {
         if ($courseMaterial->isDir()) {
             foreach ($courseMaterials as $cm) {
                 // Directory-boundary matching to avoid prefix collisions
@@ -326,7 +326,7 @@ class CourseMaterialsController extends AbstractController {
         return JsonResponse::getSuccessResponse("Time successfully set.");
     }
 
-    private function recursiveEditFolder(array $course_materials, CourseMaterial $main_course_material) {
+    private function recursiveEditFolder(array $course_materials, CourseMaterial $main_course_material): void {
         $main_path =  $main_course_material->getPath();
 
         foreach ($course_materials as $course_material) {

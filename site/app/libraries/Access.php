@@ -240,7 +240,7 @@ class Access {
      * Load directory access paths
      * Needs to be later because the constructor is called before the config is loaded
      */
-    private function loadDirectories() {
+    private function loadDirectories(): void {
         $this->directories["annotations"] = [
             //Base directory on disk where files are located. If you try to access anything via this directory
             // the path needs to start with this base.

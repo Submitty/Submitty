@@ -126,7 +126,7 @@ class AutoGradedVersion extends AbstractModel {
     /**
      * Loads information about all files submitted for this version
      */
-    private function loadSubmissionFiles() {
+    private function loadSubmissionFiles(): void {
         $submitter_id = $this->graded_gradeable->getSubmitter()->getId();
         $gradeable = $this->graded_gradeable->getGradeable();
         $course_path = $this->core->getConfig()->getCoursePath();
@@ -283,7 +283,7 @@ class AutoGradedVersion extends AbstractModel {
     /**
      * Loads AutoGradedTestcase instances for all testcases in this Gradeable from the disk
      */
-    private function loadTestcases() {
+    private function loadTestcases(): void {
         $submitter_id = $this->graded_gradeable->getSubmitter()->getId();
         $gradeable = $this->graded_gradeable->getGradeable();
         $course_path = $this->core->getConfig()->getCoursePath();
@@ -625,7 +625,7 @@ class AutoGradedVersion extends AbstractModel {
      * Sets the version this graded version data is for
      * @param int|string $version
      */
-    private function setVersionInternal($version) {
+    private function setVersionInternal($version): void {
         if ((is_int($version) || ctype_digit($version)) && intval($version) >= 0) {
             $this->version = intval($version);
         }
@@ -644,7 +644,7 @@ class AutoGradedVersion extends AbstractModel {
     /**
      * Sets the point properties and asserts that they're numeric
      */
-    private function setPointsInternal(array $points) {
+    private function setPointsInternal(array $points): void {
         foreach (self::point_properties as $property) {
             if (is_numeric($points[$property])) {
                 $this->$property = floatval($points[$property]);
@@ -660,7 +660,7 @@ class AutoGradedVersion extends AbstractModel {
      * @param string|\DateTime $submission_time The date or date string of when the submitter submitted this version
      * @throws \InvalidArgumentException if $submission_time is null or an invalid \DateTime string
      */
-    private function setSubmissionTimeInternal($submission_time) {
+    private function setSubmissionTimeInternal($submission_time): void {
         if ($submission_time !== null) {
             $this->submission_time = DateUtils::parseDateTime($submission_time, $this->core->getConfig()->getTimezone());
         }
@@ -695,7 +695,7 @@ class AutoGradedVersion extends AbstractModel {
      * Sets whether or not autograding has been completed for this version
      * @param bool $complete Is autograding complete for this version
      */
-    private function setAutogradingCompleteInternal($complete) {
+    private function setAutogradingCompleteInternal($complete): void {
         $this->autograding_complete = $complete === 'true' || $complete === true;
     }
 

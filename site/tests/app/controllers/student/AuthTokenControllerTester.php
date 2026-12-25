@@ -47,7 +47,7 @@ class AuthTokenControllerTester extends BaseUnitTest {
         return $core;
     }
 
-    private function makeTokens(Core $core, int $numTokens) {
+    private function makeTokens(Core $core, int $numTokens): void {
         for ($i = 0; $i < $numTokens; $i++) {
             $token = new VcsAuthToken(
                 'testUser',

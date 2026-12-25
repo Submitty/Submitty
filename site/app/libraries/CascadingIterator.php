@@ -43,7 +43,7 @@ class CascadingIterator implements \Iterator {
     /**
      * Loads the next iterator with contents or keeps the current if still valid
      */
-    private function seek() {
+    private function seek(): void {
         // If we aren't valid, try to get the next one
         while (count($this->iterators) > 0 && $this->iterator_key < count($this->iterators) && !$this->valid()) {
             $this->iterator_key++;

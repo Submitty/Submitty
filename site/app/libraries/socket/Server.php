@@ -36,13 +36,13 @@ class Server implements MessageComponentInterface {
         $this->core = $core;
     }
 
-    private function log(string $message) {
+    private function log(string $message): void {
         if ($this->core->getConfig()->isDebug()) {
             echo $message . "\n";
         }
     }
 
-    private function logError(\Throwable $error, ConnectionInterface $conn) {
+    private function logError(\Throwable $error, ConnectionInterface $conn): void {
         $page = $this->pages[$conn->resourceId] ?? "null";
 
         $date = getdate(time());
