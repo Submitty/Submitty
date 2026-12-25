@@ -55,17 +55,8 @@ class RainbowCustomizationJSON extends AbstractModel {
      * @var object[]
      */
     private array $warning = [];
-    /**
-     * @var bool
-     */
     private bool $extra_credit = false;
-    /**
-     * @var bool
-     */
     private bool $show_gradeable_configuration = false;
-    /**
-     * @var bool
-     */
     private bool $customize_show_notes = false;
 
     // The order of allowed_display and allowed_display_description has to match

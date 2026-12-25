@@ -178,14 +178,12 @@ class Config extends AbstractModel {
     /**
      * Maximum file upload size for course materials (in MB)
      * @prop
-     * @var int
      */
     protected int $course_material_file_upload_limit_mb;
 
     /**
      * Maximum total storage for course materials (in MB)
      * @prop
-     * @var int
      */
     protected int $max_course_material_storage_mb;
     /** @prop

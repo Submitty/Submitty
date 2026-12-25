@@ -29,9 +29,6 @@ class RainbowCustomization extends AbstractModel {
      * @var array<string,array<mixed>>
      */
     private array $customization_data = [];
-    /**
-     * @var string
-     */
     private string $has_error;
     /**
      * @var string[]
