@@ -767,6 +767,7 @@ class ForumController extends AbstractController {
             return $this->core->getOutput()->renderJsonFail("Thread is locked");
         }
 
+        $was_anonymous = $post->isAnonymous();
         $status_edit_thread = true;
         $did_edit_thread = false;
         if ($thread->getFirstPost()->getId() === $post->getId()) {
@@ -793,13 +794,29 @@ class ForumController extends AbstractController {
         $metadata = json_encode(['url' => $this->core->buildCourseUrl(['forum', 'threads', $thread_id]) . '#' . (string) $post_id, 'thread_id' => $thread_id, 'post_id' => $post_id]);
         $edited_post_preview = $this->previewText($post->getContent());
         $edited_post_subject_preview = $this->previewText($post->getContent(), 100);
+        $editor = $this->core->getUser();
+        $original_author = $post->getAuthor();
+        $edit_details = "";
+        if ($editor->getId() !== $original_author->getId()) {
+            $original_author_name = ($was_anonymous || $post->isAnonymous()) ? "Anonymous" : ForumUtils::getNotificationName(
+                $original_author->getDisplayedGivenName(),
+                $original_author->getDisplayedFamilyName(),
+                $original_author->accessFullGrading()
+            );
+            $editor_name = ForumUtils::getNotificationName(
+                $editor->getDisplayedGivenName(),
+                $editor->getDisplayedFamilyName(),
+                $editor->accessFullGrading()
+            );
+            $edit_details = " (Original Author: " . $original_author_name . ", Edited By: " . $editor_name . ")";
+        }
         if ($did_edit_thread) {
-            $subject = "Thread Edited: " . $thread->getTitle();
+            $subject = "Thread Edited: " . $thread->getTitle() . $edit_details;
             $content = "A thread was edited in:\n" . $full_course_name . "\n\nEdited Thread: " . $thread->getTitle() . "\n\nEdited Post: \n\n" . $edited_post_preview;
             $type = "edit_thread";
         }
         else {
-            $subject = "Post Edited: " . $edited_post_subject_preview;
+            $subject = "Post Edited: " . $edited_post_subject_preview . $edit_details;
             $content = "A message was edited in:\n" . $full_course_name . "\n\nThread Title: " . $thread->getTitle() . "\n\nEdited Post: \n\n" . $edited_post_preview;
             if ($order === 'tree') {
                 ForumUtils::BuildReplyHeirarchy($thread->getFirstPost());
