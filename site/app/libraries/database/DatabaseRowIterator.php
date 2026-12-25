@@ -25,7 +25,6 @@ class DatabaseRowIterator implements \Iterator {
     /**
      * DatabaseRowIterator constructor.
      *
-     * @param Result           $result
      * @param null|callable    $callback
      */
     public function __construct(Result $result, $callback = null) {

@@ -264,7 +264,6 @@ class ReportController extends AbstractController {
     /**
      * Get the most recent file modification timestamp in a directory tree.
      *
-     * @param string $directory
      * @param callable(string):bool|null $file_filter
      * @return int|null Returns null if directory doesn't exist or can't be read, otherwise returns latest mtime or 0 if no matching files found.
      * Catches and logs permission/read errors to distinguish from missing directories.
@@ -354,7 +353,6 @@ class ReportController extends AbstractController {
     /**
      * Merges user and team graded gradeables for a user
      * @param Gradeable[] $gradeables
-     * @param User $user
      * @param GradedGradeable[] $user_graded_gradeables User graded gradeables indexed by gradeable id
      * @param array $team_graded_gradeables See cacheTeamGradedGradeables
      * @return GradedGradeable[] array of graded gradeables in the order of $gradeables, indexed by gradeable id.
@@ -552,8 +550,6 @@ class ReportController extends AbstractController {
 
     /**
      * Generates a grade summary entry for a graded gradeable
-     * @param GradedGradeable $gg
-     * @param LateDays $ld
      * @return array
      */
     public function generateGradeSummary(GradedGradeable $gg, User $user, LateDays $ld) {
@@ -704,7 +700,6 @@ class ReportController extends AbstractController {
 
     /**
      * Gets the status message for a from a LateDayInfo status message
-     * @param LateDayInfo $ldi
      * @return string
      */
     private function getLateStatusMessage(LateDayInfo $ldi) {
@@ -1256,7 +1251,6 @@ class ReportController extends AbstractController {
      * Build the GUI customization JSON from the combined database and existing
      * customization file state.
      *
-     * @param RainbowCustomization $customization
      * @return string JSON string
      */
     private function buildGuiCustomizationJson(RainbowCustomization $customization): string {
@@ -1292,7 +1286,6 @@ class ReportController extends AbstractController {
      * Build the gradeables array for the customization JSON, including per-gradeable
      * curves and percent overrides if present.
      *
-     * @param RainbowCustomization $customization
      * @return array<int, array<string, array<int, array<string, mixed>>|float|int|string>>
      */
     private function buildGradeablesArray(RainbowCustomization $customization): array {

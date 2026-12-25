@@ -27,7 +27,6 @@ class LateDaysTableView extends AbstractView {
     }
 
     /**
-     * @param LateDays $late_days
      * @return string
      */
     public function showLateTabletoInstructor(LateDays $late_days): string {

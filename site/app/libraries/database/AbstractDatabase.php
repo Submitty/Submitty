@@ -173,8 +173,6 @@ abstract class AbstractDatabase {
      * run it through the query() function which will just return a boolean on if the function succeeded or
      * not. In all cases, it will throw a {@see DatabaseException} on an invalid query.
      *
-     * @param string $query
-     * @param array $parameters
      * @param callable|null $callback
      *
      * @return DatabaseRowIterator|bool

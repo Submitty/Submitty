@@ -62,7 +62,6 @@ class CalendarInfo extends AbstractModel {
      * A static factory method to create a CalendarInfo object using the information
      * from a GradeableList object.
      *
-     * @param Core $core
      * @param array $gradeables_of_user container of gradeables in the system
      * @return CalendarInfo
      */

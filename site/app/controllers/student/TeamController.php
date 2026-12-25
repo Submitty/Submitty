@@ -809,7 +809,6 @@ class TeamController extends AbstractController {
 
     /**
      * Get clean user_id invite
-     * @param string $invite_id
      * @return string
      */
     private static function cleanInviteId(string $invite_id): string {

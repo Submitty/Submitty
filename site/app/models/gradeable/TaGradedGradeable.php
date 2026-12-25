@@ -43,9 +43,7 @@ class TaGradedGradeable extends AbstractModel {
 
     /**
      * TaGradedGradeable constructor.
-     * @param Core $core
      * @param array $details A property-name-indexed array of values to construct with
-     * @param GradedGradeable $graded_gradeable
      * @throws \InvalidArgumentException If any of the details are invalid or the graded gradeable is null
      */
     public function __construct(Core $core, GradedGradeable $graded_gradeable, array $details) {
@@ -179,7 +177,6 @@ class TaGradedGradeable extends AbstractModel {
     /**
      * Gets or creates a graded component based on the logic of GradedComponentContainer::getOrCreateGradedComponent
      *  for the provided component
-     * @param Component $component
      * @param User|null $grader The grader to look for
      * @param bool $generate If a new graded component should be generated if none were found
      * @return GradedComponent|null The graded component instance or null if not found
@@ -530,7 +527,6 @@ class TaGradedGradeable extends AbstractModel {
 
     /**
      * Loads a list of attachments into the $attachments variable
-     * @param User $grader
      * @return void
      */
     private function loadAttachments(User $grader) {
@@ -554,7 +550,6 @@ class TaGradedGradeable extends AbstractModel {
 
     /**
      * Gets the attachments that a specified grader uploaded for a specified version.
-     * @param User $grader
      * @return array
      */
     public function getAttachments(User $grader = null) {

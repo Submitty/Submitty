@@ -96,8 +96,6 @@ class WebRouter {
     }
 
     /**
-     * @param Request $request
-     * @param Core $core
      * @return MultiResponse|mixed should be of type Response only in the future
      */
     public static function getApiResponse(Request $request, Core $core) {
@@ -159,8 +157,6 @@ class WebRouter {
     }
 
     /**
-     * @param Request $request
-     * @param Core $core
      * @return MultiResponse|mixed should be of type Response only in the future
      * @throws \ReflectionException|\Exception
      */
@@ -294,7 +290,6 @@ class WebRouter {
 
     /**
      * Check if the user needs a redirection depending on their login status.
-     * @param bool $logged_in
      * @return MultiResponse|bool
      */
     private function loginRedirectCheck(bool $logged_in) {

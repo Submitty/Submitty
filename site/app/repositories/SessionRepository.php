@@ -7,7 +7,6 @@ use Doctrine\ORM\EntityRepository;
 
 class SessionRepository extends EntityRepository {
     /**
-     * @param string $session_id
      * @return Session|null
      */
     public function getActiveSessionById(string $session_id): ?Session {
@@ -22,7 +21,6 @@ class SessionRepository extends EntityRepository {
     }
 
     /**
-     * @param string $user_id
      * @return Session[]
      */
     public function getAllByUser(string $user_id): array {
@@ -37,8 +35,6 @@ class SessionRepository extends EntityRepository {
 
     /**
      * Terminate all the sessions of a user except the one corresponding to the provided session_id
-     * @param string $user_id
-     * @param string $session_id
      */
     public function removeUserSessionsExcept(string $user_id, string $session_id): void {
         $qb = $this->getEntityManager()->createQueryBuilder();

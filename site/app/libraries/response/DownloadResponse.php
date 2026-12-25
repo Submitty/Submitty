@@ -15,9 +15,6 @@ class DownloadResponse implements ResponseInterface {
 
     /**
      * DownloadResponse constructor.
-     * @param string $data
-     * @param string $title
-     * @param string $file_type
      */
     private function __construct(string $data = '', string $title = 'downloaded_file', string $file_type = 'text/plain') {
         $this->contents = $data;
@@ -27,7 +24,6 @@ class DownloadResponse implements ResponseInterface {
 
     /**
      * Renders JSON data.
-     * @param Core $core
      */
     public function render(Core $core): void {
         $core->getOutput()->renderFile($this->contents, $this->title, $this->file_type);
@@ -35,9 +31,6 @@ class DownloadResponse implements ResponseInterface {
 
     /**
      * Returns a DownloadResponse.
-     * @param string $data
-     * @param string $title
-     * @param string $file_type
      * @return DownloadResponse
      */
     public static function getDownloadResponse(string $data = '', string $title = 'downloaded_file', string $file_type = 'text/plain'): DownloadResponse {

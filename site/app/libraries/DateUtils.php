@@ -110,7 +110,6 @@ class DateUtils {
      * Note: This will clamp the date to be earlier than MAX_TIME
      *
      * @param \DateTime|string $date The date to parse
-     * @param \DateTimeZone $time_zone
      * @return \DateTime The parsed date
      * @throws \InvalidArgumentException If $date is not a string or a \DateTime, or not a valid \DateTime string
      */
@@ -224,9 +223,6 @@ class DateUtils {
      * Converts the given time stamp string into the given user's time zone and then returns it according
      * to the given format.
      *
-     * @param User $user
-     * @param string $time_stamp
-     * @param string $format
      * @return string
      */
     public static function convertTimeStamp(User $user, string $time_stamp, string $format): string {

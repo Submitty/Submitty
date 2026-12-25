@@ -9,7 +9,6 @@ use app\models\Course;
 
 class NotificationView extends AbstractView {
     /**
-     * @param string $current_course
      * @param Notification[] $all_notifications
      * @param array<string, mixed> $notification_saves
      * @return string
@@ -29,9 +28,7 @@ class NotificationView extends AbstractView {
 
     /**
      * @param array<string, bool> $notification_saves
-     * @param int $self_registration_type
      * @param array <int, Course> $courses
-     * @param bool $is_default_course
      * @param array<string, string>|null $default_course
      * @return void
      */

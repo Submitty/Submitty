@@ -62,7 +62,6 @@ class SamlAuthentication extends AbstractAuthentication {
      * Checks if provided username is valid
      * setValidUsernames must be called beforehand
      *
-     * @param string $username
      * @return bool
      */
     public function isValidUsername(string $username): bool {
@@ -76,7 +75,6 @@ class SamlAuthentication extends AbstractAuthentication {
      * Checks if provided username is invalid
      * setValidUsernames must be called beforehand
      *
-     * @param string $username
      * @return bool
      */
     public function isInvalidUsername(string $username): bool {

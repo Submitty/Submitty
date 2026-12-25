@@ -239,9 +239,7 @@ class NavigationView extends AbstractView {
 
     /**
      * Get the list of buttons to display to the user for a Gradeable
-     * @param Gradeable $gradeable
      * @param GradedGradeable|null $graded_gradeable The graded gradeble instance, or null if no data yet
-     * @param int $list_section
      * @param bool $submit_everyone If the user can submit for another user
      * @return array
      */
@@ -263,7 +261,6 @@ class NavigationView extends AbstractView {
 
     /**
      * Get a list with the edit buttons (if applicable) to display to the user for a Gradeable
-     * @param Gradeable $gradeable
      * @return array
      */
     private function getAllEditButtons(Gradeable $gradeable): array {
@@ -279,7 +276,6 @@ class NavigationView extends AbstractView {
 
     /**
      * Get a list with the edit buttons (if applicable) to display to the user for a Gradeable
-     * @param Gradeable $gradeable
      * @return array
      */
     private function getAllDeleteButtons(Gradeable $gradeable): array {
@@ -296,7 +292,6 @@ class NavigationView extends AbstractView {
     //Tests for if we have the various buttons
 
     /**
-     * @param Gradeable $gradeable
      * @return bool
      */
     private function hasTeamButton(Gradeable $gradeable): bool {
@@ -304,7 +299,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
      * @return bool
      */
     private function hasSubmitButton(Gradeable $gradeable): bool {
@@ -312,7 +306,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
      * @return bool
      */
     private function hasGradeButton(Gradeable $gradeable): bool {
@@ -347,8 +340,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
-     * @param GradedGradeable|null $graded_gradeable
      * @return Button|null
      */
     public static function getTeamButton(Core $core, Gradeable $gradeable, ?GradedGradeable $graded_gradeable) {
@@ -399,9 +390,7 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
      * @param GradedGradeable|null $graded_gradeable
-     * @param int $list_section
      * @param bool $submit_everyone If the user can submit for another user
      * @return Button|null
      */
@@ -652,8 +641,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
-     * @param int $list_section
      * @return Button|null
      */
     private function getGradeButton(Gradeable $gradeable, int $list_section) {
@@ -845,7 +832,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
      * @return Button|null
      */
     private function getEditButton(Gradeable $gradeable) {
@@ -859,7 +845,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
      * @return Button|null
      */
     private function getDeleteButton(Gradeable $gradeable) {
@@ -876,8 +861,6 @@ class NavigationView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
-     * @param int $list_section
      * @return Button|null
      */
     private function getQuickLinkButton(Gradeable $gradeable, int $list_section) {

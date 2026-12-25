@@ -37,7 +37,6 @@ class MultiResponse implements ResponseInterface {
     /**
      * @deprecated should not be used, just return WebResponse directly
      *
-     * @param WebResponse $web_response
      * @return MultiResponse
      */
     public static function webOnlyResponse(WebResponse $web_response): MultiResponse {
@@ -47,7 +46,6 @@ class MultiResponse implements ResponseInterface {
     /**
      * @deprecated should not be used, just return JsonResponse directly
      *
-     * @param JsonResponse $json_response
      * @return MultiResponse
      */
     public static function JsonOnlyResponse(JsonResponse $json_response): MultiResponse {
@@ -57,7 +55,6 @@ class MultiResponse implements ResponseInterface {
     /**
      * @deprecated should not be used, just return RedirectResponse directly
      *
-     * @param RedirectResponse $redirect_response
      * @return MultiResponse
      */
     public static function RedirectOnlyResponse(RedirectResponse $redirect_response): MultiResponse {

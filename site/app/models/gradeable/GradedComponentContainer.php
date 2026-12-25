@@ -29,9 +29,6 @@ class GradedComponentContainer extends AbstractModel {
 
     /**
      * GradedComponentContainer constructor.
-     * @param Core $core
-     * @param TaGradedGradeable $ta_graded_gradeable
-     * @param Component $component
      */
     public function __construct(Core $core, TaGradedGradeable $ta_graded_gradeable, Component $component) {
         parent::__construct($core);
@@ -194,7 +191,6 @@ class GradedComponentContainer extends AbstractModel {
 
     /**
      * Removes the graded component for a particular grader
-     * @param User $user
      * @return GradedComponent|null The graded component removed or null of none removed
      */
     public function removeGradedComponent(User $user) {
@@ -338,7 +334,6 @@ class GradedComponentContainer extends AbstractModel {
     /**
      * Gets the number of graders who assigned the provided mark to the submitter
      *  Note: This will always be 1 or 0 for non-peer-graded assignments
-     * @param Mark $mark
      * @return int
      */
     public function getMarkMultiplicity(Mark $mark, User $grader = null) {
@@ -360,7 +355,6 @@ class GradedComponentContainer extends AbstractModel {
 
     /**
      * Gets if the submitter received the mark at least once
-     * @param Mark $mark
      * @return bool
      */
     public function hasMark(Mark $mark, User $grader = null) {

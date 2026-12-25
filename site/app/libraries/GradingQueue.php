@@ -122,7 +122,6 @@ class GradingQueue {
 
     /**
      * Gets the position of the provided AutoGradedVersion from the queue
-     * @param AutoGradedVersion $auto_graded_version
      * @return int The version's queue position, or GRADING if being graded, or NOT_QUEUED of not found
      */
     public function getQueueStatusAGV(AutoGradedVersion $auto_graded_version) {

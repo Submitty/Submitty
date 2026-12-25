@@ -11,13 +11,10 @@ use app\libraries\FileUtils;
 class TeamView extends AbstractView {
     /**
      * Show team management page
-     * @param \app\models\gradeable\Gradeable $gradeable
      * @param \app\models\Team|null $team The team the user is on
      * @param (\app\models\User|null)[] $members
      * @param (\app\models\User|null)[] $seekers
      * @param \app\models\Team[] $invites_received
-     * @param bool $seeking_partner
-     * @param bool $lock
      * @param int $students_not_on_teams_count
      * @param int $students_on_teams_count
      * @return string

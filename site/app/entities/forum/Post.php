@@ -206,7 +206,6 @@ class Post {
 
     /**
      * Saves a version as a PostHistory entity
-     * @param \app\entities\UserEntity $edit_author
      * @return PostHistory the new version number
      */
     public function saveNewVersion(UserEntity $edit_author): PostHistory {
@@ -223,8 +222,6 @@ class Post {
 
     /**
      * Adds an attachment with the given name and version
-     * @param string $attachment_name
-     * @param int $version
      * @return \app\entities\forum\PostAttachment the added attachment
      */
     public function addAttachment(string $attachment_name, int $version): PostAttachment {
@@ -235,8 +232,6 @@ class Post {
 
     /**
      * Marks an attachment as deleted.
-     * @param string $attachment_name
-     * @param int $version
      * @return void
      */
     public function deleteAttachment(string $attachment_name, int $version): void {

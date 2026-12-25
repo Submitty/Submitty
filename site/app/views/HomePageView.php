@@ -7,13 +7,9 @@ use app\models\User;
 
 class HomePageView extends AbstractView {
     /**
-     * @param User $user
-     * @param array $unarchived_courses
      * @param array<array<string, string>> $dropped_courses
-     * @param array $archived_courses
      * @param array<mixed> $self_registration_courses
      * @param array<array<string, mixed>> $notifications
-     * @param int $unseen_count
      */
     public function showHomePage(
         User $user,
@@ -75,11 +71,7 @@ class HomePageView extends AbstractView {
 
     /**
      * @param array<User>|null $faculty
-     * @param string $head_instructor
      * @param array<Term> $terms
-     * @param bool $is_superuser
-     * @param string $csrf_token
-     * @param array $courses
      * @return string
      */
     public function showCourseCreationPage(array|null $faculty, string $head_instructor, array $terms, bool $is_superuser, string $csrf_token, array $courses) {

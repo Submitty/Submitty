@@ -16,7 +16,6 @@ class JsonResponse implements ResponseInterface {
      * JsonResponse constructor.
      * Returns a Jsend format json response
      * (see http://submitty.org/developer/json_responses)
-     * @param string $type
      * @param mixed|null $data
      * @param string|null $message
      * @param string|null $code
@@ -41,7 +40,6 @@ class JsonResponse implements ResponseInterface {
 
     /**
      * Renders JSON data.
-     * @param Core $core
      */
     public function render(Core $core): void {
         $core->getOutput()->renderJson($this->json);

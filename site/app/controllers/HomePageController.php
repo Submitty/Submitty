@@ -156,7 +156,6 @@ class HomePageController extends AbstractController {
     /**
      * Returns recent all recent notifications for a user,
      * and the total count of their unseen notifications.
-     * @param int $unseen_count
      * @return array<Notification>
      */
     private function getHomeNotificationData(int &$unseen_count = 0): array {

@@ -27,8 +27,6 @@ class TermsControllerTester extends BaseUnitTest {
     /**
      * Builds a mocked Core with a mocked EntityManager attached.
      *
-     * @param bool $is_super_user
-     * @param Term|null $existing_term
      * @param bool $expect_persist whether this test path should reach persist()/flush()
      */
     private function buildCore(bool $is_super_user, ?Term $existing_term = null, bool $expect_persist = false): Core {

@@ -22,11 +22,7 @@ use app\models\notebook\AbstractNotebookInput;
 
 class HomeworkView extends AbstractView {
     /**
-     * @param Gradeable $gradeable
      * @param GradedGradeable|null $graded_gradeable
-     * @param int $display_version
-     * @param bool $can_inquiry
-     * @param bool $show_hidden_testcases
      * @return string
      */
     public function showGradeable(Gradeable $gradeable, $graded_gradeable, int $display_version, bool $can_inquiry, bool $show_hidden_testcases = false) {
@@ -156,8 +152,6 @@ class HomeworkView extends AbstractView {
 
     /**
      * Render the late days banner
-     * @param LateDays $late_days
-     * @param Gradeable $gradeable
      * @param GradedGradeable|null $graded_gradeable
      * @return string
      */
@@ -353,12 +347,8 @@ class HomeworkView extends AbstractView {
         $this->core->getOutput()->renderTwigOutput("submission/homework/SubmissionsClosedBox.twig");
     }
     /**
-     * @param LateDays $late_days
-     * @param Gradeable $gradeable
      * @param GradedGradeable|null $graded_gradeable
      * @param AutoGradedVersion|null $version_instance
-     * @param int $late_day_exceptions
-     * @param bool $canStudentSubmit
      * @return string
      */
     private function renderSubmitBox(LateDays $late_days, Gradeable $gradeable, $graded_gradeable, $version_instance, int $late_day_exceptions, bool $canStudentSubmit = true): string {
@@ -682,7 +672,6 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param Gradeable $gradeable
      * @return string
      */
     private function renderBulkUploadBox(Gradeable $gradeable): string {
@@ -857,7 +846,6 @@ class HomeworkView extends AbstractView {
     }
 
      /**
-      * @param GradedGradeable $graded_gradeable
       * @return string
       */
     private function renderLeaderboardBox(GradedGradeable $graded_gradeable): string {
@@ -875,9 +863,7 @@ class HomeworkView extends AbstractView {
     }
 
      /**
-      * @param GradedGradeable $graded_gradeable
       * @param AutoGradedVersion|null $version_instance
-      * @param bool $show_hidden
       * @return string
       */
     private function renderTotalScoreBox(GradedGradeable $graded_gradeable, $version_instance, bool $show_hidden): string {
@@ -999,9 +985,7 @@ class HomeworkView extends AbstractView {
     }
 
      /**
-      * @param GradedGradeable $graded_gradeable
       * @param AutoGradedVersion|null $version_instance
-      * @param bool $show_hidden
       * @return string
       */
     private function renderAutogradingBox(GradedGradeable $graded_gradeable, $version_instance, bool $show_hidden): string {
@@ -1101,9 +1085,7 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
      * @param AutoGradedVersion|null $version_instance
-     * @param bool $show_hidden
      * @return string
      */
     private function renderVersionBox(GradedGradeable $graded_gradeable, $version_instance, bool $show_hidden): string {
@@ -1238,8 +1220,6 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
-     * @param bool $grade_inquiry_available
      * @return string
      */
     private function renderTAResultsBox(GradedGradeable $graded_gradeable, bool $grade_inquiry_available): string {
@@ -1263,8 +1243,6 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
-     * @param bool $grade_inquiry_available
      * @return string
      */
     private function renderPeerResultsBox(GradedGradeable $graded_gradeable, bool $grade_inquiry_available): string {
@@ -1289,8 +1267,6 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
-     * @param bool $can_inquiry
      * @return string
      */
     private function renderGradeInquiryBox(GradedGradeable $graded_gradeable, bool $can_inquiry): string {
@@ -1301,8 +1277,6 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
-     * @param bool $can_inquiry
      * @return string
      */
     public function showGradeInquiryDiscussion(GradedGradeable $graded_gradeable, bool $can_inquiry): string {
@@ -1456,8 +1430,6 @@ class HomeworkView extends AbstractView {
     }
 
     /**
-     * @param array $post
-     * @param GradedGradeable $graded_gradeable
      * @return string
      */
 

@@ -1421,7 +1421,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * @return JsonResponse
-     * @param string $gradeable_id
      */
     #[Route('/api/{_semester}/{_course}/gradeable/{gradeable_id}/values', methods: ['GET'])]
     public function ajaxGetGradeableValues(string $gradeable_id): JsonResponse {
@@ -2508,7 +2507,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Check if the unbuilt gradeable has been built yet
-     * @param string $gradeable_id
      * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/check_refresh")]

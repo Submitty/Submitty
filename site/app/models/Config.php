@@ -388,8 +388,6 @@ class Config extends AbstractModel {
 
     /**
      * Config constructor.
-     *
-     * @param Core   $core
      */
     public function __construct(Core $core) {
         parent::__construct($core);

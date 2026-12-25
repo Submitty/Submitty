@@ -15,8 +15,6 @@ class QueryLogger extends AbstractLogger {
     protected array $queries = [];
 
     /**
-     * @param $level
-     * @param \Stringable|string $message
      * @param array<mixed> $context
      * @return void
      */

@@ -14,7 +14,6 @@ class UsersView extends AbstractView {
      * to whether they can rejoin the course or not.
      * @param array  $download_info user information for downloading
      * @param array  $formatted_tzs array containing a formatted time zone string for each user
-     * @param bool   $use_database
      * @param string  $active_student_columns array of bools, columns that are visible (serialized as string)
      * @return string
      */

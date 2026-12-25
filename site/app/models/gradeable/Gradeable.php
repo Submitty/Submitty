@@ -287,8 +287,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gradeable constructor.
-     * @param Core $core
-     * @param array $details
      * @throws \InvalidArgumentException if any of the details were not found or invalid
      * @throws ValidationException If any of the dates are incompatible or invalid
      */
@@ -879,7 +877,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets the number of active grade inquiries
-     * @param int $count
      * @internal
      */
     public function setActiveGradeInquiriesCount(int $count) {
@@ -969,7 +966,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets the precision for grading
-     * @param float $precision
      */
     public function setPrecision(float $precision) {
         $this->precision = $precision;
@@ -1029,15 +1025,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Adds a new component to this gradeable with the provided properties
-     * @param string $title
-     * @param string $ta_comment
-     * @param string $student_comment
-     * @param float $lower_clamp
-     * @param float $default
-     * @param float $max_value
-     * @param float $upper_clamp
-     * @param bool $text
-     * @param bool $peer
      * @param int $pdf_page set to Component::PDF_PAGE_NONE if not a pdf assignment
      * @return Component the created component
      */
@@ -1076,7 +1063,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Adds a new component to this gradeable with the provided properties in array form
-     * @param array $details
      * @return Component the created component
      */
     public function importComponent(array $details) {
@@ -1090,7 +1076,6 @@ class Gradeable extends AbstractModel {
     /**
      * Base method for deleting components.  This isn't exposed as public so
      *  its make very clear that a delete component operation is being forceful.
-     * @param Component $component
      * @param bool $force true to delete the component if it has grades
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or
      *          $force is false and the component has grades
@@ -1115,7 +1100,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Deletes a component from this gradeable
-     * @param Component $component
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or if the component has grades
      */
     public function deleteComponent(Component $component) {
@@ -1125,7 +1109,6 @@ class Gradeable extends AbstractModel {
     /**
      * Deletes a component from this gradeable without checking if grades exist for it yet.
      * DANGER: THIS CAN BE A VERY DESTRUCTIVE ACTION -- USE ONLY WHEN EXPLICITLY REQUESTED
-     * @param Component $component
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component
      */
     public function forceDeleteComponent(Component $component) {
@@ -1154,10 +1137,6 @@ class Gradeable extends AbstractModel {
     /**
      * Given a file or directory it will validate if it can be read for autograding
      *
-     * @param string $path
-     * @param array $group_map
-     * @param array $user_map
-     * @param bool $dir
      * @return bool
      */
     private function checkValidPerms(string $path, array &$group_map, array &$user_map, bool $dir = false): bool {
@@ -1224,7 +1203,6 @@ class Gradeable extends AbstractModel {
      * Returns true if the path and all subdirectories/files are valid
      * Returns a string if there was an error found
      *
-     * @param string $path
      * @return bool | string
      */
     private function checkPath(string $path) {
@@ -1357,7 +1335,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets whether grade inquiries are allowed for this gradeable
-     * @param bool $grade_inquiry_allowed
      * @throws ValidationException If date validation fails in this new grade inquiry configuration
      */
     public function setGradeInquiryAllowed(bool $grade_inquiry_allowed) {
@@ -1382,7 +1359,6 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * @param bool $grade_inquiry_allowed
      * @internal
      */
     private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed) {
@@ -1391,7 +1367,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets whether this gradeable will use ta grading
-     * @param bool $ta_grading
      * @throws ValidationException If date validation fails in this new TA grading configuration
      */
     public function setTaGrading(bool $ta_grading) {
@@ -1412,7 +1387,6 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * @param bool $ta_grading
      * @internal
      */
     private function setTaGradingInternal(bool $ta_grading) {
@@ -1623,11 +1597,6 @@ class Gradeable extends AbstractModel {
 
      /**
       * Gets the percent of grading complete for the provided user for this gradeable
-      * @param User $grader
-      * @param bool $include_bad_submissions
-      * @param bool $include_null_section
-      * @param bool $include_withdrawn_students
-      * @param bool $include_grade_override
       * @return float The percentage (0 to 1) of grading completed or NAN if none required
       */
     public function getTaGradingProgress(User $grader, bool $include_bad_submissions, bool $include_null_section, bool $include_withdrawn_students, bool $include_grade_override = true) {
@@ -1825,7 +1794,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Get a list of all grading sections assigned to a given user
-     * @param User $user
      * @return GradingSection[]
      */
     public function getGradingSectionsForUser(User $user) {
@@ -2109,7 +2077,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if a user or team has a submission for this gradeable
-     * @param Submitter $submitter
      * @return bool
      */
     public function hasSubmission(Submitter $submitter) {
@@ -2128,7 +2095,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if a user has a overridden grades for this gradeable
-     * @param Submitter $submitter
      * @return bool
      */
     public function hasOverriddenGrades(Submitter $submitter) {
@@ -2291,7 +2257,6 @@ class Gradeable extends AbstractModel {
     /**
      * Determines if gradeable is locked for user
      *
-     * @param string $user_id
      * @return bool
      */
     public function isLocked(string $user_id): bool {

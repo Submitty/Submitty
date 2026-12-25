@@ -64,8 +64,6 @@ class LateDayInfo extends AbstractModel {
 
     /**
      * LateDayInfo constructor.
-     * @param Core $core
-     * @param User $user
      * @param array $event_info The information for the given graded gradeable or late day update
      */
     public function __construct(Core $core, User $user, array $event_info) {
@@ -100,9 +98,6 @@ class LateDayInfo extends AbstractModel {
 
     /**
      * Create a new LateDay instance for a given user
-     * @param Core $core
-     * @param User $user
-     * @param GradedGradeable $graded_gradeable
      * @param int $late_days_remaining the late days remaining before this gradeable was submitted
      * @return LateDayInfo
      */
@@ -157,8 +152,6 @@ class LateDayInfo extends AbstractModel {
 
     /**
      * Get the Late Day Info for each user associated with a submitter and gradeable
-     * @param Core $core
-     * @param Submitter $submitter
      * @param GradedGradeable $graded_gradeable
      * @return LateDayInfo|array
      */

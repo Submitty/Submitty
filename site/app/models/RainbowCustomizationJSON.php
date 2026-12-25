@@ -375,8 +375,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Add a gradeable object to the gradeables array
-     *
-     * @param object $gradeable
      */
     public function addGradeable(object $gradeable): void {
         // Validation of this item will be better handled when schema validation is complete, until then just make
@@ -409,8 +407,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Set extra credit setting
-     *
-     * @param bool $extra_credit
      */
     public function setExtraCredit(bool $extra_credit): void {
         $this->extra_credit = $extra_credit;
@@ -427,8 +423,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Set show gradeable configuration setting
-     *
-     * @param bool $show_gradeable_configuration
      */
     public function setShowGradeableConfiguration(bool $show_gradeable_configuration): void {
         $this->show_gradeable_configuration = $show_gradeable_configuration;
@@ -445,8 +439,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Set customize show notes setting
-     *
-     * @param bool $customize_show_notes
      */
     public function setCustomizeShowNotes(bool $customize_show_notes): void {
         $this->customize_show_notes = $customize_show_notes;
@@ -455,8 +447,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Add a message to the message array
-     *
-     * @param string $message
      */
     public function addMessage(string $message): void {
         if ($message === '') {

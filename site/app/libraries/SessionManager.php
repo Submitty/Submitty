@@ -30,8 +30,6 @@ class SessionManager {
 
     /**
      * SessionManager constructor.
-     *
-     * @param Core $core
      */
     public function __construct(Core $core) {
         $this->core = $core;

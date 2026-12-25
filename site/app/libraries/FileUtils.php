@@ -28,9 +28,6 @@ class FileUtils {
      * just be elements of the directory array with they key being
      * {subdirectory}/{entry} giving a one-dimensional array.
      *
-     * @param string $dir
-     * @param array  $skip_files
-     * @param bool   $flatten
      * @return array
      */
     public static function getAllFiles(string $dir, array $skip_files = [], bool $flatten = false): array {
@@ -88,7 +85,6 @@ class FileUtils {
      * Recursively goes through a directory deleting everything in it before deleting the folder itself. Returns
      * true if successful, false otherwise.
      *
-     * @param string $dir
      * @return bool
      */
     public static function recursiveRmdir(string $dir): bool {
@@ -126,9 +122,6 @@ class FileUtils {
      *  dest/
      *   image.jpg
      *   image_2.jpg
-     *
-     * @param string $src
-     * @param string $dst
      */
     public static function recursiveFlattenImageCopy(string $src, string $dst): void {
         foreach (new \FilesystemIterator($src) as $iter) {
@@ -318,7 +311,6 @@ class FileUtils {
 
     /**
      * Given some data, write it to a file.
-     * @param string $filename
      * @param mixed  $data
      * @return bool
      */
@@ -332,8 +324,6 @@ class FileUtils {
     /**
      * Given a filename of a zip, open the zip, and then read in each entry in the zip, getting its size
      * and then returning that to the user. If the file is not a zip, then the returned size should be 0.
-     *
-     * @param string $filename
      *
      * @return int
      */
@@ -376,7 +366,6 @@ class FileUtils {
     }
 
     /**
-     * @param string $zipname
      * @return bool
      */
     public static function checkFileInZipName(string $zipname): bool {
@@ -464,7 +453,6 @@ class FileUtils {
     // also update in 'file-utils.ts'
     /**
      * Given a filename, checks whether it is a Submitty metadata file.
-     * @param string $filename
      * @return bool
      */
     public static function isSubmissionMetaFile(string $filename): bool {
@@ -878,7 +866,6 @@ class FileUtils {
      *
      * @param string $path Path to check, it must exist
      * @param string $course_path Absolute path to the course directory
-     * @param string $gradeable_id
      * @param string $submitter_id User or team id
      * @return bool
      */

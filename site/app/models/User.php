@@ -235,7 +235,6 @@ class User extends AbstractModel implements \JsonSerializable {
     /**
      * User constructor.
      *
-     * @param Core  $core
      * @param array $details
      */
     public function __construct(Core $core, $details = []) {

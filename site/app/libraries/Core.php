@@ -441,9 +441,6 @@ class Core {
      * make sure it matches our expected one from our session token, and if that all passes, then we load the
      * user into the core and returns true, else return false.
      *
-     * @param string $session_id
-     * @param string $expected_user_id
-     *
      * @return bool
      */
     public function getSession(string $session_id, string $expected_user_id): bool {
@@ -481,8 +478,6 @@ class Core {
     /**
      * Given an api_key (which should be coming from a parsed JWT), the database is queried to find
      * a user id that matches the api key, and let the core load the user.
-     *
-     * @param string $api_key
      *
      * @return bool
      */
@@ -784,7 +779,6 @@ class Core {
      * Given a string URL, sets up a CURL request to that URL, wherein it'll either return the response
      * assuming that we
      *
-     * @param string $url
      * @param mixed $data
      *
      * @return string
@@ -888,7 +882,6 @@ class Core {
     /**
      * Check if the user has a valid jwt in the header.
      *
-     * @param Request $request
      * @return bool
      */
     public function isApiLoggedIn(Request $request): bool {

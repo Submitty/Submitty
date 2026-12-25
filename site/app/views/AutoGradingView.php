@@ -14,7 +14,6 @@ use app\libraries\FileUtils;
 
 class AutoGradingView extends AbstractView {
     /**
-     * @param AutoGradedVersion $version_instance
      * @param bool $show_hidden True to show the scores of hidden testcases
      * @param bool $show_hidden_details True to show the details of hidden testcases
      * @return string
@@ -131,7 +130,6 @@ class AutoGradingView extends AbstractView {
     }
 
     /**
-     * @param \app\models\gradeable\GradedGradeable $graded_gradeable
      * @param AutoGradedVersion $version version to display
      * @param AutoGradedTestcase $testcase testcase to display
      * @param string $popup_css_file
@@ -286,7 +284,6 @@ class AutoGradingView extends AbstractView {
     }
 
     /**
-     * @param string $display
      * @return bool
      */
     private function autoShouldDisplayPopup(string $display): bool {
@@ -307,7 +304,6 @@ class AutoGradingView extends AbstractView {
     }
 
     /**
-     * @param string $path
      * @return string
      */
     private function autoGetImageSrc(string $path): string {
@@ -348,9 +344,6 @@ class AutoGradingView extends AbstractView {
     }
 
     /**
-     * @param TaGradedGradeable $ta_graded_gradeable
-     * @param bool $grade_inquiry_available
-     * @param array $uploaded_files
      * @return string
      */
     public function showTAResults(TaGradedGradeable $ta_graded_gradeable, bool $grade_inquiry_available, array $uploaded_files) {
@@ -544,9 +537,6 @@ class AutoGradingView extends AbstractView {
 
 
     /**
-     * @param TaGradedGradeable $ta_graded_gradeable
-     * @param bool $grade_inquiry_available
-     * @param array $uploaded_files
      * @return string
      */
     public function showPeerResults(TaGradedGradeable $ta_graded_gradeable, bool $grade_inquiry_available, array $uploaded_files) {
