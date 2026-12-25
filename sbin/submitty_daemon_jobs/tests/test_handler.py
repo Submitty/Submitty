@@ -1,5 +1,6 @@
 import fcntl
 import json
+import shutil
 import tempfile
 import threading
 import unittest
@@ -66,8 +67,10 @@ class TestHandlerProcessJob(unittest.TestCase):
         job_name = "locked.json"
         job_path = self.queue_dir / job_name
         real_flock = fcntl.flock
+        real_copy2 = shutil.copy2
         reader_attempted_sh = threading.Event()
         sh_attempts = 0
+        copy_held_shared_lock = False
 
         def tracking_flock(fd, operation):
             nonlocal sh_attempts
@@ -75,6 +78,14 @@ class TestHandlerProcessJob(unittest.TestCase):
                 sh_attempts += 1
                 reader_attempted_sh.set()
             return real_flock(fd, operation)
+
+        def checking_copy2(src, dst, *args, **kwargs):
+            nonlocal copy_held_shared_lock
+            with open(src) as check_file:
+                with self.assertRaises(BlockingIOError):
+                    real_flock(check_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            copy_held_shared_lock = True
+            return real_copy2(src, dst, *args, **kwargs)
 
         writer_file = open(job_path, "w")
         real_flock(writer_file.fileno(), fcntl.LOCK_EX)
@@ -98,6 +109,7 @@ class TestHandlerProcessJob(unittest.TestCase):
                 patch.object(handler, "QUEUE_DIR", self.queue_dir),
                 patch.object(handler, "logMessage", side_effect=self.logs.append),
                 patch.object(handler.fcntl, "flock", side_effect=tracking_flock),
+                patch.object(handler.shutil, "copy2", side_effect=checking_copy2),
                 patch.object(handler.jobs, "DummyJob", _DummyJob, create=True),
             ):
                 handler.process_job(job_name)
@@ -106,20 +118,25 @@ class TestHandlerProcessJob(unittest.TestCase):
 
         self.assertTrue(reader_attempted_sh.is_set())
         self.assertGreaterEqual(sh_attempts, 1)
+        self.assertTrue(copy_held_shared_lock)
         self.assertEqual(_DummyJob.ran, [{"job": "DummyJob", "id": 2}])
         self.assertFalse(any("retrying" in msg for msg in self.logs))
 
     def test_raises_after_retries_for_invalid_json(self):
         job_name = "corrupt.json"
         (self.queue_dir / job_name).write_text("{not valid json")
+        sleep_calls: list[float] = []
 
         with (
             patch.object(handler, "QUEUE_DIR", self.queue_dir),
             patch.object(handler, "logMessage", side_effect=self.logs.append),
+            patch.object(handler.time, "sleep", side_effect=sleep_calls.append),
             self.assertRaises(json.JSONDecodeError),
         ):
             handler.process_job(job_name)
 
+        self.assertEqual(sleep_calls, [0.05] * 4)
+        self.assertEqual(sum("Incomplete JSON" in msg for msg in self.logs), 4)
         self.assertFalse((self.queue_dir / f"PROCESSING_{job_name}").exists())
 
 
