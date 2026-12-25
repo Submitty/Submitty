@@ -148,7 +148,7 @@ class PostgresqlDatabase extends AbstractDatabase {
      * @param bool       $parse_bools set to true to convert "true"/"false" to booleans instead of strings
      * @param array      $return     this is the array being built to contain the parsed PG array
      */
-    private function parsePGArrayValue($element, $have_string, $parse_bools, &$return) {
+    private function parsePGArrayValue($element, $have_string, $parse_bools, &$return): void {
         if ($have_string) {
             $return[] = $element;
         }

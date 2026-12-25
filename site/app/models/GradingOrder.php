@@ -293,7 +293,7 @@ class GradingOrder extends AbstractModel {
      *
      * @param int $component_id
      */
-    private function initUsersNotFullyGraded($component_id) {
+    private function initUsersNotFullyGraded($component_id): void {
         if (is_null($this->not_fully_graded)) {
             $this->not_fully_graded = $this->core->getQueries()->getUsersNotFullyGraded($this->gradeable, $component_id);
         }
@@ -305,7 +305,7 @@ class GradingOrder extends AbstractModel {
      * @param int $component_id The component ID in the gradeable
      * @return void
      */
-    private function initUsersGradeInquiry(bool $ungraded, int $component_id) {
+    private function initUsersGradeInquiry(bool $ungraded, int $component_id): void {
         if (is_null($this->grade_inquiry_users)) {
             $this->grade_inquiry_users = $this->core->getQueries()->getGradeInquiriesUsers($this->gradeable->getId(), $ungraded, $component_id);
         }

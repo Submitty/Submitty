@@ -886,7 +886,7 @@ class Gradeable extends AbstractModel {
      * Sets the gradeable Id.  Must match the regular expression:  ^[a-zA-Z0-9_-]*$
      * @param string $id The gradeable id to set
      */
-    private function setIdInternal($id) {
+    private function setIdInternal($id): void {
         preg_match('/^[a-zA-Z0-9_-]*$/', $id, $matches, PREG_OFFSET_CAPTURE);
         if (count($matches) === 0) {
             throw new \InvalidArgumentException('Gradeable id must be alphanumeric/hyphen/underscore only');
@@ -915,7 +915,7 @@ class Gradeable extends AbstractModel {
      * Sets the gradeable type
      * @param int $type Must be a valid GradeableType
      */
-    private function setTypeInternal($type) {
+    private function setTypeInternal($type): void {
         // Call this to make an exception if the type is invalid
         GradeableType::typeToString($type);
         $this->type = $type;
@@ -1079,7 +1079,7 @@ class Gradeable extends AbstractModel {
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or
      *          $force is false and the component has grades
      */
-    private function deleteComponentInner(Component $component, bool $force = false) {
+    private function deleteComponentInner(Component $component, bool $force = false): void {
         // Don't delete if the component has grades (and we aren't forcing)
         if ($component->anyGrades() && !$force) {
             throw new \InvalidArgumentException('Attempt to delete a component with grades!');
@@ -1290,7 +1290,7 @@ class Gradeable extends AbstractModel {
      * Sets whether the gradeable is a team gradeable
      * @param bool $use_teams
      */
-    private function setTeamAssignmentInternal($use_teams) {
+    private function setTeamAssignmentInternal($use_teams): void {
         $this->team_assignment = $use_teams === true;
     }
 
@@ -1358,7 +1358,7 @@ class Gradeable extends AbstractModel {
     /**
      * @internal
      */
-    private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed) {
+    private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed): void {
         $this->grade_inquiry_allowed = $grade_inquiry_allowed;
     }
 
@@ -1386,7 +1386,7 @@ class Gradeable extends AbstractModel {
     /**
      * @internal
      */
-    private function setTaGradingInternal(bool $ta_grading) {
+    private function setTaGradingInternal(bool $ta_grading): void {
         $this->ta_grading = $ta_grading;
     }
 

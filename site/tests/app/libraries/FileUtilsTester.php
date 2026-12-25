@@ -539,7 +539,7 @@ STRING;
     }
 
     //Creates a tmp file and adds it to a file array in the $_FILES variables
-    private function buildFakeFile($filename, $part = 1, $err = 0, $size = 100) {
+    private function buildFakeFile($filename, $part = 1, $err = 0, $size = 100): void {
         $file_path = FileUtils::joinpaths($this->path, $filename);
 
         //zip files will already exist
@@ -560,7 +560,7 @@ STRING;
     }
 
     //Create a tmp file and sets $_FILES to it
-    private function buildSingleFakeFile($filename, $err = 0, $size = 100) {
+    private function buildSingleFakeFile($filename, $err = 0, $size = 100): void {
         $_FILES = [];
         $file_path = FileUtils::joinpaths($this->path, $filename);
 

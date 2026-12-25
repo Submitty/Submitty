@@ -45,7 +45,7 @@ class GradeInquiry extends AbstractModel {
     /**
      * Internal method to set and sanity check the grade inquiry id
      */
-    private function setId(int $id) {
+    private function setId(int $id): void {
         if ($id < 1) {
             throw new \InvalidArgumentException('Grade inquiry ids must be > 0');
         }

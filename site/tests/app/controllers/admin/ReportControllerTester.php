@@ -27,7 +27,7 @@ class ReportControllerTester extends BaseUnitTest {
         FileUtils::createDir($this->course_path . '/reports/all_grades', true);
     }
 
-    private function setupMockConfigs() {
+    private function setupMockConfigs(): void {
         // Mock the core application properties, user configurations, and database queries for the ReportController
         $config = [
             'course_path' => $this->course_path,
@@ -139,11 +139,11 @@ class ReportControllerTester extends BaseUnitTest {
         return file_exists($this->rainbow_dir . '/' . $file) ? json_decode(file_get_contents($this->rainbow_dir . '/' . $file), true) : [];
     }
 
-    private function writeCustomization($content, $file = 'gui_customization.json') {
+    private function writeCustomization($content, $file = 'gui_customization.json'): void {
         file_put_contents($this->rainbow_dir . '/' . $file, json_encode($content, JSON_PRETTY_PRINT));
     }
 
-    private function verifyCustomizationUpdates($content) {
+    private function verifyCustomizationUpdates($content): void {
         $expected_json = json_encode($content, JSON_PRETTY_PRINT);
         $final_json = json_encode($this->readCustomization('gui_customization.json'), JSON_PRETTY_PRINT);
         $this->assertEquals($expected_json, $final_json);

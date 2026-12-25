@@ -526,7 +526,7 @@ class TaGradedGradeable extends AbstractModel {
      * Loads a list of attachments into the $attachments variable
      * @return void
      */
-    private function loadAttachments(User $grader) {
+    private function loadAttachments(User $grader): void {
         $grader_id = $grader->getId();
         $attachment_list = [];
 
