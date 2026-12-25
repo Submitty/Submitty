@@ -7,7 +7,7 @@ namespace tests\app\libraries\plagiarism;
 use app\libraries\plagiarism\Interval;
 
 class IntervalTester extends \PHPUnit\Framework\TestCase {
-    private $my_interval;
+    private array $my_interval;
 
     public function setUp(): void {
         $this->my_interval = [

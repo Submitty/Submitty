@@ -13,7 +13,7 @@ use app\models\QueueItem;
  */
 class GradingQueue {
     /** @var string The prefix for each normal queue file */
-    private $queue_file_prefix = '';
+    private string $queue_file_prefix = '';
     /** @var string The path to the queue directory */
     private $queue_path = '';
     /** @var string[] An array of queue file names relative to $queue_path */
@@ -22,11 +22,11 @@ class GradingQueue {
      *      subdirectory under $grading_path. The first layer is indexed by
      *      worker, the second layer is a simple list.
      */
-    private $subqueue_files = null;
+    private ?array $subqueue_files = null;
     /** @var string[] An array of grading file names relative to $queue_path
      *      Note: These names still have the GRADING_FILE_PREFIX attached to them
      */
-    private $grading_files = [];
+    private array $grading_files = [];
     private $grading_path = '';
     private $grading_remaining = [];
 

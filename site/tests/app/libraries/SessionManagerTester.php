@@ -11,7 +11,7 @@ use app\repositories\SessionRepository;
 use tests\BaseUnitTest;
 
 class SessionManagerTester extends BaseUnitTest {
-    private $browser_info = ['browser' => 'Browser', 'version' => '1.0', 'platform' => 'OS'];
+    private array $browser_info = ['browser' => 'Browser', 'version' => '1.0', 'platform' => 'OS'];
 
     private function getRepoOnce($core, $repo) {
         $core->getSubmittyEntityManager()

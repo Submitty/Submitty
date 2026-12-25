@@ -23,8 +23,7 @@ use Lcobucci\JWT\Validation\Constraint\SignedWith;
 class TokenManager {
     /** @var Configuration */
     private static $configuration;
-    /** @var string */
-    private static $issuer;
+    private static ?string $issuer = null;
     /** @var string */
     private const WEBSOCKET_TOKEN_EXPIRATION = "5 minutes";
 

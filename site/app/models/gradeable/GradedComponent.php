@@ -26,9 +26,9 @@ use app\libraries\NumberUtils;
  */
 class GradedComponent extends AbstractModel {
     /** @var Component Reference to component */
-    private $component = null;
+    private ?Component $component = null;
     /** @var TaGradedGradeable Reference to TaGradedGradeable this component belongs to */
-    private $ta_graded_gradeable = null;
+    private ?TaGradedGradeable $ta_graded_gradeable = null;
     /** @prop
      * @var int Id of the component this grade is attached to */
     protected $component_id = 0;
@@ -37,17 +37,17 @@ class GradedComponent extends AbstractModel {
     private $is_peer = false;
 
     /** @var User The grader of this component */
-    private $grader = null;
+    private ?User $grader = null;
 
     /** @var Mark[] References to the marks this graded component received */
-    private $marks = [];
+    private array $marks = [];
 
     /** @prop
      * @var int[] The mark ids the submitter received for this component */
     protected $mark_ids = [];
     /** @prop
      * @var int[]|null The mark ids the submitter received for this component as reflected in the db */
-    private $db_mark_ids = null;
+    private ?array $db_mark_ids = null;
 
     /** @prop
      * @var bool True if the marks array was modified after construction */
@@ -307,7 +307,7 @@ class GradedComponent extends AbstractModel {
      */
     public function setGrader(User $grader) {
         $this->grader = $grader;
-        $this->grader_id = $this->grader !== null ? $grader->getId() : '';
+        $this->grader_id = $grader->getId();
         $this->modified = true;
     }
 

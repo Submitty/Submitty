@@ -20,8 +20,7 @@ use Attribute;
  */
 #[Attribute]
 class FeatureFlag {
-    /** @var string */
-    private $flag;
+    private ?string $flag = null;
 
     public function __construct(?string $flag = null) {
         if ($flag === null) {

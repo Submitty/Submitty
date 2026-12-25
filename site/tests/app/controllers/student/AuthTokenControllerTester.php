@@ -14,7 +14,7 @@ use PHPUnit\Framework\MockObject\MockObject;
 use tests\BaseUnitTest;
 
 class AuthTokenControllerTester extends BaseUnitTest {
-    private $tokens = [];
+    private array $tokens = [];
 
     public function setUp(): void {
         $this->tokens = [];

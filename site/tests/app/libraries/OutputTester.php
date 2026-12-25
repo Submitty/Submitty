@@ -7,8 +7,7 @@ use app\libraries\Output;
 use tests\BaseUnitTest;
 
 class OutputTester extends BaseUnitTest {
-    /** @var Core */
-    private $core;
+    private ?Core $core = null;
 
     protected function setUp(): void {
         $this->core = new Core();

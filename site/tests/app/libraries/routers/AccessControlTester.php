@@ -9,9 +9,9 @@ use app\libraries\routers\WebRouter;
 use Symfony\Component\HttpFoundation\Request;
 
 class AccessControlTester extends BaseUnitTest {
-    private static $semester = 'test_semester';
+    private static string $semester = 'test_semester';
 
-    private static $course = 'test_course';
+    private static string $course = 'test_course';
 
     public static function data() {
         $s = self::$semester;

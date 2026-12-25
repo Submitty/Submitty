@@ -21,7 +21,7 @@ use app\libraries\NumberUtils;
  */
 class Mark extends AbstractModel {
     /** @var Component Reference to the component this belongs to */
-    private $component = null;
+    private ?Component $component = null;
     /** @prop
      * @var int The course-wide unique numeric id of this mark */
     protected $id = -1;

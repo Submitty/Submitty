@@ -33,7 +33,7 @@ class CalendarInfo extends AbstractModel {
      * 'show_due'     => bool     (whether to show the due date when mouse is hovering over),
      * 'icon'         => string   (the icon showed before the item),
      */
-    private $items_by_date = [];
+    private array $items_by_date = [];
 
     /**
      * @see GradeableList for constant integers used as keys
@@ -45,17 +45,16 @@ class CalendarInfo extends AbstractModel {
      * "section_id" => string (the id of the section. Will be used as the HTML id)
      * "gradeables" => array. The structure of this array is same as the element of value of $gradeables_by_date
      */
-    private $items_by_sections = [];
+    private array $items_by_sections = [];
 
     /**
      * @var array<string, string>
      * the structure is a string as the key and a string as the value
      * the value is the color given to a specific course at a given semester
      */
-    private $colors = [];
+    private array $colors = [];
 
-    /** @var string */
-    private $empty_message = "";
+    private string $empty_message = "";
 
 
     /**
