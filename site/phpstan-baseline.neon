@@ -13906,12 +13906,6 @@ parameters:
 			path: app/models/gradeable/LateDayInfo.php
 
 		-
-			rawMessage: 'Call to function array_search() requires parameter #3 to be set.'
-			identifier: function.strict
-			count: 1
-			path: app/models/gradeable/LateDays.php
-
-		-
 			rawMessage: 'Class app\models\gradeable\LateDays has PHPDoc tag @method for method getLateDaysUpdates() return type with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1

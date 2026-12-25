@@ -1704,29 +1704,16 @@ WHERE term=? AND course=? AND user_id=?",
     }
 
     /**
-     * Get the latest valid versrion for a gradeable (good or late status)
+     * Get the latest valid version for a gradeable (good or late status)
      * @param GradedGradeable $gg
      * @param string $submitter_id
+     * @param int $late_days_remaining
+     * @param string|null $user_id
+     * @return int
      */
-    public function getLatestValidGradeableVersion(GradedGradeable $gg, string $submitter_id, int $late_days_remaining): int {
-        $params = [$gg->getGradeableId(), $submitter_id, $late_days_remaining];
-        $query = "SELECT
-                    egd.g_version
-                FROM electronic_gradeable eg
-                JOIN electronic_gradeable_data egd
-                ON eg.g_id=egd.g_id
-				LEFT JOIN teams t
-					ON t.team_id=egd.team_id
-				LEFT JOIN users u
-					ON u.user_id=t.user_id
-					OR u.user_id=egd.user_id
-                LEFT JOIN late_day_exceptions lde
-                ON lde.g_id=eg.g_id AND lde.user_id=u.user_id
-                WHERE eg.g_id=?
-                AND (CASE WHEN eg.eg_team_assignment IS TRUE THEN egd.team_id
-                    ELSE egd.user_id
-                    END)=?
-                AND (
+    public function getLatestValidGradeableVersion(GradedGradeable $gg, string $submitter_id, int $late_days_remaining, ?string $user_id = null): int {
+        $is_team = $gg->getGradeable()->isTeamAssignment();
+        $late_day_condition = "(
                     SELECT late_day_status
                     FROM get_late_day_info_from_previous(
                         calculate_submission_days_late(egd.submission_time, eg.eg_submission_due_date),
@@ -1735,25 +1722,60 @@ WHERE term=? AND course=? AND user_id=?",
                         ?
                     )
                 ) != 3";
-        $this->course_db->query($query, $params);
 
-
-        $version = 0;
-// Get gradeable version where all submitters have a good status
-        if ($gg->getGradeable()->isTeamAssignment()) {
-            // Check if all members have a valid instance
-            if ($this->course_db->getRowCount() === count($gg->getSubmitter()->getTeam()->getMemberUsers())) {
-                foreach ($this->course_db->rows() as $row) {
-                    // minimum between the current $version and the current row's g_version, ensuring that $version will hold the minimum value after the loop is completed.
-                    $version = ($version === 0) ? $row['g_version'] : min($version, $row['g_version']);
-                }
+        if ($is_team && $user_id === null) {
+            $team = $gg->getSubmitter()->getTeam();
+            $member_count = $team !== null ? count($team->getMemberUsers()) : 0;
+            if ($member_count === 0) {
+                return 0;
             }
+            $params = [$gg->getGradeableId(), $submitter_id, $late_days_remaining, $member_count];
+            $query = "SELECT egd.g_version
+                FROM electronic_gradeable eg
+                JOIN electronic_gradeable_data egd
+                    ON eg.g_id=egd.g_id
+                JOIN teams t
+                    ON t.team_id=egd.team_id AND t.state=1
+                LEFT JOIN late_day_exceptions lde
+                    ON lde.g_id=eg.g_id AND lde.user_id=t.user_id
+                WHERE eg.g_id=?
+                AND egd.team_id=?
+                AND {$late_day_condition}
+                GROUP BY egd.g_version
+                HAVING COUNT(DISTINCT t.user_id) = ?
+                ORDER BY egd.g_version DESC
+                LIMIT 1";
+        }
+        elseif ($is_team) {
+            $params = [$user_id, $gg->getGradeableId(), $submitter_id, $late_days_remaining];
+            $query = "SELECT COALESCE(MAX(egd.g_version), 0) AS g_version
+                FROM electronic_gradeable eg
+                JOIN electronic_gradeable_data egd
+                    ON eg.g_id=egd.g_id
+                JOIN teams t
+                    ON t.team_id=egd.team_id AND t.state=1 AND t.user_id=?
+                LEFT JOIN late_day_exceptions lde
+                    ON lde.g_id=eg.g_id AND lde.user_id=t.user_id
+                WHERE eg.g_id=?
+                AND egd.team_id=?
+                AND {$late_day_condition}";
         }
         else {
-            $version = $this->course_db->row()['g_version'] ?? 0;
+            $target_user_id = $user_id ?? $submitter_id;
+            $params = [$target_user_id, $gg->getGradeableId(), $submitter_id, $late_days_remaining];
+            $query = "SELECT COALESCE(MAX(egd.g_version), 0) AS g_version
+                FROM electronic_gradeable eg
+                JOIN electronic_gradeable_data egd
+                    ON eg.g_id=egd.g_id
+                LEFT JOIN late_day_exceptions lde
+                    ON lde.g_id=eg.g_id AND lde.user_id=?
+                WHERE eg.g_id=?
+                AND egd.user_id=?
+                AND {$late_day_condition}";
         }
 
-        return $version;
+        $this->course_db->query($query, $params);
+        return intval($this->course_db->row()['g_version'] ?? 0);
     }
 
     /**
