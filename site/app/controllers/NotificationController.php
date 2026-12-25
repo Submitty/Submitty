@@ -170,12 +170,15 @@ class NotificationController extends AbstractController {
         if (count($course_ids) === 0) {
             return JsonResponse::getFailResponse("No courses selected.");
         }
+        $user_course_ids = array_map(function ($course) {
+            return $course->getTerm() . '|' . $course->getTitle();
+        }, $this->core->getQueries()->getCourseForUserId($this->core->getUser()->getId()));
         foreach ($course_ids as $course_id) {
-            $parts = explode('|', $course_id);
-            if (count($parts) !== 2) {
+            // Only sync to the user's own courses
+            if (!in_array($course_id, $user_course_ids, true)) {
                 continue;
             }
-            [$semester, $course_name] = $parts;
+            [$semester, $course_name] = explode('|', $course_id);
             $this->core->loadCourseConfig($semester, $course_name);
             $this->core->loadCourseDatabase();
             if (!$this->changeSettings($new_settings)) {
