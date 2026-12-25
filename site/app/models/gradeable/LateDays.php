@@ -29,8 +29,6 @@ class LateDays extends AbstractModel {
     /**
      * LateDays constructor.
      * NOTE: use LateDays::fromUser if you want to use default gradeable filtering behavior
-     * @param Core $core
-     * @param User $user
      * @param GradedGradeable[] $graded_gradeables An array of only GradedGradeables
      * @param bool $reCache
      * @param array|null $late_day_updates
@@ -152,8 +150,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Test if the current user is allowed to view late day info for this gradeable
-     * @param Core $core
-     * @param Gradeable $gradeable
      * @return bool True if they are
      */
     public static function filterCanView(Core $core, Gradeable $gradeable) {
@@ -191,8 +187,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Create a new LateDay instance for a given user
-     * @param Core $core
-     * @param User $user
      * @return LateDays
      */
     public static function fromUser(Core $core, User $user) {
@@ -238,7 +232,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Gets the cumulative number of late days the user has used at a certain date
-     * @param \DateTime $context
      * @return int
      */
     public function getLateDaysUsedByContext(\DateTime $context) {
@@ -352,8 +345,6 @@ class LateDays extends AbstractModel {
     /**
      * Gets the latest version # for the gradeable that is on time
      * (0 if no valid version exists)
-     * @param GradedGradeable $gg
-     * @return int
      */
     public function getLatestValidVersion(GradedGradeable $gg): int {
         $ldi = $this->getLateDayInfoByGradeable($gg->getGradeable());
@@ -380,7 +371,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Gets the LateDaysInfo instance for a gradeable
-     * @param Gradeable $gradeable
      * @return LateDayInfo|null
      */
     public function getLateDayInfoByGradeable(Gradeable $gradeable) {

@@ -99,8 +99,6 @@ class CodeMirrorUtils {
 
     /**
      * Load the js/css codemirror dependencies we have defined above as constants
-     *
-     * @param Core $core
      */
     public static function loadDefaultDependencies(Core $core): void {
         foreach (self::DEFAULT_JS_FILES as $file) {
@@ -117,8 +115,6 @@ class CodeMirrorUtils {
 
     /**
      * Load the js codemirror6 dependencies we have defined above as constants
-     *
-     * @param Core $core
      */
     public static function loadCodeMirror6DefaultDependencies(Core $core): void {
         foreach (self::DEFAULT_JS_FILES_CODEMIRROR_6 as $file) {

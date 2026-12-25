@@ -823,18 +823,6 @@ class GradeableListTester extends BaseUnitTest {
     }
 
     /**
-     * @param Core $core
-     * @param $id
-     * @param $type
-     * @param $ta_view_start_date
-     * @param $submission_open_date
-     * @param $submission_due_date
-     * @param $grade_start_date
-     * @param $grade_released_date
-     * @param $ta_grading
-     * @param $student_submit
-     * @param $has_due_date
-     * @param $has_release_date
      * @param $has_submission, from perspective of the user
      *
      * @return Gradeable

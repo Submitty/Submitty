@@ -63,7 +63,6 @@ class GradedGradeable extends AbstractModel {
 
     /**
      * GradedGradeable constructor.
-     * @param Core $core
      * @param Gradeable $gradeable The gradeable associated with this grade
      * @param Submitter $submitter The user or team who submitted for this graded gradeable
      * @param array $details Other construction details (indexed by property name)
@@ -131,7 +130,6 @@ class GradedGradeable extends AbstractModel {
 
     /**
      * Sets the TA grading data for this graded gradeable
-     * @param TaGradedGradeable $ta_graded_gradeable
      */
     public function setTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
         $this->ta_graded_gradeable = $ta_graded_gradeable;
@@ -151,7 +149,6 @@ class GradedGradeable extends AbstractModel {
 
     /**
      * Sets the Autograding data for this graded gradeable
-     * @param AutoGradedGradeable $auto_graded_gradeable
      */
     public function setAutoGradedGradeable(AutoGradedGradeable $auto_graded_gradeable) {
         $this->auto_graded_gradeable = $auto_graded_gradeable;
@@ -188,7 +185,6 @@ class GradedGradeable extends AbstractModel {
 
     /**
      * Sets the grade inquiry for this graded gradeable
-     * @param array $grade_inquiries
      */
     public function setGradeInquiries(array $grade_inquiries) {
         $this->grade_inquiries = $grade_inquiries;

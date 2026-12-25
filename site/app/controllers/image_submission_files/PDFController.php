@@ -24,7 +24,6 @@ class PDFController extends AbstractController {
      * - if $real is false, the gradeable id of the submitted file we're getting the path of
      * - if $real is true, the user id of the user whose submitted file we are finding the path of
      * @param bool $real whether the output string should be the real or anonymous file path
-     * @return string
      */
     public function getSubmittedFilePath(string $file_path, string $id, bool $real): string {
         $path = "";

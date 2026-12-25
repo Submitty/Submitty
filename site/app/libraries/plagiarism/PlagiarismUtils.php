@@ -33,10 +33,6 @@ class PlagiarismUtils {
     const DEFAULT_THRESHOLD = 10;
 
     /**
-     * @param string $filename
-     * @param string $user_id_2
-     * @param int $version_user_2
-     * @param string $source_gradeable_user_2
      * @return Interval[]
      */
     public static function constructIntervalsForUserPair(string $filename, string $user_id_2, int $version_user_2, string $source_gradeable_user_2): array {

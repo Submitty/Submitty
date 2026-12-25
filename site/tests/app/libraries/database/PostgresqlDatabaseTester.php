@@ -74,9 +74,6 @@ class PostgresqlDatabaseTester extends \PHPUnit\Framework\TestCase {
 
     /**
      * @dataProvider arrayData
-     *
-     * @param $pgArray
-     * @param $phpArray
      */
     public function testFromPHPToDatabaseArray($pgArray, $phpArray) {
         $database = new PostgresqlDatabase();
@@ -85,9 +82,6 @@ class PostgresqlDatabaseTester extends \PHPUnit\Framework\TestCase {
 
     /**
      * @dataProvider arrayData
-     *
-     * @param $pgArray
-     * @param $phpArray
      */
     public function testFromDatabaseToPHPArray($pgArray, $phpArray) {
         $database = new PostgresqlDatabase();
@@ -170,9 +164,6 @@ class PostgresqlDatabaseTester extends \PHPUnit\Framework\TestCase {
 
     /**
      * @dataProvider booleanConverts
-     *
-     * @param $value
-     * @param $expected
      */
     public function testConvertBooleanFalseString($value, $expected) {
         $database = new PostgresqlDatabase();

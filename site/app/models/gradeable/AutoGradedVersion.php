@@ -89,9 +89,6 @@ class AutoGradedVersion extends AbstractModel {
 
     /**
      * AutoGradedVersion constructor.
-     * @param Core $core
-     * @param GradedGradeable $graded_gradeable
-     * @param array $details
      * @throws \InvalidArgumentException If the submission time failed to parse
      */
     public function __construct(Core $core, GradedGradeable $graded_gradeable, array $details) {
@@ -646,7 +643,6 @@ class AutoGradedVersion extends AbstractModel {
 
     /**
      * Sets the point properties and asserts that they're numeric
-     * @param array $points
      */
     private function setPointsInternal(array $points) {
         foreach (self::point_properties as $property) {

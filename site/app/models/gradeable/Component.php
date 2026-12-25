@@ -80,8 +80,6 @@ class Component extends AbstractModel {
 
     /**
      * Component constructor.
-     * @param Core $core
-     * @param Gradeable $gradeable
      * @param array $details
      * @throws \InvalidArgumentException if any of the details were not found or invalid, or the gradeable was null
      * @throws ValidationException If the provided point details are incompatible
@@ -107,9 +105,6 @@ class Component extends AbstractModel {
 
     /**
      * Creates a component with marks from a nested array (from JSON typically)
-     * @param Core $core
-     * @param Gradeable $gradeable
-     * @param array $arr
      * @return Component
      */
     public static function import(Core $core, Gradeable $gradeable, array $arr) {
@@ -207,7 +202,6 @@ class Component extends AbstractModel {
 
     /**
      * Sets the page number for this component
-     * @param int $page
      */
     public function setPage(int $page) {
         $this->page = max($page, -1);
@@ -347,8 +341,6 @@ class Component extends AbstractModel {
 
     /**
      * Adds a new mark to this component with the provided title and point value
-     * @param string $title
-     * @param float $points
      * @return Mark the created mark
      */
     public function addMark(string $title, float $points, bool $publish) {
@@ -380,7 +372,6 @@ class Component extends AbstractModel {
     /**
      * Base method for deleting marks.  This isn't exposed as public so
      *  its make very clear that a delete mark operation is being forceful.
-     * @param Mark $mark
      * @param bool $force true to delete the mark if it has receivers
      * @throws \InvalidArgumentException If this component doesn't own the provided mark or
      *          $force is false and the mark has receivers
@@ -405,7 +396,6 @@ class Component extends AbstractModel {
 
     /**
      * Deletes a mark from this component if it has no receivers
-     * @param Mark $mark
      * @throws \InvalidArgumentException If this component doesn't own the provided mark or the mark has receivers
      */
     public function deleteMark(Mark $mark) {
@@ -414,7 +404,6 @@ class Component extends AbstractModel {
 
     /**
      * Deletes a mark from this component without checking if a submitter has received it yet
-     * @param Mark $mark
      * @throws \InvalidArgumentException If this component doesn't own the provided mark
      */
     public function forceDeleteMark(Mark $mark) {
@@ -423,7 +412,6 @@ class Component extends AbstractModel {
 
     /**
      * Sets the array of marks, only to be called from the database loading methods
-     * @param array $marks
      * @internal
      */
     public function setMarksFromDatabase(array $marks) {

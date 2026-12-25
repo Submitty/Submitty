@@ -178,14 +178,12 @@ class Config extends AbstractModel {
     /**
      * Maximum file upload size for course materials (in MB)
      * @prop
-     * @var int
      */
     protected int $course_material_file_upload_limit_mb;
 
     /**
      * Maximum total storage for course materials (in MB)
      * @prop
-     * @var int
      */
     protected int $max_course_material_storage_mb;
     /** @prop
@@ -388,8 +386,6 @@ class Config extends AbstractModel {
 
     /**
      * Config constructor.
-     *
-     * @param Core   $core
      */
     public function __construct(Core $core) {
         parent::__construct($core);
@@ -406,8 +402,6 @@ class Config extends AbstractModel {
      * If no user is logged in, defaults to 'YMD' (ISO 8601 standard).
      * getDateFormat() returns the user's preferred format specifier (MDY, DMY, or YMD)
      * which was loaded from the database when the user logged in.
-     *
-     * @return DateTimeFormat
      */
     public function getDateTimeFormat(): DateTimeFormat {
         $specifier = 'YMD';

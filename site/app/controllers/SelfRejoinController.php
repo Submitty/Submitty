@@ -15,7 +15,6 @@ class SelfRejoinController extends AbstractController {
      *
      * Creates the No Access page that gives the student a chance to rejoin
      * if they meet the right conditions.
-     * @return void
      */
     #[Route("/courses/{_semester}/{_course}/no_access")]
     public function noAccess(): void {
@@ -193,7 +192,6 @@ class SelfRejoinController extends AbstractController {
      * Sends emails to instructors that a student re-added themselves to the course.
      *
      * @param string $joined_section The section that the student has rejoined.
-     * @return void
      */
     private function sendRejoinedStudentEmail($joined_section): void {
         $user = $this->core->getUser();
