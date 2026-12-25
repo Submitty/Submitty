@@ -106,8 +106,6 @@ class SessionManager {
     /**
      * Deletes the session currently loaded within the SessionManager.
      * Returns true if there was an active session to be removed, else return false.
-     *
-     * @return bool
      */
     public function removeCurrentSession(): bool {
         if (isset($this->session)) {

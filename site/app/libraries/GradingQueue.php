@@ -221,7 +221,6 @@ class GradingQueue {
      *      - Categorized by interactive (non-regrade) and regrade jobs
      *      - The number of grading jobs requiring each capability
      *  - The submissions' gradeable id and affiliated course
-     * @return array
      */
     public function getAutogradingInfo(string $config_path): array {
         // Get information on the worker machines

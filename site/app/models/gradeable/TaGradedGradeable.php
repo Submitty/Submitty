@@ -266,7 +266,6 @@ class TaGradedGradeable extends AbstractModel {
 
     /**
      * Gets the manual grading points the student earned
-     * @return float
      */
     public function getTotalScore($grader = null): float {
         $points_earned = 0.0;
@@ -278,7 +277,6 @@ class TaGradedGradeable extends AbstractModel {
     }
     /**
      * Gets the instructor/ta score the student earned
-     * @return float
      */
     public function getTotalTaScore($grader = null): float {
         $points_earned = 0.0;
@@ -290,7 +288,6 @@ class TaGradedGradeable extends AbstractModel {
     }
     /**
      * Gets the instructor/ta score for peer components that the student earned
-     * @return float
      */
     public function getTotalPeerScore($grader = null): float {
         $points_earned = 0.0;

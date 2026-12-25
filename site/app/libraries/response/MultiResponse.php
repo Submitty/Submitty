@@ -36,8 +36,6 @@ class MultiResponse implements ResponseInterface {
 
     /**
      * @deprecated should not be used, just return WebResponse directly
-     *
-     * @return MultiResponse
      */
     public static function webOnlyResponse(WebResponse $web_response): MultiResponse {
         return new self(null, $web_response, null);
@@ -45,8 +43,6 @@ class MultiResponse implements ResponseInterface {
 
     /**
      * @deprecated should not be used, just return JsonResponse directly
-     *
-     * @return MultiResponse
      */
     public static function JsonOnlyResponse(JsonResponse $json_response): MultiResponse {
         return new self($json_response, null, null);
@@ -54,8 +50,6 @@ class MultiResponse implements ResponseInterface {
 
     /**
      * @deprecated should not be used, just return RedirectResponse directly
-     *
-     * @return MultiResponse
      */
     public static function RedirectOnlyResponse(RedirectResponse $redirect_response): MultiResponse {
         return new self(null, null, $redirect_response);
@@ -65,8 +59,6 @@ class MultiResponse implements ResponseInterface {
     /**
      * Convert this MultiResponse into a json response instead
      * Useful when dealing with sending messages back to controllers
-     *
-     * @return JsonResponse
      */
     public function convertToJsonResponse(): JsonResponse {
         if (!is_null($this->json_response)) {

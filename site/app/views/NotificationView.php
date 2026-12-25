@@ -11,7 +11,6 @@ class NotificationView extends AbstractView {
     /**
      * @param Notification[] $all_notifications
      * @param array<string, mixed> $notification_saves
-     * @return string
      */
     public function showNotifications(string $current_course, array $all_notifications, array $notification_saves): string {
         $this->core->getOutput()->addBreadcrumb("Notifications");
@@ -30,7 +29,6 @@ class NotificationView extends AbstractView {
      * @param array<string, bool> $notification_saves
      * @param array <int, Course> $courses
      * @param array<string, string>|null $default_course
-     * @return void
      */
     public function showNotificationSettings(
         array $notification_saves,

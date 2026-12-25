@@ -189,8 +189,6 @@ class NotebookBuilderController extends AbstractController {
 
     /**
      * Helper function which deals with capturing files uploaded via the notebook builder 'file' endpoint
-     *
-     * @return JsonResponse
      */
     private function fileUpload(Gradeable $gradeable): JsonResponse {
         // Create directory if it doesn't exist
@@ -265,7 +263,6 @@ class NotebookBuilderController extends AbstractController {
      * [<file_name> => <data_url>]
      *
      * @param string $directory Absolute path to the directory.
-     * @return array
      */
     private function getFiles(string $directory): array {
         $result = [];

@@ -241,8 +241,6 @@ abstract class AbstractDatabase {
     /**
      * Get all the rows (minus any gotten via Database::row() before calling
      * this function) from the last query
-     *
-     * @return array
      */
     public function rows(): array {
         if ($this->results !== null && count($this->results) > 0) {
@@ -259,8 +257,6 @@ abstract class AbstractDatabase {
      * number of affected rows.
      *
      * @link http://php.net/manual/en/pdostatement.rowcount.php
-     *
-     * @return int
      */
     public function getRowCount(): int {
         return $this->row_count;
@@ -304,9 +300,6 @@ abstract class AbstractDatabase {
         return count($queries) !== count(array_unique($queries));
     }
 
-    /**
-     * @return bool
-     */
     public function inTransaction(): bool {
         return $this->transaction;
     }

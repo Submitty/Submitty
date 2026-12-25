@@ -130,7 +130,6 @@ class GradedComponent extends AbstractModel {
     }
     /**
      * Gets if the component is peer
-     * @return bool
      */
     public function isPeer(): bool {
         return $this->is_peer;

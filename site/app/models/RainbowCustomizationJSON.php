@@ -398,8 +398,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Get extra credit setting
-     *
-     * @return bool
      */
     public function getExtraCredit(): bool {
         return $this->extra_credit;
@@ -414,8 +412,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Get show gradeable configuration setting
-     *
-     * @return bool
      */
     public function getShowGradeableConfiguration(): bool {
         return $this->show_gradeable_configuration;
@@ -430,8 +426,6 @@ class RainbowCustomizationJSON extends AbstractModel {
 
     /**
      * Get customize show notes setting
-     *
-     * @return bool
      */
     public function getCustomizeShowNotes(): bool {
         return $this->customize_show_notes;

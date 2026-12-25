@@ -731,8 +731,6 @@ class ReportController extends AbstractController {
      *
      * NOTE: Any changes to the expected customization.json structure and types should be reflected
      * in the saveGUICustomizations() and processForm() methods for consistency across all API calls.
-     *
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/reports/rainbow_grades_customization_save", methods: ["POST"])]
     #[Route("/api/courses/{_semester}/{_course}/reports/rainbow_grades_customization_save", methods: ["POST"])]
@@ -763,8 +761,6 @@ class ReportController extends AbstractController {
     /**
      * Generates the rainbow grades customization page or writes to the customization file
      * based on the existence of the "json_string" request body.
-     *
-     * @return JsonResponse|null
      */
     #[Route("/courses/{_semester}/{_course}/reports/rainbow_grades_customization", methods: ["GET"])]
     #[Route("/api/courses/{_semester}/{_course}/reports/rainbow_grades_customization", methods: ["POST"])]
@@ -1233,8 +1229,6 @@ class ReportController extends AbstractController {
     /**
      * Save the most up-to-date GUI customization file for courses not using
      * manual customizations.
-     *
-     * @return JsonResponse
      */
     public function saveGUICustomizations(): JsonResponse {
         $customization = new RainbowCustomization($this->core);

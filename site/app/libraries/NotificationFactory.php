@@ -132,9 +132,6 @@ class NotificationFactory {
 
     // ***********************************HELPERS***********************************
 
-    /**
-     * @return array
-     */
     private function createNotificationsArray(array $event, array $recipients): array {
         $event['sender_id'] = $this->core->getUser()->getId();
         $notifications = [];

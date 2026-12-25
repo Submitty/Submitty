@@ -26,9 +26,6 @@ class LateDaysTableView extends AbstractView {
         ]);
     }
 
-    /**
-     * @return string
-     */
     public function showLateTabletoInstructor(LateDays $late_days): string {
         $manage_url = $this->core->buildCourseUrl(['users']);
         $this->core->getOutput()->addBreadcrumb('Manage Students', $manage_url);

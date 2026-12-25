@@ -241,7 +241,6 @@ class NavigationView extends AbstractView {
      * Get the list of buttons to display to the user for a Gradeable
      * @param GradedGradeable|null $graded_gradeable The graded gradeble instance, or null if no data yet
      * @param bool $submit_everyone If the user can submit for another user
-     * @return array
      */
     private function getButtons(Gradeable $gradeable, $graded_gradeable, int $list_section, bool $submit_everyone): array {
         $buttons = [];
@@ -261,7 +260,6 @@ class NavigationView extends AbstractView {
 
     /**
      * Get a list with the edit buttons (if applicable) to display to the user for a Gradeable
-     * @return array
      */
     private function getAllEditButtons(Gradeable $gradeable): array {
         $buttons = [];
@@ -276,7 +274,6 @@ class NavigationView extends AbstractView {
 
     /**
      * Get a list with the edit buttons (if applicable) to display to the user for a Gradeable
-     * @return array
      */
     private function getAllDeleteButtons(Gradeable $gradeable): array {
         $buttons = [];
@@ -291,23 +288,14 @@ class NavigationView extends AbstractView {
 
     //Tests for if we have the various buttons
 
-    /**
-     * @return bool
-     */
     private function hasTeamButton(Gradeable $gradeable): bool {
         return $gradeable->isTeamAssignment();
     }
 
-    /**
-     * @return bool
-     */
     private function hasSubmitButton(Gradeable $gradeable): bool {
         return $gradeable->getType() === GradeableType::ELECTRONIC_FILE;
     }
 
-    /**
-     * @return bool
-     */
     private function hasGradeButton(Gradeable $gradeable): bool {
         $now = $this->core->getDateTimeNow();
         $date_limitation = $gradeable->getGradeStartDate() <= $now || $this->core->getUser()->getGroup() <= User::GROUP_LIMITED_ACCESS_GRADER;
@@ -324,17 +312,11 @@ class NavigationView extends AbstractView {
         return $im_a_peer_grader || $im_a_grader || $im_allowed_to_view_submissions;
     }
 
-    /**
-     * @return bool
-     */
     private function hasEditButton(): bool {
         return $this->core->getUser()->accessAdmin();
     }
 
 
-    /**
-     * @return bool
-     */
     private function hasQuickLinkButton(): bool {
         return $this->core->getUser()->accessAdmin();
     }

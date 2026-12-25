@@ -390,7 +390,6 @@ class ForumThreadView extends AbstractView {
     /**
      * Renders scroll content or new posts from websocket.
      * @param Thread[] $threads
-     * @return string
      */
     public function showAlteredDisplayList(array $threads): string {
         return $this->displayThreadList($threads, true, true);
@@ -406,7 +405,6 @@ class ForumThreadView extends AbstractView {
     /**
      * Renders the main forum page
      * @param Thread[] $threads
-     * @return string
      */
     public function showFullThreadsPage(array $threads, bool $show_deleted, bool $show_merged_threads, int $block_number): string {
         $GLOBALS['totalAttachments'] = 0;

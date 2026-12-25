@@ -209,7 +209,6 @@ class GradedComponentContainer extends AbstractModel {
     /**
      * Gets the score the submitter received for this component, rounded
      *  to the precision of the gradeable
-     * @return float
      */
     public function getTotalScore(User $grader = null): float {
         $points_earned = 0.0;
@@ -234,7 +233,6 @@ class GradedComponentContainer extends AbstractModel {
     /**
      * Gets the score the submitter received for this peer component, rounded
      *  to the precision of the gradeable
-     * @return float
      */
     public function getTotalPeerScore(User $grader = null): float {
         $points_earned = 0.0;
@@ -257,7 +255,6 @@ class GradedComponentContainer extends AbstractModel {
     /**
      * Gets the ta score the submitter received for this component, rounded
      *  to the precision of the gradeable
-     * @return float
      */
     public function getTotalTaScore(User $grader = null): float {
         $points_earned = 0.0;

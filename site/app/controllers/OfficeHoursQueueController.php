@@ -518,9 +518,6 @@ class OfficeHoursQueueController extends AbstractController {
         $this->core->addSuccessMessage("Queue Contact Information Changed");
         return new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']));
     }
-    /**
-     * @return RedirectResponse
-     */
     #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/office_hours_queue/send_queue_message", methods: ["POST"])]
     public function sendQueueMessage(): RedirectResponse {

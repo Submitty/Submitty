@@ -31,7 +31,6 @@ class DownloadResponse implements ResponseInterface {
 
     /**
      * Returns a DownloadResponse.
-     * @return DownloadResponse
      */
     public static function getDownloadResponse(string $data = '', string $title = 'downloaded_file', string $file_type = 'text/plain'): DownloadResponse {
         return new self($data, $title, $file_type);

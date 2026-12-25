@@ -313,7 +313,6 @@ class AutogradingConfig extends AbstractModel {
 
     /**
      * Gets whether a load message should be loaded
-     * @return bool
      */
     public function hasLoadGradeableMessageEnabled($user_id): bool {
         return $this->load_gradeable_message_enabled && (!$this->load_gradeable_message_first_time_only || count($this->core->getQueries()->getGradeableAccessUser($this->gradeable_id, $user_id)) === 0);
@@ -321,7 +320,6 @@ class AutogradingConfig extends AbstractModel {
 
     /**
      * Returns the load message
-     * @return string
      */
     public function getLoadGradeableMessage(): string {
         return $this->load_gradeable_message;
@@ -375,7 +373,6 @@ class AutogradingConfig extends AbstractModel {
 
     /**
      * Gets if there are any user-viewable testcases
-     * @return bool
      */
     public function anyVisibleTestcases($submitter): bool {
         $testcases = $submitter ? $this->getPersonalizedTestcases($submitter) : $this->getAllTestCases();

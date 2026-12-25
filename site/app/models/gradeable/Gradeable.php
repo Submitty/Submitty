@@ -740,7 +740,6 @@ class Gradeable extends AbstractModel {
      * @param int $version which version of the gradeable is this file in?
      * @param string $file_path the path of the file that client is trying to download
      * @param string $root_path the root path of the gradeable files
-     * @return bool
      */
     public function canStudentDownloadFile(int $version, string $file_path, string $root_path): bool {
         if (!$this->student_download) {
@@ -1136,8 +1135,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Given a file or directory it will validate if it can be read for autograding
-     *
-     * @return bool
      */
     private function checkValidPerms(string $path, array &$group_map, array &$user_map, bool $dir = false): bool {
         $perms = @fileperms($path);
@@ -1735,7 +1732,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if students can make submissions at this time
-     * @return bool
      */
     public function canStudentSubmit(): bool {
         return $this->isStudentSubmit() && $this->isSubmissionOpen() &&
@@ -2245,8 +2241,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Setup the allowed time overrides array
-     *
-     * @return void
      */
     public function setAllowedMinutesOverrides(array $overrides): void {
         foreach ($overrides as $override) {
@@ -2256,8 +2250,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Determines if gradeable is locked for user
-     *
-     * @return bool
      */
     public function isLocked(string $user_id): bool {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
@@ -2280,8 +2272,6 @@ class Gradeable extends AbstractModel {
     }
     /**
      * Returns prerequisite for a gradeable
-     *
-     * @return string
      */
     public function getPrerequisite(): string {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
@@ -2304,8 +2294,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Returns if a gradeable has a leaderboard associated with it
-     *
-     * @return bool
      */
     public function hasLeaderboard(): bool {
         $autograding_config = $this->loadAutogradingConfig();

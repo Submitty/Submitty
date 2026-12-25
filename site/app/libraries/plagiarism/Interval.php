@@ -21,23 +21,14 @@ class Interval {
         $this->type = $type;
     }
 
-    /**
-     * @return int
-     */
     public function getEnd(): int {
         return $this->end;
     }
 
-    /**
-     * @return int
-     */
     public function getStart(): int {
         return $this->start;
     }
 
-    /**
-     * @return string
-     */
     public function getType(): string {
         return $this->type;
     }
@@ -74,9 +65,6 @@ class Interval {
         $this->type = $type;
     }
 
-    /**
-     * @return array
-     */
     public function getMatchingPositions(string $user_id, int $version, string $source_gradeable): array {
         if (isset($this->others["{$user_id}__{$version}__{$source_gradeable}"])) {
             return $this->others["{$user_id}__{$version}__{$source_gradeable}"]["matchingpositions"];
@@ -86,9 +74,6 @@ class Interval {
         }
     }
 
-    /**
-     * @return array
-     */
     public function getOthers(): array {
         return $this->others;
     }

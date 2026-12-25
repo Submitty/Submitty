@@ -27,8 +27,6 @@ class FileUtils {
      * $flatten flag is true, any subdirectory arrays are flattened to
      * just be elements of the directory array with they key being
      * {subdirectory}/{entry} giving a one-dimensional array.
-     *
-     * @return array
      */
     public static function getAllFiles(string $dir, array $skip_files = [], bool $flatten = false): array {
         $skip_files = array_map(function ($str) {
@@ -84,8 +82,6 @@ class FileUtils {
     /**
      * Recursively goes through a directory deleting everything in it before deleting the folder itself. Returns
      * true if successful, false otherwise.
-     *
-     * @return bool
      */
     public static function recursiveRmdir(string $dir): bool {
         if (is_dir($dir)) {
@@ -200,8 +196,6 @@ class FileUtils {
      * @param string $dir
      * @param int    $mode
      * @param bool   $recursive
-     *
-     * @return bool
      */
     public static function createDir($dir, $recursive = false, $mode = null): bool {
         $return = true;
@@ -299,7 +293,6 @@ class FileUtils {
      *
      * @param string $filename filename to write data to
      * @param mixed  $data JSON data to write to the file
-     * @return bool
      */
     public static function writeJsonFile(string $filename, $data): bool {
         $data = FileUtils::encodeJson($data);
@@ -312,7 +305,6 @@ class FileUtils {
     /**
      * Given some data, write it to a file.
      * @param mixed  $data
-     * @return bool
      */
     public static function writeFile(string $filename, $data): bool {
         if (file_exists($filename) && !is_writable($filename)) {
@@ -324,8 +316,6 @@ class FileUtils {
     /**
      * Given a filename of a zip, open the zip, and then read in each entry in the zip, getting its size
      * and then returning that to the user. If the file is not a zip, then the returned size should be 0.
-     *
-     * @return int
      */
     public static function getZipSize(string $filename): int {
         $size = 0;
@@ -365,9 +355,6 @@ class FileUtils {
         return true;
     }
 
-    /**
-     * @return bool
-     */
     public static function checkFileInZipName(string $zipname): bool {
         $zip = new \ZipArchive();
         $res = $zip->open($zipname);
@@ -453,7 +440,6 @@ class FileUtils {
     // also update in 'file-utils.ts'
     /**
      * Given a filename, checks whether it is a Submitty metadata file.
-     * @return bool
      */
     public static function isSubmissionMetaFile(string $filename): bool {
         if (in_array($filename, self::SUBMISSION_META_FILES, true)) {
@@ -532,7 +518,6 @@ class FileUtils {
      *
      * @param string $path Path to the file to be encoded.
      * @throws FileReadException Unable to read file at the given path.
-     * @return string
      */
     public static function readAsDataURL(string $path): string {
         if (!is_readable($path)) {
@@ -800,7 +785,6 @@ class FileUtils {
      * populated as per the hierarchy i.e. at the end of execution the first element (if any) of the array will be
      * the outermost empty directory and the last element (if any) will be the innermost empty directory
      * If immediate parent directory is not empty, the array will remain empty
-     * @return void
      */
     public static function getTopEmptyDir(string $path, string $base_path, &$results = []): void {
         $parent_dir = pathinfo($path, PATHINFO_DIRNAME);
@@ -867,7 +851,6 @@ class FileUtils {
      * @param string $path Path to check, it must exist
      * @param string $course_path Absolute path to the course directory
      * @param string $submitter_id User or team id
-     * @return bool
      */
     public static function isInSubmitterDirectory(string $path, string $course_path, string $gradeable_id, string $submitter_id): bool {
         // joinPaths() drops empty arguments, so an empty id would widen the base to every submitter

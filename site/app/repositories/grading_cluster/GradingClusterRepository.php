@@ -13,8 +13,6 @@ class GradingClusterRepository extends EntityRepository {
     /**
      * Fetches the specific GradingCluster that the given submitter (user or team) belongs to
      * for a specific gradeable, bypassing the need to load all clusters.
-     *
-     * @return \app\entities\grading_cluster\GradingCluster|null
      */
     public function findClusterBySubmitter(string $gradeable_id, string $submitter_id): ?\app\entities\grading_cluster\GradingCluster {
         if ($gradeable_id === '' || $submitter_id === '') {

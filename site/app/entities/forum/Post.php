@@ -232,7 +232,6 @@ class Post {
 
     /**
      * Marks an attachment as deleted.
-     * @return void
      */
     public function deleteAttachment(string $attachment_name, int $version): void {
         $attachment = $this->attachments->filter(function ($x) use ($attachment_name) {

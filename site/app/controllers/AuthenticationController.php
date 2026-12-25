@@ -280,8 +280,6 @@ class AuthenticationController extends AbstractController {
 
     /**
      * @param string|null $old
-     *
-     * @return RedirectResponse
      */
     #[Route("/authentication/saml_start")]
     public function samlStart(string $old = null): RedirectResponse {

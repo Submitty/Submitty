@@ -408,8 +408,6 @@ class User extends AbstractModel implements \JsonSerializable {
     /**
      * Gets a \DateTimeZone instantiation for the user's time zone if they have one set, or the server time zone
      * if they don't.
-     *
-     * @return \DateTimeZone
      */
     public function getUsableTimeZone(): \DateTimeZone {
         if ($this->time_zone === 'NOT_SET/NOT_SET') {
@@ -705,7 +703,6 @@ class User extends AbstractModel implements \JsonSerializable {
      *
      * @param string $field
      * @param mixed $data
-     * @return bool
      */
     public static function validateUserData($field, $data): bool {
 

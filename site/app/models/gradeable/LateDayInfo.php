@@ -185,7 +185,6 @@ class LateDayInfo extends AbstractModel {
 
     /**
      * Gets information about this late day event in the format for the cache table
-     * @return array
      */
     public function generateEventInfo(): array {
         return [
@@ -219,7 +218,6 @@ class LateDayInfo extends AbstractModel {
 
     /**
      * Get g_id for the late day event
-     * @return string|null
      */
     public function getGradeableId(): ?string {
         return $this->isLateDayUpdate() ? null : $this->graded_gradeable->getGradeableId();

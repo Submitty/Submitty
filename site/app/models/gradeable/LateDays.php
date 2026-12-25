@@ -345,7 +345,6 @@ class LateDays extends AbstractModel {
     /**
      * Gets the latest version # for the gradeable that is on time
      * (0 if no valid version exists)
-     * @return int
      */
     public function getLatestValidVersion(GradedGradeable $gg): int {
         $ldi = $this->getLateDayInfoByGradeable($gg->getGradeable());

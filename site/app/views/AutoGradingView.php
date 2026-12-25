@@ -283,9 +283,6 @@ class AutoGradingView extends AbstractView {
         ]);
     }
 
-    /**
-     * @return bool
-     */
     private function autoShouldDisplayPopup(string $display): bool {
         $tmp_array_string = explode("\n", trim(html_entity_decode(strip_tags($display)), "\xC2\xA0\t"));
         $less_than_30 = true;
@@ -303,9 +300,6 @@ class AutoGradingView extends AbstractView {
         return true;
     }
 
-    /**
-     * @return string
-     */
     private function autoGetImageSrc(string $path): string {
         // borrowed from file-display.php
         $content_type = FileUtils::getContentType($path);

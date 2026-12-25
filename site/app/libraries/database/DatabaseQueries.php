@@ -171,8 +171,6 @@ class DatabaseQueries {
 
     /**
      * Gets a user from the database given a user_id.
-     *
-     * @return User|null
      */
     public function getUserById(string $user_id): ?User {
         return $this->getUser($user_id);
@@ -180,8 +178,6 @@ class DatabaseQueries {
 
     /**
      * Gets a user from the database given a numeric user_id.
-     *
-     * @return User|null
      */
     public function getUserByNumericId(int $numeric_id): ?User {
         return $this->getUser($numeric_id, true);
@@ -189,8 +185,6 @@ class DatabaseQueries {
 
     /**
      * Gets a list of given and family names from the database given an array of IDs.
-     *
-     * @return array|null
      */
     public function getUsersByIds(array $user_id_list): ?array {
         return $this->getUsers($user_id_list);
@@ -411,8 +405,6 @@ ORDER BY {$orderBy}"
 
     /**
      * Update master and course database user's display_image_state to a new state
-     *
-     * @return bool
      */
     public function updateUserDisplayImageState(string $user_id, string $state): bool {
         $sql = 'UPDATE users SET display_image_state = ? WHERE user_id = ?';
@@ -1170,7 +1162,6 @@ WHERE term=? AND course=? AND user_id=?",
 
     /**
      * Count number of each group of faculty, instructors in active course, full access graders in active course, limited access graders in active course, students in active course
-     * @return array
      */
     public function countActiveUsersByGroup(): array {
         $this->submitty_db->query(
@@ -3728,8 +3719,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Get the enforce_single_session boolean of a user
-     *
-     * @return bool
      */
     public function getSingleSessionSetting(string $user_id): bool {
         $this->submitty_db->query("SELECT enforce_single_session FROM users WHERE user_id=?", [$user_id]);
@@ -4002,8 +3991,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Gets whether a user has any pending team invitations for a gradeable
-     *
-     * @return bool
      */
     public function hasPendingTeamInvite(string $g_id, string $user_id): bool {
         $this->course_db->query("
@@ -4082,8 +4069,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Returns a boolean for whether the given user has multiple pending team invites for the given gradeable
-     *
-     * @return bool
      */
     public function getUserMultipleTeamInvites(string $g_id, string $user_id): bool {
         $this->course_db->query(
@@ -4576,8 +4561,6 @@ ORDER BY gt.{$section_key}",
 
     /**
      * Return an array of users with overridden Grades
-     *
-     * @return array
      */
     public function getRawUsersWithOverriddenGrades(string $gradeable_id): array {
         $this->course_db->query(
@@ -5195,7 +5178,6 @@ SQL;
 
     /**
      * Get all courses where the user with the specified user_id is assigned as an instructor
-     * @return array
      */
     public function getInstructorLevelAccessCourse(string $user_id): array {
         $this->submitty_db->query("SELECT term, course FROM courses_users WHERE user_id=? AND user_group=1", [$user_id]);
@@ -5296,7 +5278,6 @@ SQL;
 
     /**
      * Check if a course is marked as unarchivable
-     * @return bool
      */
     public function isCourseUnarchivable(string $term, string $course): bool {
         $this->submitty_db->query("SELECT unarchivable FROM courses WHERE term=? AND course=?", [$term, $course]);
@@ -6190,7 +6171,6 @@ AND gc_id IN (
      * @param  string $user_id
      * @param  string $course
      * @param  string $semester
-     * @return bool
      */
     public function checkStudentActiveInCourse($user_id, $course, $semester): bool {
         if ($course == null || $semester == null) {
@@ -6393,7 +6373,6 @@ AND gc_id IN (
      * Get pending gradeable score notifications for a given gradeable id
      *
      * @param string $g_id the gradeable id to get notifications for
-     * @return int
      */
     public function getPendingGradeableScoreNotifications($g_id): int {
         /*
@@ -8185,8 +8164,6 @@ AND gc_id IN (
 
     /**
      * Gets if the provided submitter has a submission for a particular gradeable
-     *
-     * @return bool
      */
     public function getUserHasSubmission(Gradeable $gradeable, string $userid): bool {
         $this->course_db->query(
@@ -8252,8 +8229,6 @@ AND gc_id IN (
 
     /**
      * Updates the sent timestamp for an email and clears the error message
-     *
-     * @return bool
      */
     public function updateEmailSent(string $subject): bool {
         $time = $this->core->getDateTimeNow()->format('Y-m-d H:i:s');
@@ -8263,8 +8238,6 @@ AND gc_id IN (
 
     /**
      * Updates the error message for an email, where an empty string implies no error
-     *
-     * @return bool
      */
     public function updateEmailError(string $subject, string $error): bool {
         $this->submitty_db->query('UPDATE emails SET error = ? WHERE subject = ?', [$error, $subject]);
@@ -9693,7 +9666,6 @@ WHERE current_state IN
      * This should be called through getUserById() or getUserByNumericId().
      *
      * @param string|int $user_id
-     * @return User|null
      */
     private function getUser($user_id, bool $is_numeric = false): ?User {
         $result = $this->getUsers([$user_id], $is_numeric);
@@ -9708,8 +9680,6 @@ WHERE current_state IN
 
     /**
      * Given an array of user IDs, return an array of corresponding user objects or null if any one of them wasn't found
-     *
-     * @return array|null
      */
     private function getUsers(array $user_id_list, bool $is_numeric = false): ?array {
         if (count($user_id_list) === 0) {
@@ -10011,8 +9981,6 @@ SQL;
 
     /**
      * Gets the number of students who have submitted to a given gradeable
-     *
-     * @return int
      */
     public function getTotalStudentsWithSubmissions(string $gradeable_id): int {
         $this->course_db->query('SELECT DISTINCT COUNT(*) user_id FROM electronic_gradeable_data WHERE g_id=?', [$gradeable_id]);
@@ -10021,8 +9989,6 @@ SQL;
 
     /**
      * Gets the total number of submissions made to a given gradeable
-     *
-     * @return int
      */
     public function getTotalSubmissionsToGradeable(string $gradeable_id): int {
         $this->course_db->query('SELECT COUNT(*) FROM electronic_gradeable_data WHERE g_id=?', [$gradeable_id]);

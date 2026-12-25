@@ -349,7 +349,6 @@ class HomeworkView extends AbstractView {
     /**
      * @param GradedGradeable|null $graded_gradeable
      * @param AutoGradedVersion|null $version_instance
-     * @return string
      */
     private function renderSubmitBox(LateDays $late_days, Gradeable $gradeable, $graded_gradeable, $version_instance, int $late_day_exceptions, bool $canStudentSubmit = true): string {
         $student_page = $gradeable->isStudentPdfUpload();
@@ -671,9 +670,6 @@ class HomeworkView extends AbstractView {
         return $low_conf === strlen($str_id) ? $str_id : $ret;
     }
 
-    /**
-     * @return string
-     */
     private function renderBulkUploadBox(Gradeable $gradeable): string {
         $all_directories = $gradeable->getSplitPdfFiles();
 
@@ -831,7 +827,6 @@ class HomeworkView extends AbstractView {
 
     /**
      * @param GradedGradeable $graded_gradeable
-     * @return string
      */
     private function renderNoSubmissionBox($graded_gradeable): string {
         $team_assignment = $graded_gradeable === null ? true : $graded_gradeable->getGradeable()->isTeamAssignment();
@@ -845,9 +840,6 @@ class HomeworkView extends AbstractView {
         ]);
     }
 
-     /**
-      * @return string
-      */
     private function renderLeaderboardBox(GradedGradeable $graded_gradeable): string {
         $autograding_config = $graded_gradeable->getGradeable()->getAutogradingConfig();
         if (is_null($autograding_config)) {
@@ -864,7 +856,6 @@ class HomeworkView extends AbstractView {
 
      /**
       * @param AutoGradedVersion|null $version_instance
-      * @return string
       */
     private function renderTotalScoreBox(GradedGradeable $graded_gradeable, $version_instance, bool $show_hidden): string {
         $gradeable = $graded_gradeable->getGradeable();
@@ -986,7 +977,6 @@ class HomeworkView extends AbstractView {
 
      /**
       * @param AutoGradedVersion|null $version_instance
-      * @return string
       */
     private function renderAutogradingBox(GradedGradeable $graded_gradeable, $version_instance, bool $show_hidden): string {
         $gradeable = $graded_gradeable->getGradeable();
@@ -1086,7 +1076,6 @@ class HomeworkView extends AbstractView {
 
     /**
      * @param AutoGradedVersion|null $version_instance
-     * @return string
      */
     private function renderVersionBox(GradedGradeable $graded_gradeable, $version_instance, bool $show_hidden): string {
         $gradeable = $graded_gradeable->getGradeable();
@@ -1219,9 +1208,6 @@ class HomeworkView extends AbstractView {
         return $this->core->getOutput()->renderTwigTemplate('submission/homework/CurrentVersionBox.twig', $param);
     }
 
-    /**
-     * @return string
-     */
     private function renderTAResultsBox(GradedGradeable $graded_gradeable, bool $grade_inquiry_available): string {
 
         $rendered_ta_results = '';
@@ -1242,9 +1228,6 @@ class HomeworkView extends AbstractView {
             'rendered_ta_results' => $rendered_ta_results]);
     }
 
-    /**
-     * @return string
-     */
     private function renderPeerResultsBox(GradedGradeable $graded_gradeable, bool $grade_inquiry_available): string {
 
         $rendered_peer_results = '';
@@ -1266,9 +1249,6 @@ class HomeworkView extends AbstractView {
             'rendered_peer_results' => $rendered_peer_results]);
     }
 
-    /**
-     * @return string
-     */
     private function renderGradeInquiryBox(GradedGradeable $graded_gradeable, bool $can_inquiry): string {
         return $this->core->getOutput()->renderTwigTemplate('submission/homework/GradeInquiryBox.twig', [
             'graded_gradeable' => $graded_gradeable,
@@ -1276,9 +1256,6 @@ class HomeworkView extends AbstractView {
         ]);
     }
 
-    /**
-     * @return string
-     */
     public function showGradeInquiryDiscussion(GradedGradeable $graded_gradeable, bool $can_inquiry): string {
         $grade_inquiry_per_component_allowed = $graded_gradeable->getGradeable()->isGradeInquiryPerComponentAllowed();
         $is_inquiry_open = $graded_gradeable->getGradeable()->isGradeInquiryOpen();
@@ -1428,10 +1405,6 @@ class HomeworkView extends AbstractView {
             "csrf_token" => $this->core->getCsrfToken()
         ]);
     }
-
-    /**
-     * @return string
-     */
 
     public function renderSingleGradeInquiryPost(array $post, GradedGradeable $graded_gradeable): string {
         $grade_inquiry_per_component_allowed = $graded_gradeable->getGradeable()->isGradeInquiryPerComponentAllowed();

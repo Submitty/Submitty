@@ -1976,7 +1976,6 @@ HTML;
      * Render the Peer Participation panel
      *
      * @param bool $anonymize Show anonymous IDs instead of real user IDs
-     * @return string
      */
     public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable, bool $anonymize = false): string {
         $submitter = $graded_gradeable->getSubmitter();

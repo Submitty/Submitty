@@ -63,7 +63,6 @@ class CalendarInfo extends AbstractModel {
      * from a GradeableList object.
      *
      * @param array $gradeables_of_user container of gradeables in the system
-     * @return CalendarInfo
      */
     public static function loadGradeableCalendarInfo(Core $core, array $gradeables_of_user, array $courses, array $calendar_items): CalendarInfo {
         $info = new CalendarInfo($core);

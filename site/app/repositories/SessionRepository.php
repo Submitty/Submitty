@@ -6,9 +6,6 @@ use app\entities\Session;
 use Doctrine\ORM\EntityRepository;
 
 class SessionRepository extends EntityRepository {
-    /**
-     * @return Session|null
-     */
     public function getActiveSessionById(string $session_id): ?Session {
         $qb = $this->getEntityManager()->createQueryBuilder();
         $qb = $qb->select('s')

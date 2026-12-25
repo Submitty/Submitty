@@ -58,7 +58,6 @@ class WebRouter {
     /**
      * Returns Symfony compiled routes
      *
-     * @return array
      * @throws \Exception
      */
     private function getCompiledRoutes(): array {

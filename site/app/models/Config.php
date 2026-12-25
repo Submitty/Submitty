@@ -404,8 +404,6 @@ class Config extends AbstractModel {
      * If no user is logged in, defaults to 'YMD' (ISO 8601 standard).
      * getDateFormat() returns the user's preferred format specifier (MDY, DMY, or YMD)
      * which was loaded from the database when the user logged in.
-     *
-     * @return DateTimeFormat
      */
     public function getDateTimeFormat(): DateTimeFormat {
         $specifier = 'YMD';

@@ -15,7 +15,6 @@ class UsersView extends AbstractView {
      * @param array  $download_info user information for downloading
      * @param array  $formatted_tzs array containing a formatted time zone string for each user
      * @param string  $active_student_columns array of bools, columns that are visible (serialized as string)
-     * @return string
      */
     public function listStudents(
         array $sorted_students,

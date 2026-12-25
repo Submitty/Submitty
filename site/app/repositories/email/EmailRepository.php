@@ -61,8 +61,6 @@ class EmailRepository extends EntityRepository {
 
     /**
      * Gets the total number of email pages for pagination.
-     *
-     * @return int
      */
     public function getPageNum(?string $semester, ?string $course): int {
         $emails = $this->fetchEmails($semester, $course);

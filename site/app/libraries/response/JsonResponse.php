@@ -48,7 +48,6 @@ class JsonResponse implements ResponseInterface {
     /**
      * Returns a success JsonResponse.
      * @param mixed|null $data
-     * @return JsonResponse
      */
     public static function getSuccessResponse($data = null): JsonResponse {
         return new self('success', $data);
@@ -58,7 +57,6 @@ class JsonResponse implements ResponseInterface {
      * Returns a fail JsonResponse.
      * @param string $message
      * @param mixed|null $data
-     * @return JsonResponse
      */
     public static function getFailResponse($message, $data = null): JsonResponse {
         return new self('fail', $data, $message);
@@ -69,7 +67,6 @@ class JsonResponse implements ResponseInterface {
      * @param string $message
      * @param mixed|null $data
      * @param string|null $code
-     * @return JsonResponse
      */
     public static function getErrorResponse($message, $data = null, $code = null): JsonResponse {
         return new self('error', $data, $message, $code);

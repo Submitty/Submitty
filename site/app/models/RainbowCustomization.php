@@ -865,8 +865,6 @@ class RainbowCustomization extends AbstractModel {
 
     /**
      * Check if the manual customization is being used
-     *
-     * @return bool
      */
     public function usesManualCustomization(): bool {
         if (!$this->doesManualCustomizationExist()) {
