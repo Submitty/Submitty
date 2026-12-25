@@ -28,7 +28,8 @@ use app\models\notebook\SubmissionMultipleChoice;
 use app\models\gradeable\AutoGradedTestcase;
 
 class SubmissionController extends AbstractController {
-    private $upload_details = [
+    /** @var array{version: int, version_path: string|null, user_path: string|null, assignment_settings: bool} */
+    private array $upload_details = [
         'version' => -1,
         'version_path' => null,
         'user_path' => null,

@@ -16,8 +16,7 @@ class DateUtils {
     /** @var string $BEGINNING_OF_TIME feature we use in Course Materials */
     const BEGINNING_OF_TIME = '1900-02-01T00:00:00';
 
-    /** @var \DateTimeZone $timezone */
-    private static $timezone;
+    private static ?\DateTimeZone $timezone = null;
 
     public static function setTimezone(\DateTimeZone $timezone): void {
         static::$timezone = $timezone;

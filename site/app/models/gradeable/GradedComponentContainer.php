@@ -19,9 +19,9 @@ use app\libraries\NumberUtils;
  */
 class GradedComponentContainer extends AbstractModel {
     /** @var Component The Component all grades are for */
-    private $component = null;
+    private ?Component $component = null;
     /** @var TaGradedGradeable The TaGradedGradeable all grades belong to */
-    private $ta_graded_gradeable = null;
+    private ?TaGradedGradeable $ta_graded_gradeable = null;
 
     /** @prop
      * @var GradedComponent[] The graded components for this Component */

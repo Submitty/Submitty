@@ -13,7 +13,7 @@ use tests\BaseUnitTest;
 
 class PollTester extends BaseUnitTest {
     /** @var Poll[] */
-    private $my_polls;
+    private ?array $my_polls = null;
 
     public function setUp(): void {
         DateUtils::setTimezone(new \DateTimeZone("America/New_York"));

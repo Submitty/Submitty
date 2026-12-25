@@ -12,11 +12,9 @@ namespace app\libraries;
  */
 class CascadingIterator implements \Iterator {
     /** @var \Iterator[] */
-    private $iterators;
-    /** @var int */
-    private $iterator_key = 0;
-    /** @var int  */
-    private $key = 0;
+    private array $iterators;
+    private int $iterator_key = 0;
+    private int $key = 0;
 
     /**
      * MultiIterator constructor.

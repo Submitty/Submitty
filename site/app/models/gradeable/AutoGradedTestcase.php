@@ -18,7 +18,7 @@ use app\models\GradeableAutocheck;
 class AutoGradedTestcase extends AbstractModel {
     /** @prop
      * @var AutogradingTestcase The reference to the testcase this grade is for */
-    private $testcase = null;
+    private ?AutogradingTestcase $testcase = null;
     /** @prop
      * @var float The number points the submitter earned for this testcase */
     protected $points = 0.0;

@@ -83,7 +83,7 @@ class Gradeable extends AbstractModel {
     protected $any_manual_grades = null;
     /** @prop
      * @var ?bool If any submissions exist */
-    private $any_submissions = null;
+    private ?bool $any_submissions = null;
     /** @prop
      * @var ?bool If any errors occurred in the build output */
     private $any_build_errors = null;
@@ -94,8 +94,8 @@ class Gradeable extends AbstractModel {
      * @var ?array<string,int[]> Which graders are assigned to which rotating sections (empty if $grade_by_registration is true)
      *                          Array (indexed by grader id) of arrays of rotating section numbers
      */
-    private $rotating_grader_sections = null;
-    private $rotating_grader_sections_modified = false;
+    private ?array $rotating_grader_sections = null;
+    private bool $rotating_grader_sections_modified = false;
     /** @prop
      * @var ?AutogradingConfig The object that contains the autograding config data */
     private $autograding_config = null;

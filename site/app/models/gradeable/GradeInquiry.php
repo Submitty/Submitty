@@ -19,7 +19,7 @@ class GradeInquiry extends AbstractModel {
     const STATUS_ACTIVE = -1;
 
     /** @var int The unique Id of this grade inquiry */
-    private $id = 0;
+    private int $id = 0;
     /** @prop
      * @var \DateTime The timestamp (readonly) of most recent update to $status */
     protected $timestamp = null;

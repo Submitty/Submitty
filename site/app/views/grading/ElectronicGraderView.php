@@ -21,7 +21,8 @@ use app\libraries\NumberUtils;
 use app\libraries\CodeMirrorUtils;
 
 class ElectronicGraderView extends AbstractView {
-    private $user_id_to_User_cache = [];
+    /** @var array<string, User|Team> */
+    private array $user_id_to_User_cache = [];
 
     /**
      * @param array[] $sections

@@ -33,14 +33,10 @@ use tests\utils\NumParts;
 class SubmissionControllerTester extends BaseUnitTest {
     use \phpmock\phpunit\PHPMock;
 
-    private static $annotations = [];
+    private static array $annotations = [];
 
-    /**
-     * @var array
-     */
-    private $config = [];
-    /** @var Core */
-    private $core;
+    private array $config = [];
+    private ?Core $core = null;
 
     public function setUp(): void {
         // set up variables that logger needs
