@@ -84,4 +84,52 @@ class TeamTester extends BaseUnitTest {
             }));
         $this->assertEquals($anon_id, $team->getAnonId());
     }
+
+    public function testAnonIDEmptyStringRegeneratesAndReturnsPersistedValue(): void {
+        $details = [
+            'team_id' => 'test_empty',
+            'team_name' => null,
+            'registration_section' => 'test',
+            'rotating_section' => 0,
+            'users' => $this->member_users
+        ];
+        $team = new Team($this->core, $details);
+        $this->core->getQueries()
+            ->expects($this->exactly(2))
+            ->method('getTeamAnonId')
+            ->with($team->getId())
+            ->willReturnOnConsecutiveCalls([$team->getId() => '   '], [$team->getId() => 'persistedTeamId']);
+        $this->core->getQueries()
+            ->expects($this->once())
+            ->method('getAllAnonIds')
+            ->willReturn([['anon_id' => 'existingAnon123']]);
+        $this->core->getQueries()
+            ->expects($this->once())
+            ->method('updateTeamAnonId');
+        $this->assertSame('persistedTeamId', $team->getAnonId());
+    }
+
+    public function testAnonIDMissingRowReturnsEmptyStringSafely(): void {
+        $details = [
+            'team_id' => 'missing_team',
+            'team_name' => null,
+            'registration_section' => 'test',
+            'rotating_section' => 0,
+            'users' => $this->member_users
+        ];
+        $team = new Team($this->core, $details);
+        $this->core->getQueries()
+            ->expects($this->exactly(2))
+            ->method('getTeamAnonId')
+            ->with($team->getId())
+            ->willReturnOnConsecutiveCalls([], []);
+        $this->core->getQueries()
+            ->expects($this->once())
+            ->method('getAllAnonIds')
+            ->willReturn([]);
+        $this->core->getQueries()
+            ->expects($this->once())
+            ->method('updateTeamAnonId');
+        $this->assertSame('', $team->getAnonId());
+    }
 }

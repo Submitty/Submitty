@@ -6,6 +6,7 @@ use app\controllers\AbstractController;
 use app\models\gradeable\GradedGradeable;
 use app\models\Notification;
 use app\models\Email;
+use app\libraries\Logger;
 use app\libraries\Utils;
 use app\libraries\response\MultiResponse;
 use app\libraries\response\JsonResponse;
@@ -57,7 +58,12 @@ class GradeInquiryController extends AbstractController {
 
         try {
             $this->core->getQueries()->insertNewGradeInquiry($graded_gradeable, $user, $content, $gc_id);
-            $this->notifyGradeInquiryEvent($graded_gradeable, $gradeable_id, $content, 'new', $gc_id);
+            try {
+                $this->notifyGradeInquiryEvent($graded_gradeable, $gradeable_id, $content, 'new', $gc_id);
+            }
+            catch (\Throwable $e) {
+                Logger::error("Failed to deliver grade inquiry notification ({$gradeable_id}, new): " . $e->getMessage());
+            }
             $this->sendSocketMessage(['type' => 'open_grade_inquiry', 'submitter_id' => $submitter_id, 'g_id' => $gradeable_id]);
 
             return MultiResponse::JsonOnlyResponse(JsonResponse::getSuccessResponse(['type' => 'open_grade_inquiry']));
@@ -128,7 +134,12 @@ class GradeInquiryController extends AbstractController {
         try {
             $grade_inquiry_post_id = $this->core->getQueries()->insertNewGradeInquiryPost($grade_inquiry_id, $user->getId(), $content, $gc_id);
 
-            $this->notifyGradeInquiryEvent($graded_gradeable, $gradeable_id, $content, 'reply', $gc_id);
+            try {
+                $this->notifyGradeInquiryEvent($graded_gradeable, $gradeable_id, $content, 'reply', $gc_id);
+            }
+            catch (\Throwable $e) {
+                Logger::error("Failed to deliver grade inquiry notification ({$gradeable_id}, reply): " . $e->getMessage());
+            }
             $this->sendSocketMessage(['type' => 'new_post', 'submitter_id' => $submitter_id,'post_id' => $grade_inquiry_post_id, 'gc_id' => $gc_id, 'g_id' => $gradeable_id]);
 
             return MultiResponse::JsonOnlyResponse(JsonResponse::getSuccessResponse(['type' => 'new_post']));
@@ -265,7 +276,12 @@ class GradeInquiryController extends AbstractController {
                 $this->core->getQueries()->insertNewGradeInquiryPost($grade_inquiry->getId(), $user->getId(), $content, $gc_id);
             }
 
-            $this->notifyGradeInquiryEvent($graded_gradeable, $gradeable_id, $content, $type, $gc_id);
+            try {
+                $this->notifyGradeInquiryEvent($graded_gradeable, $gradeable_id, $content, $type, $gc_id);
+            }
+            catch (\Throwable $e) {
+                Logger::error("Failed to deliver grade inquiry notification ({$gradeable_id}, {$type}): " . $e->getMessage());
+            }
             $this->sendSocketMessage(['type' => 'toggle_status', 'submitter_id' => $submitter_id, 'g_id' => $gradeable_id]);
 
             return JsonResponse::getSuccessResponse(['type' => 'toggle_status']);
@@ -332,12 +348,35 @@ class GradeInquiryController extends AbstractController {
             $graders = $ta_graded_gradeable->getVisibleGraders();
             $submitter = $graded_gradeable->getSubmitter();
             $user_id = $this->core->getUser()->getId();
+            $anon_id = '';
+            try {
+                $resolved_anon_id = $submitter->getAnonId($gradeable_id);
+                if (is_string($resolved_anon_id)) {
+                    $anon_id = trim($resolved_anon_id);
+                }
+            }
+            catch (\Throwable $e) {
+                Logger::error("Failed to resolve anonymous ID for grade inquiry notification ({$gradeable_id}): " . $e->getMessage());
+            }
+            $has_anon_id = $anon_id !== '';
+            $acting_as_grader = $this->core->getUser()->accessGrading();
+            $actor_label = $acting_as_grader
+                ? 'Instructor/TA/Mentor'
+                : ($has_anon_id ? $anon_id : 'student');
+            $student_actor_label = $acting_as_grader
+                ? 'Instructor/TA/Mentor'
+                : $actor_label;
             $gradeable_title = $graded_gradeable->getGradeable()->getTitle();
             $graders = [];
             if (!is_null($gc_id)) {
-                $component = $graded_gradeable->getGradeable()->getComponent($gc_id);
-                $component_title = $component->getTitle();
-                $component_string = " and for component, $component_title";
+                try {
+                    $component = $graded_gradeable->getGradeable()->getComponent($gc_id);
+                    $component_title = $component->getTitle();
+                    $component_string = " and for component, $component_title";
+                }
+                catch (\InvalidArgumentException $e) {
+                    Logger::error("Failed to resolve component {$gc_id} for grade inquiry notification ({$gradeable_id}): " . $e->getMessage());
+                }
 
                 $graded_component_containers = $graded_gradeable->getTaGradedGradeable()->getGradedComponentContainers();
                 foreach ($graded_component_containers as $graded_component_container) {
@@ -350,87 +389,131 @@ class GradeInquiryController extends AbstractController {
                 $graders = $ta_graded_gradeable->getGraders();
             }
 
-            if ($type == 'new') {
-                if ($this->core->getUser()->accessGrading()) {
-                    $subject = "New Grade Inquiry: $gradeable_title - $user_id";
-                    $body = "An Instructor/TA/Mentor submitted a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$user_id writes:\n$content";
+            $build_message = function (string $label) use ($type, $acting_as_grader, $gradeable_title, $component_string, $content): array {
+                if ($type == 'new') {
+                    if ($acting_as_grader) {
+                        return [
+                            "New Grade Inquiry: $gradeable_title - $label",
+                            "An Instructor/TA/Mentor submitted a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$label writes:\n$content",
+                        ];
+                    }
+                    return [
+                        "New Grade Inquiry: $gradeable_title - $label",
+                        "A student has submitted a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$label writes:\n$content",
+                    ];
                 }
-                else {
-                    $subject = "New Grade Inquiry: $gradeable_title - $user_id";
-                    $body = "A student has submitted a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$user_id writes:\n$content";
+                elseif ($type == 'reply') {
+                    if ($acting_as_grader) {
+                        return [
+                            "New Grade Inquiry Reply: $gradeable_title - $label",
+                            "An Instructor/TA/Mentor made a post in a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$label writes:\n$content",
+                        ];
+                    }
+                    return [
+                        "New Grade Inquiry Reply: $gradeable_title - $label",
+                        "A student has made a post in a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$label writes:\n$content",
+                    ];
                 }
-            }
-            elseif ($type == 'reply') {
-                if ($this->core->getUser()->accessGrading()) {
-                    $subject = "New Grade Inquiry Reply: $gradeable_title - $user_id";
-                    $body = "An Instructor/TA/Mentor made a post in a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$user_id writes:\n$content";
+                elseif ($type == 'resolve') {
+                    $included_post_content = !empty($content) ? "$label writes:\n$content" : "";
+                    if ($acting_as_grader) {
+                        return [
+                            "Grade Inquiry Resolved: $gradeable_title - $label",
+                            "An Instructor/TA/Mentor has resolved your grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content",
+                        ];
+                    }
+                    return [
+                        "Grade Inquiry Resolved: $gradeable_title - $label",
+                        "A student has cancelled a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content",
+                    ];
                 }
-                else {
-                    $subject = "New Grade Inquiry Reply: $gradeable_title - $user_id";
-                    $body = "A student has made a post in a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$user_id writes:\n$content";
+                elseif ($type == 'reopen') {
+                    $included_post_content = !empty($content) ? "$label writes:\n$content" : "";
+                    if ($acting_as_grader) {
+                        return [
+                            "Grade Inquiry Reopened: $gradeable_title - $label",
+                            "An Instructor/TA/Mentor has reopened your grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content",
+                        ];
+                    }
+                    return [
+                        "Grade Inquiry Reopened: $gradeable_title - $label",
+                        "A student has reopened a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content",
+                    ];
                 }
-            }
-            elseif ($type == 'resolve') {
-                if ($this->core->getUser()->accessGrading()) {
-                    $included_post_content = !empty($content) ? "$user_id writes:\n$content" : "";
-                    $subject = "Grade Inquiry Resolved: $gradeable_title - $user_id";
-                    $body = "An Instructor/TA/Mentor has resolved your grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content";
-                }
-                else {
-                    $included_post_content = !empty($content) ? "$user_id writes:\n$content" : "";
-                    $subject = "Grade Inquiry Resolved: $gradeable_title - $user_id";
-                    $body = "A student has cancelled a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content";
-                }
-            }
-            elseif ($type == 'reopen') {
-                if ($this->core->getUser()->accessGrading()) {
-                    $included_post_content = !empty($content) ? "$user_id writes:\n$content" : "";
-                    $subject = "Grade Inquiry Reopened: $gradeable_title - $user_id";
-                    $body = "An Instructor/TA/Mentor has reopened your grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content";
-                }
-                else {
-                    $included_post_content = !empty($content) ? "$user_id writes:\n$content" : "";
-                    $subject = "Grade Inquiry Reopened: $gradeable_title - $user_id";
-                    $body = "A student has reopened a grade inquiry for gradeable, $gradeable_title$component_string.\n\n$included_post_content";
-                }
-            }
-            else {
                 throw new RuntimeException("Invalid grade inquiry event type: {$type}");
-            }
+            };
+            [$subject, $body] = $build_message($actor_label);
+            [$student_subject, $student_body] = $build_message($student_actor_label);
 
+            $notifications = [];
             $emails = [];
-            // make graders' notifications and emails
-            $metadata = json_encode(['url' => $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'grade?' . http_build_query(['who_id' => $submitter->getId()])])]);
-            if (empty($graders)) {
-                $graders = $this->core->getQueries()->getAllGraders();
-            }
-            foreach ($graders as $grader) {
-                if ($grader->accessFullGrading()) {
-                    $details = ['component' => 'grading', 'metadata' => $metadata, 'body' => $body, 'subject' => $subject, 'sender_id' => $user_id, 'to_user_id' => $grader->getId()];
+            $add_recipients = function (string $component_name, string $url, array $recipient_ids, string $recipient_subject, string $recipient_body) use (&$notifications, &$emails, $user_id): void {
+                $metadata = json_encode(['url' => $url]);
+                foreach ($recipient_ids as $recipient_id) {
+                    $details = [
+                        'component' => $component_name,
+                        'metadata' => $metadata,
+                        'relevant_url' => $url,
+                        'body' => $recipient_body,
+                        'subject' => $recipient_subject,
+                        'sender_id' => $user_id,
+                        'to_user_id' => $recipient_id,
+                    ];
                     $notifications[] = Notification::createNotification($this->core, $details);
                     $emails[] = new Email($this->core, $details);
                 }
+            };
+
+            // make graders' notifications and emails
+            $grader_url = $has_anon_id
+                ? $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'grade']) . '?' . http_build_query(['who_id' => $anon_id, 'anon_mode' => 'true'])
+                : $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'grading', 'details']);
+            $grader_body = $has_anon_id
+                ? $body
+                : $body . "\n\nNote: Direct submission link is unavailable; please locate this inquiry on the grading details page.";
+            $min_grading_group = $graded_gradeable->getGradeable()->getMinGradingGroup();
+            $filter_eligible_graders = function (array $candidates) use ($min_grading_group): array {
+                $eligible_ids = [];
+                foreach ($candidates as $grader) {
+                    if (
+                        $grader->accessFullGrading()
+                        && $this->core->getAccess()->checkGroupPrivilege($grader->getGroup(), $min_grading_group)
+                    ) {
+                        $eligible_ids[] = $grader->getId();
+                    }
+                }
+                return array_values(array_unique($eligible_ids));
+            };
+            $full_grader_ids = $filter_eligible_graders($graders);
+            if (empty($full_grader_ids)) {
+                $full_grader_ids = $filter_eligible_graders($this->core->getQueries()->getAllGraders());
             }
+            $add_recipients('grading', $grader_url, $full_grader_ids, $subject, $grader_body);
 
             // make students' notifications and emails
-            $metadata = json_encode(['url' => $this->core->buildCourseUrl(['gradeable', $gradeable_id])]);
-            $notifications = [];
-            if ($submitter->isTeam()) {
-                $submitting_team = $submitter->getTeam()->getMemberUsers();
-                foreach ($submitting_team as $submitting_user) {
-                    $details = ['component' => 'student', 'metadata' => $metadata, 'content' => $body, 'body' => $body, 'subject' => $subject, 'sender_id' => $user_id, 'to_user_id' => $submitting_user->getId()];
-                    $notifications[] = Notification::createNotification($this->core, $details);
-                    $emails[] = new Email($this->core, $details);
-                }
+            $student_url = $this->core->buildCourseUrl(['gradeable', $gradeable_id]);
+            $team = $submitter->getTeam();
+            $raw_student_ids = $team !== null
+                ? $team->getMemberUserIds()
+                : [$submitter->getId()];
+            $student_ids = array_values(array_unique(array_filter(
+                $raw_student_ids,
+                fn ($id): bool => is_string($id) && $id !== ''
+            )));
+            $add_recipients('student', $student_url, $student_ids, $student_subject, $student_body);
+            try {
+                $this->core->getNotificationFactory()->sendNotifications($notifications);
             }
-            else {
-                $details = ['component' => 'student', 'metadata' => $metadata, 'content' => $body, 'body' => $body, 'subject' => $subject, 'sender_id' => $user_id, 'to_user_id' => $submitter->getId()];
-                $notifications[] = Notification::createNotification($this->core, $details);
-                $emails[] = new Email($this->core, $details);
+            catch (\Throwable $e) {
+                Logger::error("Failed to send grade inquiry notifications ({$gradeable_id}): " . $e->getMessage());
             }
-            $this->core->getNotificationFactory()->sendNotifications($notifications);
             if ($this->core->getConfig()->isEmailEnabled()) {
-                $this->core->getNotificationFactory()->sendEmails($emails);
+                try {
+                    $this->core->getNotificationFactory()->sendEmails($emails);
+                }
+                catch (\Throwable $e) {
+                    Logger::error("Failed to send grade inquiry emails ({$gradeable_id}): " . $e->getMessage());
+                }
             }
         }
     }

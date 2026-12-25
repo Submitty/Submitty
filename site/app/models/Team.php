@@ -96,9 +96,21 @@ class Team extends AbstractModel implements \JsonSerializable {
      * @return string
      */
     public function getAnonId() {
-        if (empty($this->core->getQueries()->getTeamAnonId($this->getId())) || $this->core->getQueries()->getTeamAnonId($this->getId())[$this->getId()] === null) {
+        $team_id = $this->getId();
+        $anon_map = $this->core->getQueries()->getTeamAnonId($team_id);
+        $existing = $anon_map[$team_id] ?? null;
+        if (!is_string($existing) || trim($existing) === '') {
             $alpha = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
-            $anon_ids = $this->core->getQueries()->getAllAnonIds();
+            $raw_anon_ids = $this->core->getQueries()->getAllAnonIds();
+            $existing_anon_ids = [];
+            foreach ($raw_anon_ids as $row) {
+                if (is_array($row) && isset($row['anon_id']) && is_string($row['anon_id'])) {
+                    $existing_anon_ids[$row['anon_id']] = true;
+                }
+                elseif (is_string($row)) {
+                    $existing_anon_ids[$row] = true;
+                }
+            }
             $alpha_length = strlen($alpha) - 1;
             do {
                 $random = "";
@@ -109,11 +121,13 @@ class Team extends AbstractModel implements \JsonSerializable {
                     /** @noinspection PhpUnhandledExceptionInspection */
                     $random .= $alpha[random_int(0, $alpha_length)];
                 }
-            } while (in_array($random, $anon_ids));
-            $this->anon_id = $random;
-            $this->core->getQueries()->updateTeamAnonId($this->getId(), $random);
+            } while (isset($existing_anon_ids[$random]));
+            $this->core->getQueries()->updateTeamAnonId($team_id, $random);
+            $updated_map = $this->core->getQueries()->getTeamAnonId($team_id);
+            $existing = $updated_map[$team_id] ?? null;
         }
-        return $this->core->getQueries()->getTeamAnonId($this->getId())[$this->getId()];
+        $this->anon_id = is_string($existing) && trim($existing) !== '' ? $existing : '';
+        return $this->anon_id;
     }
 
     /**

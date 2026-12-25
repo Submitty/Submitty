@@ -1969,7 +1969,9 @@ class ElectronicGraderController extends AbstractController {
         $graded_gradeable = false;
         $id_from_anon = $this->core->getQueries()->getSubmitterIdFromAnonId($who_id, $gradeable_id);
         if ($blind_grading !== "unblind" || $anon_mode) {
-            $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $id_from_anon, false);
+            $graded_gradeable = $id_from_anon !== null
+                ? $this->tryGetGradedGradeable($gradeable, $id_from_anon, false)
+                : false;
         }
         else {
             $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $who_id, false);
