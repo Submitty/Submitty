@@ -397,13 +397,21 @@ function deleteGlobalCalendarItem() {
  * Creates a HTML table cell that contains a date.
  *
  * @param year : int the year of the date
- * @param month : int the month of the date (1 as January and 12 as December)
+ * @param month : int the month (1-12), with 0 for the previous December and 13 for the next January
  * @param day : int the date of the date (1 - 31)
  * @param curr_view_month : int the current month that the calendar is viewing
  * @param view_semester : boolean if the calendar is viewing the entire semester. If so, the day cell would show both the month and date
  * @returns {HTMLElement} the HTML Element containing the cell
  */
 function generateDayCell(year, month, day, curr_view_month, view_mode, view_semester = false) {
+    if (month === 0) {
+        month = 12;
+        year--;
+    }
+    else if (month === 13) {
+        month = 1;
+        year++;
+    }
     const cell_date_str = dateToStr(year, month, day);
 
     const content = document.createElement('td');
@@ -442,12 +450,6 @@ function generateDayCell(year, month, day, curr_view_month, view_mode, view_seme
     }
     else {
         span.classList.add('cal-next-month-date');
-        if (month > 12) {
-            month = month % 12;
-        }
-        else if (month <= 0) {
-            month = month + 12;
-        }
         span.textContent = `${month}-${day}`;
     }
     div.appendChild(span);
