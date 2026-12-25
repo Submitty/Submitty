@@ -800,7 +800,11 @@ class NavigationView extends AbstractView {
             }
         }
         // Always show PEER GRADE for students assigned peer grading.
-if (!$this->core->getUser()->accessGrading() && $gradeable->hasPeerComponent()) {
+// Always show PEER GRADE for students assigned peer grading.
+if (
+    !$this->core->getUser()->accessGrading()
+    && $gradeable->hasPeerComponent()
+) {
     $title = 'PEER GRADE';
 }
 
