@@ -397,46 +397,73 @@ class MiscController extends AbstractController {
     }
 
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/downloadTestCaseResult")]
-    public function downloadTestCaseResult(string $gradeable_id, int $version, int $test_case, string $file_name, string $user_id) {
-        $gradeable = $this->tryGetGradeable($gradeable_id);
+    public function downloadTestCaseResult(string $gradeable_id, string $version = '', string $test_case = '', string $file_name = '', string $user_id = ''): ?RedirectResponse {
+        $gradeable = $this->tryGetGradeable($gradeable_id, false);
+        if ($gradeable === false) {
+            $this->core->addErrorMessage("Invalid gradeable!");
+            return new RedirectResponse($this->core->buildCourseUrl());
+        }
+
         $graded_gradeable = $this->tryGetGradedGradeable($gradeable, $user_id, false);
+        if ($graded_gradeable === false) {
+            $this->core->addErrorMessage("Invalid user or graded gradeable!");
+            return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
+        }
+
         if ($user_id !== $this->core->getUser()->getId()) {
             if (!$this->core->getAccess()->canI("grading.electronic.grade_autograding", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) {
                 $this->core->addErrorMessage("You do not have permission to download this file!");
                 return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
             }
         }
-        $autograde = $graded_gradeable->getAutoGradedGradeable()->getAutoGradedVersionInstance($version);
+
+        if (!ctype_digit($version)) {
+            $this->core->addErrorMessage("Invalid gradeable version!");
+            return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
+        }
+        $autograde = $graded_gradeable->getAutoGradedGradeable()->getAutoGradedVersionInstance((int) $version);
+        if ($autograde === null) {
+            $this->core->addErrorMessage("Invalid gradeable version!");
+            return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
+        }
+
+        if (!ctype_digit($test_case) || (int) $test_case < 1) {
+            $this->core->addErrorMessage("Invalid test case!");
+            return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
+        }
+        $testcase = $autograde->getTestcases()[(int) $test_case - 1] ?? null;
+        if ($testcase === null) {
+            $this->core->addErrorMessage("Invalid test case!");
+            return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
+        }
+
         $file_path = null;
-        $testcase = $autograde->getTestcases()[$test_case - 1];
-        if ((!$testcase->getTestcase()->isHidden() || $this->core->getAccess()->canI("grading.electronic.grade_autograding", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) && $testcase->hasAutochecks()) {
+        if ($file_name !== '' && (!$testcase->getTestcase()->isHidden() || $this->core->getAccess()->canI("grading.electronic.grade_autograding", ["gradeable" => $gradeable, "graded_gradeable" => $graded_gradeable])) && $testcase->hasAutochecks()) {
             foreach ($testcase->getAutochecks() as $autocheck) {
-                $path = explode('/', $autocheck->getDiffViewer()->getActualFilename());
+                $actual_filename = $autocheck->getDiffViewer()->getActualFilename();
+                if ($actual_filename === '') {
+                    continue;
+                }
+                $path = explode('/', $actual_filename);
                 $actual_file_name = array_pop($path);
                 if ($file_name === $actual_file_name) {
-                    $file_path = $autocheck->getDiffViewer()->getActualFilename();
+                    $file_path = $actual_filename;
                     break;
                 }
             }
         }
-        if ($file_path !== null) {
-            if (file_exists($file_path)) {
-                $this->core->getOutput()->useHeader(false);
-                $this->core->getOutput()->useFooter(false);
-                header('Content-Type: application/octet-stream');
-                header("Content-Transfer-Encoding: Binary");
-                header("Content-disposition: attachment; filename=\"{$file_name}\"");
-                readfile($file_path);
-            }
-            else {
-                $this->core->addErrorMessage("That file does not seem to exist");
-                return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
-            }
+        if ($file_path !== null && file_exists($file_path)) {
+            $this->core->getOutput()->useHeader(false);
+            $this->core->getOutput()->useFooter(false);
+            header('Content-Type: application/octet-stream');
+            header("Content-Transfer-Encoding: Binary");
+            header("Content-disposition: attachment; filename=\"{$file_name}\"");
+            readfile($file_path);
+            return null;
         }
-        else {
-            $this->core->addErrorMessage("That file does not seem to exist");
-            return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
-        }
+
+        $this->core->addErrorMessage("That file does not seem to exist");
+        return new RedirectResponse($this->core->buildCourseUrl(['gradeable', $gradeable_id]));
     }
 
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/download_zip")]
