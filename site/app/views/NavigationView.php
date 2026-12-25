@@ -799,6 +799,10 @@ class NavigationView extends AbstractView {
                 $date_time = $gradeable->getGradeStartDate();
             }
         }
+        // Always show PEER GRADE for students assigned peer grading.
+if (!$this->core->getUser()->accessGrading() && $gradeable->hasPeerComponent()) {
+    $title = 'PEER GRADE';
+}
 
         return new Button($this->core, [
             "title" => $title,
