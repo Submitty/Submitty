@@ -31,8 +31,6 @@ class DiffViewerTester extends \PHPUnit\Framework\TestCase {
     }
 
     /**
-     * @param $diffDir
-     *
      * @dataProvider diffDir
      */
     public function testDiffViewer($diffDir) {
@@ -91,8 +89,6 @@ class DiffViewerTester extends \PHPUnit\Framework\TestCase {
     }
 
     /**
-     * @param $diffDir
-     *
      * @dataProvider diffDir
      */
     public function testExpectedStringDiffViewer($diffDir) {

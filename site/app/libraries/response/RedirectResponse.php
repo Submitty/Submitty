@@ -14,7 +14,6 @@ class RedirectResponse implements ResponseInterface {
 
     /**
      * RedirectResponse constructor.
-     * @param string|null $url
      */
     public function __construct(?string $url) {
         $this->url = $url ?? "";
@@ -22,7 +21,6 @@ class RedirectResponse implements ResponseInterface {
 
     /**
      * Redirect to $this->url.
-     * @param Core $core
      */
     public function render(Core $core): void {
         $core->redirect($this->url);

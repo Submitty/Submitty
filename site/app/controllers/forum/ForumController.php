@@ -32,8 +32,6 @@ use DateTime;
 class ForumController extends AbstractController {
     /**
      * ForumHomeController constructor.
-     *
-     * @param Core $core
      */
     public function __construct(Core $core) {
         parent::__construct($core);
@@ -1031,7 +1029,6 @@ class ForumController extends AbstractController {
 
     /**
      *
-     * @param Thread $thread
      * @return bool true iff successful
      */
     private function editThread(Thread $thread): bool {
@@ -1075,7 +1072,6 @@ class ForumController extends AbstractController {
     }
 
     /**
-     * @param Post $post
      * @return bool true iff successful
      */
     private function editPost(Post $post): bool {
@@ -1121,10 +1117,6 @@ class ForumController extends AbstractController {
 
     /**
      * Writes attachments to filesystem
-     * @param bool $is_thread
-     * @param int $thread_id
-     * @param int $post_id
-     * @param string $file_post
      * @return string[]|bool false if no good attachments. Otherwise array of attachment names.
      */
     private function saveAttachments(bool $is_thread, int $thread_id, int $post_id, string $file_post): array|bool {

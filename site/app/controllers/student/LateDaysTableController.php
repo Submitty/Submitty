@@ -11,9 +11,6 @@ use Symfony\Component\Routing\Annotation\Route;
 class LateDaysTableController extends AbstractController {
     /**
      * Renders the output for the late days table for a user
-     * @param Core $core
-     * @param User $user
-     * @param string $highlight_gradeable_id
      * @return string
      */
     public static function renderLateTable(Core $core, User $user, string $highlight_gradeable_id) {
