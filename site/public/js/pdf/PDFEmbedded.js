@@ -5,15 +5,32 @@
     and the rest of the functions are helper functions.
 */
 
+const MIN_PDF_SCALE = 0.25;
+const DEFAULT_PDF_SCALE = 1;
+const MAX_PDF_SCALE = 5;
+
+function getSavedPDFScale() {
+    try {
+        const scale = Number(localStorage.getItem('pdf-scale'));
+        if (Number.isFinite(scale) && scale >= MIN_PDF_SCALE && scale <= MAX_PDF_SCALE) {
+            return scale;
+        }
+    }
+    catch {
+        // Use the default when browser storage is unavailable.
+    }
+    return DEFAULT_PDF_SCALE;
+}
+
 const RENDER_OPTIONS = {
     documentId: '',
     userId: '',
     pdfDocument: null,
-    scale: parseFloat(localStorage.getItem('pdf-scale')) || 1,
+    scale: getSavedPDFScale(),
     rotate: parseInt(localStorage.getItem('pdf-rotate')) || 0,
     studentPopup: false,
-    minScale: 1,
-    maxScale: 5,
+    minScale: MIN_PDF_SCALE,
+    maxScale: MAX_PDF_SCALE,
 };
 
 const GENERAL_INFORMATION = {
@@ -28,7 +45,13 @@ const GENERAL_INFORMATION = {
     let timeout = null;
     window.triggerPDFScale = (delta) => {
         clearTimeout(timeout);
-        timeout = setTimeout(() => rescalePDF(RENDER_OPTIONS.scale + delta), 100);
+        timeout = setTimeout(() => {
+            const nextScale = Math.round((RENDER_OPTIONS.scale + delta) * 100) / 100;
+            const clampedScale = Math.min(RENDER_OPTIONS.maxScale, Math.max(RENDER_OPTIONS.minScale, nextScale));
+            if (clampedScale !== RENDER_OPTIONS.scale) {
+                rescalePDF(clampedScale);
+            }
+        }, 100);
     };
 }
 
@@ -49,6 +72,7 @@ function renderPDF(gradeable_id, user_id, grader_id, file_name, file_path, page_
         RENDER_OPTIONS.documentId = file_name;
         // TODO: Duplicate user_id in both RENDER_OPTIONS and GENERAL_INFORMATION, also grader_id = user_id in this context.
         RENDER_OPTIONS.userId = grader_id;
+        RENDER_OPTIONS.scale = getSavedPDFScale();
         if (url === '') {
             url = buildCourseUrl(['gradeable', gradeable_id, 'encode_pdf']);
         }
