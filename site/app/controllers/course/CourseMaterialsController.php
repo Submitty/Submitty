@@ -411,6 +411,11 @@ class CourseMaterialsController extends AbstractController {
             }
 
             if ($path !== $new_file_path) {
+                // Older links can have a path that leads to another directory
+                if (!str_starts_with($path, $upload_path . '/') || in_array('..', explode('/', $path), true)) {
+                    return JsonResponse::getErrorResponse("Only files in the course materials folder can be moved");
+                }
+
                 if (!FileUtils::ValidPath($new_file_path)) {
                     return JsonResponse::getErrorResponse("Invalid path or filename");
                 }
@@ -576,6 +581,10 @@ class CourseMaterialsController extends AbstractController {
         }
 
         if (isset($title) && isset($url_url)) {
+            // The title is used as a file name, so it can't lead to another directory
+            if (in_array($title, ['', '.', '..'], true) || str_contains($title, '/')) {
+                return JsonResponse::getErrorResponse("Invalid title");
+            }
             $details['type'][0] = CourseMaterial::LINK;
             $final_path = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "course_materials");
             if ($requested_path !== '') {
