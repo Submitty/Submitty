@@ -35,6 +35,23 @@ class AuthenticationControllerTester extends BaseUnitTest {
         return $core;
     }
 
+    public function testCheckTokenValid() {
+        $core = $this->createMockCore();
+        $core->method('userLoaded')->willReturn(true);
+        $controller = new AuthenticationController($core);
+        $response = $controller->checkToken()->json;
+        $this->assertEquals(['status' => 'success', 'data' => ['user_id' => 'testUser']], $response);
+    }
+
+    public function testCheckTokenInvalid() {
+        $core = $this->createMockCore();
+        $core->method('userLoaded')->willReturn(false);
+        $controller = new AuthenticationController($core);
+        $response = $controller->checkToken()->json;
+        $this->assertEquals(['status' => 'fail', 'message' => 'Invalid or missing token'], $response);
+        $this->assertEquals(401, http_response_code());
+    }
+
     public function testVcsLoginMissingUserId() {
         $_POST['password'] = 'test';
         $_POST['gradeable_id'] = 'test';
