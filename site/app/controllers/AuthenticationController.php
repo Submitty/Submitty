@@ -37,7 +37,6 @@ class AuthenticationController extends AbstractController {
     /**
      * AuthenticationController constructor.
      *
-     * @param Core $core
      * @param bool $logged_in
      */
     public function __construct(Core $core, $logged_in = false) {
@@ -294,8 +293,6 @@ class AuthenticationController extends AbstractController {
 
     /**
      * @param string|null $old
-     *
-     * @return RedirectResponse
      */
     #[Route("/authentication/saml_start")]
     public function samlStart(string $old = null): RedirectResponse {

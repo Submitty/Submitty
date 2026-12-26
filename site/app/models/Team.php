@@ -53,7 +53,6 @@ class Team extends AbstractModel implements \JsonSerializable {
     const MAX_TEAM_NAME_LENGTH = 30;
     /**
      * Team constructor.
-     * @param Core  $core
      * @param array $details
      */
     public function __construct(Core $core, $details) {
@@ -208,7 +207,6 @@ class Team extends AbstractModel implements \JsonSerializable {
 
     /**
      * Gets the data from a team's user_assignment_settings.json file
-     * @param Gradeable $gradeable
      * @return array
      */
     public function getAssignmentSettings(Gradeable $gradeable) {

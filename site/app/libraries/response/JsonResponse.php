@@ -19,11 +19,9 @@ class JsonResponse implements ResponseInterface {
      * JsonResponse constructor.
      * Returns a Jsend format json response
      * (see http://submitty.org/developer/json_responses)
-     * @param string $type
      * @param mixed|null $data
      * @param string|null $message
      * @param string|null $code
-     * @param int|null $http_status_code
      */
     private function __construct(string $type, $data = null, $message = null, $code = null, ?int $http_status_code = null) {
         $this->http_status_code = $http_status_code;
@@ -47,7 +45,6 @@ class JsonResponse implements ResponseInterface {
 
     /**
      * Renders JSON data.
-     * @param Core $core
      */
     public function render(Core $core): void {
         if ($this->http_status_code !== null) {
@@ -59,7 +56,6 @@ class JsonResponse implements ResponseInterface {
     /**
      * Returns a success JsonResponse.
      * @param mixed|null $data
-     * @return JsonResponse
      */
     public static function getSuccessResponse($data = null): JsonResponse {
         return new self('success', $data);
@@ -69,8 +65,6 @@ class JsonResponse implements ResponseInterface {
      * Returns a fail JsonResponse.
      * @param string $message
      * @param mixed|null $data
-     * @param int|null $http_status_code
-     * @return JsonResponse
      */
     public static function getFailResponse($message, $data = null, ?int $http_status_code = null): JsonResponse {
         return new self('fail', $data, $message, null, $http_status_code);
@@ -81,7 +75,6 @@ class JsonResponse implements ResponseInterface {
      * @param string $message
      * @param mixed|null $data
      * @param string|null $code
-     * @return JsonResponse
      */
     public static function getErrorResponse($message, $data = null, $code = null): JsonResponse {
         return new self('error', $data, $message, $code);

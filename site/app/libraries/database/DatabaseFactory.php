@@ -62,8 +62,6 @@ class DatabaseFactory {
      * able to use the DatabaseQueries class, but for some we have provider specific implementations
      * that we can use.
      *
-     * @param \app\libraries\Core $core
-     *
      * @return DatabaseQueries
      */
     public function getQueries(Core $core) {

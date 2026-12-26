@@ -24,9 +24,6 @@ class ConfigurationController extends AbstractController {
     const REQUEST_SELF_REGISTER = 1; // Self registration allowed, users request and instructors can approve
     const ALL_SELF_REGISTER = 2; // Self registration allowed, and all users who register are automatically added
 
-    /**
-     * @return MultiResponse
-     */
     #[Route("/api/courses/{_semester}/{_course}/config", methods: ["GET"])]
     #[Route("/courses/{_semester}/{_course}/config", methods: ["GET"])]
     public function viewConfiguration(): MultiResponse {
@@ -105,9 +102,6 @@ class ConfigurationController extends AbstractController {
         );
     }
 
-    /**
-     * @return MultiResponse
-     */
     #[Route("/api/courses/{_semester}/{_course}/config", methods: ["POST"])]
     #[Route("/courses/{_semester}/{_course}/config", methods: ["POST"])]
     public function updateConfiguration(): MultiResponse {
@@ -217,7 +211,6 @@ class ConfigurationController extends AbstractController {
 
     /**
      * Archive a course
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/config/archive", methods: ["POST"])]
     #[Route("/api/courses/{_semester}/{_course}/config/archive", methods: ["POST"])]
@@ -239,7 +232,6 @@ class ConfigurationController extends AbstractController {
 
     /**
      * Unarchive a course
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/config/unarchive", methods: ["POST"])]
     #[Route("/api/courses/{_semester}/{_course}/config/unarchive", methods: ["POST"])]

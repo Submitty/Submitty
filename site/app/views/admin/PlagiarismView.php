@@ -7,11 +7,6 @@ use app\libraries\FileUtils;
 use app\libraries\plagiarism\PlagiarismUtils;
 
 class PlagiarismView extends AbstractView {
-    /**
-     * @param array $plagiarism_result_info
-     * @param string $refresh_page
-     * @return string
-     */
     public function plagiarismMainPage(array $plagiarism_result_info, string $refresh_page): string {
         $this->core->getOutput()->addBreadcrumb('Plagiarism Detection');
         $this->core->getOutput()->addInternalCss("plagiarism.css");
@@ -28,13 +23,6 @@ class PlagiarismView extends AbstractView {
         ]);
     }
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @param string $gradeable_title
-     * @param array $rankings
-     * @return string
-     */
     public function showPlagiarismResult(string $gradeable_id, string $config_id, string $gradeable_title, array $rankings): string {
         $this->core->getOutput()->addBreadcrumb('Plagiarism  Detection', $this->core->buildCourseUrl(['plagiarism']));
         $this->core->getOutput()->addBreadcrumb($gradeable_title);
@@ -55,11 +43,6 @@ class PlagiarismView extends AbstractView {
         ]);
     }
 
-    /**
-     * @param string $new_or_edit
-     * @param array $config
-     * @return string
-     */
     public function configurePlagiarismForm(string $new_or_edit, array $config, array $gradeables_with_plag_configs): string {
         $this->core->getOutput()->addBreadcrumb('Plagiarism Detection', $this->core->buildCourseUrl(['plagiarism']));
         if ($new_or_edit === "edit") {

@@ -17,8 +17,6 @@ use app\views\ManageSessionsView;
 class ManageSessionsController extends AbstractController {
     /**
      * Show manage sessions page
-     *
-     * @return WebResponse
      */
     #[Route("/manage_sessions", methods: ["GET"])]
     public function showSessionsPage(): WebResponse {
@@ -34,8 +32,6 @@ class ManageSessionsController extends AbstractController {
 
     /**
      * Terminate a session
-     *
-     * @return RedirectResponse|MultiResponse
      */
     #[Route("/manage_sessions/logout", methods: ["POST"])]
     public function logoutFromSession(): RedirectResponse|MultiResponse {
@@ -63,8 +59,6 @@ class ManageSessionsController extends AbstractController {
 
     /**
      * Terminate all sessions except current
-     *
-     * @return RedirectResponse
      */
     #[Route("/manage_sessions/logout_all", methods: ["POST"])]
     public function logoutAllExceptCurrent(): RedirectResponse {
@@ -77,8 +71,6 @@ class ManageSessionsController extends AbstractController {
 
     /**
      * Update the enforce_single_session boolean
-     *
-     * @return RedirectResponse
      */
     #[Route("/manage_sessions/update_single_session", methods: ["POST"])]
     public function updateSingleSession(): RedirectResponse {

@@ -46,7 +46,6 @@ class GradeableAutocheck extends AbstractModel {
     /**
      * GradeableAutocheck constructor.
      *
-     * @param Core $core
      * @param array $details
      * @param string $course_path
      * @param string $results_path
