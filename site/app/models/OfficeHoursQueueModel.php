@@ -62,8 +62,6 @@ class OfficeHoursQueueModel extends AbstractModel {
 
     /**
      * OfficeHoursQueueModel constructor.
-     *
-     * @param Core  $core
      */
     public function __construct(Core $core, $full_history = false) {
         parent::__construct($core);
@@ -242,7 +240,6 @@ class OfficeHoursQueueModel extends AbstractModel {
      * the name of the person who is currently helping the student in
      * $this->current_queue_state
      * @param array|null $query_row
-     * @return string
      */
     public function getHelperName($query_row = null): string {
 
@@ -277,7 +274,6 @@ class OfficeHoursQueueModel extends AbstractModel {
      * particular query row, if null is passed in, it will return the name of
      * the person who removed the student in $this->current_queue_state
      * @param array|null $query_row
-     * @return string
      */
     public function getRemoverName($query_row = null): string {
 

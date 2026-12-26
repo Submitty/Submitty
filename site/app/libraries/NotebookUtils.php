@@ -221,7 +221,6 @@ class NotebookUtils {
     /**
      * Truncate text to the defined limit and append a message if truncated.
      *
-     * @param string $text
      * @return array{
      *     text: string,
      *     was_truncated: int

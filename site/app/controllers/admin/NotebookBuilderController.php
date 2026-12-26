@@ -189,9 +189,6 @@ class NotebookBuilderController extends AbstractController {
 
     /**
      * Helper function which deals with capturing files uploaded via the notebook builder 'file' endpoint
-     *
-     * @param Gradeable $gradeable
-     * @return JsonResponse
      */
     private function fileUpload(Gradeable $gradeable): JsonResponse {
         // Create directory if it doesn't exist
@@ -222,7 +219,6 @@ class NotebookBuilderController extends AbstractController {
     /**
      * Helper function to get and validate gradeable has a configuration which notebook builder is allowed to edit.
      *
-     * @param string $g_id
      * @return Gradeable|string If a gradeable was found for the passed gradeable id, then that gradeable will be
      *                          returned.  Otherwise an error string is returned.  Calling code should check the return
      *                          type.
@@ -254,8 +250,6 @@ class NotebookBuilderController extends AbstractController {
 
     /**
      * Helper function which fires off a rebuild for the given gradeable.
-     *
-     * @param Gradeable $gradeable
      */
     private function rebuildGradeable(Gradeable $gradeable): void {
         $admin_gradeable_controller = new AdminGradeableController($this->core);
@@ -269,7 +263,6 @@ class NotebookBuilderController extends AbstractController {
      * [<file_name> => <data_url>]
      *
      * @param string $directory Absolute path to the directory.
-     * @return array
      */
     private function getFiles(string $directory): array {
         $result = [];

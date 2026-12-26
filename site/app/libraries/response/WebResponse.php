@@ -25,7 +25,6 @@ class WebResponse implements ResponseInterface {
      * array of strings if its a view in a subdirectory/sub-namespace.
      *
      * @param string|array $view_class
-     * @param string $view_function
      * @param mixed ...$parameters
      */
     public function __construct($view_class, string $view_function, ...$parameters) {
@@ -36,8 +35,6 @@ class WebResponse implements ResponseInterface {
 
     /**
      * Renders the view.
-     *
-     * @param Core $core
      */
     public function render(Core $core): void {
         $core->getOutput()->renderOutput($this->view_class, $this->view_function, ...$this->parameters);

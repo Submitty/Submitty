@@ -16,7 +16,6 @@ class SimpleGraderControllerTester extends BaseUnitTest {
     /**
      * Helper method to generate a gradeable.
      *
-     * @param $upper_clamp
      * @return \PHPUnit\Framework\MockObject\MockObject
      */
     private function createMockGradeable(float $upper_clamp) {
@@ -33,7 +32,6 @@ class SimpleGraderControllerTester extends BaseUnitTest {
     /**
      * Helper method to generate a graded gradeable.
      *
-     * @param $total_score
      * @return \PHPUnit\Framework\MockObject\MockObject
      */
     private function createMockGradedGradeable($total_score) {
