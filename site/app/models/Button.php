@@ -65,10 +65,6 @@ class Button extends AbstractModel implements \JsonSerializable {
      * @var string|null $prefix */
     protected $prefix;
 
-    /**
-     * @param Core $core
-     * @param array $details
-     */
     public function __construct(Core $core, array $details) {
         parent::__construct($core);
         $this->title    = $details["title"] ?? null;

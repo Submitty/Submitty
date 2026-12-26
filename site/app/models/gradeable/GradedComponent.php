@@ -79,7 +79,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * GradedComponent constructor.
-     * @param Core $core
      * @param TaGradedGradeable $ta_graded_gradeable The grade this component belongs to
      * @param Component $component The component this grade is associated with
      * @param User $grader The user who graded this component
@@ -131,7 +130,6 @@ class GradedComponent extends AbstractModel {
     }
     /**
      * Gets if the component is peer
-     * @return bool
      */
     public function isPeer(): bool {
         return $this->is_peer;
@@ -181,7 +179,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Gets if this graded component received a mark
-     * @param Mark $mark
      * @return bool
      */
     public function hasMark(Mark $mark) {
@@ -236,7 +233,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Sets the component reference for this data
-     * @param Component $component
      */
     private function setComponent(Component $component) {
         if ($component === null) {
@@ -308,7 +304,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Sets the user who most recently changed the component data
-     * @param User $grader
      */
     public function setGrader(User $grader) {
         $this->grader = $grader;
@@ -318,7 +313,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Sets the score the submitter received for this component--clamped or custom mark--not clamped
-     * @param float $score
      */
     public function setScore(float $score) {
         if ($this->component->getGradeable()->getType() === GradeableType::ELECTRONIC_FILE) {

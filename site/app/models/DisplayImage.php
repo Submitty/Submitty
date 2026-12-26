@@ -50,9 +50,6 @@ class DisplayImage extends AbstractModel {
      * Determines the path to the display image based on the display image state.  Also tests to ensure the image
      * is readable at instantiation time.
      *
-     * @param Core $core
-     * @param string $user_id
-     * @param string $display_image_state
      * @throws BadArgumentException An illegal display_image_state was passed in
      * @throws FileReadException Unable to read the file at the selected location for whatever reason
      * @throws \ImagickException

@@ -474,7 +474,6 @@ class AdminGradeableController extends AbstractController {
     /**
      * Returns a JSON array to recreate the gradeable using
      * the 'uploadGradeable' function.
-     * @param Gradeable $gradeable
      * @return array{
      *     title: string|mixed,
      *     type: string|mixed,

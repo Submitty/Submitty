@@ -26,7 +26,6 @@ class DateUtils {
     /**
      * Returns the current time
      *
-     * @return \DateTime
      * @throws \Exception
      */
     public static function getDateTimeNow(): \DateTime {
@@ -43,8 +42,6 @@ class DateUtils {
      *
      * @param string|\DateTime $date1
      * @param string|\DateTime $date2
-     *
-     * @return int
      */
     public static function calculateDayDiff($date1, $date2 = "now"): int {
         if (!($date1 instanceof \DateTime)) {
@@ -110,7 +107,6 @@ class DateUtils {
      * Note: This will clamp the date to be earlier than MAX_TIME
      *
      * @param \DateTime|string $date The date to parse
-     * @param \DateTimeZone $time_zone
      * @return \DateTime The parsed date
      * @throws \InvalidArgumentException If $date is not a string or a \DateTime, or not a valid \DateTime string
      */
@@ -223,11 +219,6 @@ class DateUtils {
     /**
      * Converts the given time stamp string into the given user's time zone and then returns it according
      * to the given format.
-     *
-     * @param User $user
-     * @param string $time_stamp
-     * @param string $format
-     * @return string
      */
     public static function convertTimeStamp(User $user, string $time_stamp, string $format): string {
         $time = self::parseDateTime($time_stamp, $user->getUsableTimeZone());
@@ -237,8 +228,6 @@ class DateUtils {
     /**
      * Get the current time formatted so that it can be used as a filename.  Naming files in this way makes files
      * easily sorted by their creation time.
-     *
-     * @return string
      */
     public static function getFileNameTimeStamp(): string {
         $time = new \DateTime();
@@ -250,7 +239,6 @@ class DateUtils {
      * with the minutes being able to go over 59.
      *
      * @param int $int The number of seconds that will be converted
-     * @return string
      */
     public static function timeIntToString(int $int): string {
         $m = intdiv($int, 60);

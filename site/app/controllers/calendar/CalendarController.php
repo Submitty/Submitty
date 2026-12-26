@@ -26,7 +26,6 @@ class CalendarController extends AbstractController {
      * global scope.
      *
      *
-     * @return WebResponse
      * @throws \Exception if a Gradeable failed to load from the database
      * @see GlobalController::prep_user_sidebar
      * @see CalendarView::showCalendar

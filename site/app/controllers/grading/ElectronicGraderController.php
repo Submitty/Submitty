@@ -31,7 +31,6 @@ use Symfony\Component\Routing\Annotation\Route;
 class ElectronicGraderController extends AbstractController {
     /**
      * Checks that a given diff viewer option is valid using DiffViewer::isValidSpecialCharsOption
-     * @param  string $option
      * @return bool
      */
     private function validateDiffViewerOption(string $option) {
@@ -44,7 +43,6 @@ class ElectronicGraderController extends AbstractController {
 
     /**
      * Checks that a given diff viewer type is valid using DiffViewer::isValidType
-     * @param string $type
      * @return bool
      */
     private function validateDiffViewerType(string $type) {
@@ -186,8 +184,6 @@ class ElectronicGraderController extends AbstractController {
 
     /**
      * Helper function for Randomization
-     * @param Array $student_array
-     * @param int $number_to_grade
      * @return Array $final_grading_info
      */
     private function setRandomizedGraders(array $student_array, int $number_to_grade) {
@@ -2707,8 +2703,6 @@ class ElectronicGraderController extends AbstractController {
     }
 
     /**
-     * @param string $gradeable_id
-     * @param string $anon_id
      * @param string $component_id
      * @param GradingAction $action
      * @return JsonResponse
@@ -3926,9 +3920,6 @@ class ElectronicGraderController extends AbstractController {
 
     /**
      * Gets... stats
-     * @param Gradeable $gradeable
-     * @param User      $grader
-     * @param bool      $full_stats
      */
     private function getStats(Gradeable $gradeable, User $grader, bool $full_stats, &$total_graded, &$total_total) {
         $num_components = $this->core->getQueries()->getTotalComponentCount($gradeable->getId());
