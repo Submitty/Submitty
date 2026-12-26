@@ -66,7 +66,7 @@ class OfficeHoursQueueController extends AbstractController {
             );
         }
         $regex_pattern = isset($_POST['regex']) ? trim($_POST['regex']) : '';
-        if ($this->core->getQueries()->openQueue($queue_code, $token, $regex_pattern, $require_contact_info)) {
+        if ($this->core->getQueries()->openQueue($queue_code, $token, $regex_pattern, $require_contact_info, 'Red')) {
             $this->core->addSuccessMessage("New queue added");
             Logger::logQueueActivity($this->core->getConfig()->getTerm(), $this->core->getDisplayedCourseName(), $queue_code, "CREATED");
         }
@@ -420,6 +420,23 @@ class OfficeHoursQueueController extends AbstractController {
         return MultiResponse::RedirectOnlyResponse(
             new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']))
         );
+    }
+
+    /**
+     * @return RedirectResponse
+     */
+    #[AccessControl(role: "LIMITED_ACCESS_GRADER")]
+    #[Route("/courses/{_semester}/{_course}/office_hours_queue/{queue_code}/changequeuecolor", methods: ["POST"])]
+    public function changequeuecolor(string $queue_code): RedirectResponse {
+        if (!isset($_POST['color'])) {
+            $this->core->addErrorMessage("Missing queue color");
+            return new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']));
+        }
+        $this->core->getQueries()->changequeuecolor($_POST['color'], $queue_code);
+        $this->core->addSuccessMessage("Queue color changed");
+        $this->sendSocketMessage(['type' => 'toggle_queue']);
+
+        return new RedirectResponse($this->core->buildCourseUrl(['office_hours_queue']));
     }
 
     /**

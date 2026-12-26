@@ -57,6 +57,7 @@
       <tr>
         <th scope="col" style="text-align: left;"> Queue Name/Access Code </th>
         <th scope="col">Open?</th>
+        <th scope="col">Change Color</th>
         <th scope="col">Empty</th>
         <th scope="col">Delete</th>
       </tr>
@@ -77,6 +78,13 @@
               <input type="checkbox" class="toggle-queue-checkbox" aria-label="Toggle open/close for: {{queue['code']|upper}}" id="toggle-queue-{{loop.index}}" onchange="toggleQueue({{loop.index}}, '{{queue['code']|e('js')}}')" {% if queue['open'] %} checked {% endif %} data-testid="toggle-queue-checkbox" />
           </td>
           <td>
+              <select aria-label="Queue Color Picker" class="queue-color-picker" style="color: var(--text-black);font-size: 14px;height: 30px;padding: 6px;" onchange="changequeuecolor({{loop.index}}, '{{queue['code']|e('js')}}', this.value)">
+                  {% for color_name, color_code in viewer.colors %}
+                    <option value="{{ color_name }}" style="color: white;background-color: {{ color_code }};" {% if color_name == queue['color'] %}selected="selected"{% endif %}>{{ color_name }}</option>
+                  {% endfor %}
+              </select>
+          </td>
+          <td>
             <form method="post" action="{{base_url}}/{{queue['code'] | url_encode}}/empty" onsubmit="return confirm('Are you sure you want to empty the queue? This will kick everyone out of the queue.');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}"/>
               <input type="hidden" name="queue_code" value="{{queue['code']}}"/>
@@ -95,6 +103,7 @@
     </tbody>
   </table>
 {% endblock %}
+
 {% block form %}
   <div style="height: 100%">
     {{ parent() }}
