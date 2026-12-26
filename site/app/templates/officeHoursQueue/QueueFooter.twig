@@ -354,12 +354,33 @@
       });
   }
 
+  // Open/close changes are remembered here and only saved on "Exit and save"
+  let pendingQueueToggles = Object.create(null);
+
   function toggleQueue(index, code){
-      $.post( `{{base_url}}/${encodeURIComponent(code)}/toggle`, {
-          csrf_token: '{{ csrf_token }}',
-          queue_code: code,
-          queue_state: $(`#toggle-queue-${index}`)[0].checked ? 0:1
-      });
+      const checkbox = $(`#toggle-queue-${index}`)[0];
+      if (checkbox.checked === checkbox.defaultChecked) {
+          // Back to the original state, so there is nothing to save
+          delete pendingQueueToggles[code];
+      }
+      else {
+          pendingQueueToggles[code] = checkbox.checked ? 0:1;
+      }
+  }
+
+  function exitAndSave() {
+      const requests = Object.entries(pendingQueueToggles).map(([code, state]) =>
+          $.post(`{{base_url}}/${encodeURIComponent(code)}/toggle`, {
+              csrf_token: '{{ csrf_token }}',
+              queue_code: code,
+              queue_state: state
+          })
+      );
+      Promise.allSettled(requests).then(() => window.location.reload());
+  }
+
+  function exitWithoutSaving() {
+      window.location.reload();
   }
 
   function updateMessage(queue_code, alert) {
