@@ -45,8 +45,6 @@ class NumberUtils {
     }
 
     /**
-     * @param int $array_length
-     * @param string $seed
      * @return array the randomized indices array
      */
     public static function getRandomIndices(int $array_length, string $seed): array {

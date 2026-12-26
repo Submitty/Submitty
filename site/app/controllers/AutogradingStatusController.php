@@ -34,7 +34,6 @@ class AutogradingStatusController extends AbstractController {
 
     /**
      * Used to continuous in the page's continuous updates
-     * @return JsonResponse
      */
     #[Route("/autograding_status/get_update", methods: ["GET"])]
     public function getProgress(): JsonResponse {
@@ -47,7 +46,6 @@ class AutogradingStatusController extends AbstractController {
 
     /**
      * Attempts to read the stack trace and find any error message
-     * @return JsonResponse
      */
     #[Route("/autograding_status/get_stack", methods: ["GET"])]
     public function getErrorStackTrace(): JsonResponse {

@@ -44,8 +44,6 @@ class Mark extends AbstractModel {
 
     /**
      * Mark constructor.
-     * @param Core $core
-     * @param Component $component
      * @param array $details
      * @throws \InvalidArgumentException if any of the details were not found or invalid, or if the component is null
      */

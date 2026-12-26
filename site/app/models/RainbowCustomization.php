@@ -29,9 +29,6 @@ class RainbowCustomization extends AbstractModel {
      * @var array<string,array<mixed>>
      */
     private array $customization_data = [];
-    /**
-     * @var string
-     */
     private string $has_error;
     /**
      * @var string[]
@@ -865,8 +862,6 @@ class RainbowCustomization extends AbstractModel {
 
     /**
      * Check if the manual customization is being used
-     *
-     * @return bool
      */
     public function usesManualCustomization(): bool {
         if (!$this->doesManualCustomizationExist()) {

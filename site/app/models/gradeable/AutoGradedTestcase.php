@@ -86,7 +86,6 @@ class AutoGradedTestcase extends AbstractModel {
 
     /**
      * Gets an Autocheck instance from its index
-     * @param int $index
      * @return GradeableAutocheck
      * @throws \InvalidArgumentException If the provided index does not exist
      */

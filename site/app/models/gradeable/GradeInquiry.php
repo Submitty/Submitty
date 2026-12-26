@@ -44,7 +44,6 @@ class GradeInquiry extends AbstractModel {
 
     /**
      * Internal method to set and sanity check the grade inquiry id
-     * @param int $id
      */
     private function setId(int $id) {
         if ($id < 1) {
@@ -63,7 +62,6 @@ class GradeInquiry extends AbstractModel {
 
     /**
      * Sets the status of the grade inquiry
-     * @param int $status
      */
     public function setStatus(int $status) {
         if (!in_array($status, [self::STATUS_RESOLVED, self::STATUS_ACTIVE])) {
