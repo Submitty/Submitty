@@ -908,6 +908,15 @@ class SubmissionController extends AbstractController {
             return $this->uploadResult("Invalid path", false);
         }
 
+        $split_fp = @fopen($uploaded_file, "r");
+        if ($split_fp === false || !flock($split_fp, LOCK_EX)) {
+            return $this->uploadResult("Failed to lock the split file.", false);
+        }
+        clearstatcache();
+        if (!file_exists($uploaded_file)) {
+            return $this->uploadResult("This split file has already been assigned.", false);
+        }
+
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable($gradeable, $user_id, null);
 
         $gradeable_path = FileUtils::joinPaths(
