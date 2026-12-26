@@ -943,7 +943,7 @@ class SubmissionController extends AbstractController {
                 //that all users are either on the same team or no team).
 
                 $leaderless = [];
-                foreach ($user_ids as $i => $member) {
+                foreach ($user_ids as $member) {
                     if ($member !== $leader) {
                         $leaderless[] = $member;
                     }
