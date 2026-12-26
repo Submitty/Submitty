@@ -355,7 +355,7 @@
   }
 
   function toggleQueue(index, code){
-      $.post( `{{base_url}}/${encodeURIComponent(code)}/toggle`, {
+     return $.post( `{{base_url}}/${encodeURIComponent(code)}/toggle`, {
           csrf_token: '{{ csrf_token }}',
           queue_code: code,
           queue_state: $(`#toggle-queue-${index}`)[0].checked ? 0:1

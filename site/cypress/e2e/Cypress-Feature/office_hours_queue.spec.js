@@ -253,11 +253,18 @@ describe('test office hours queue', () => {
         cy.contains('huelsw@sample.edu').should('not.be.visible');
         cy.get('.filter-buttons').first().click(); // turn first "on"
         cy.get('[data-testid="toggle-filter-settings"]').first().click();
-        // Close the newly created queue
-        cy.get('[data-testid="toggle-queue-checkbox"]').eq(2).click(); // closeFirstQueue
-        // Empty newly created queue
-        cy.get('[data-testid="empty-queue-btn"]').eq(2).click(); // emptyFirstQueue
+       // Close the newly created queue
+       cy.get('[data-testid="toggle-queue-checkbox"]').eq(2).click();
 
+        // Save the queue status
+        cy.get('#exit_and_save_queue').click();
+        cy.get('#filter-settings').should('not.be.visible');
+
+        // Reopen Edit Queue
+        cy.get('[data-testid="toggle-filter-settings"]').first().click();
+
+        // Empty newly created queue
+        cy.get('[data-testid="empty-queue-btn"]').eq(2).click();
         editAnnouncement('Submitty');
         cy.get('[data-testid="popup-message"]').should('contain', 'Updated announcement');
 
@@ -330,6 +337,10 @@ describe('test office hours queue', () => {
                     cy.wrap($checkbox).click();
                 }
             });
+        cy.get('#exit_and_save_queue').click();
+        cy.get('#filter-settings').should('not.be.visible');
+
+        cy.get('[data-testid="toggle-filter-settings"]').first().click();
         cy.get('[data-testid="popup-window"]').should('be.visible');
         cy.get('[data-testid="old-queue-code"]').select(queueName);
         cy.get('[data-testid="old-queue-token"]').type(queueCode);
