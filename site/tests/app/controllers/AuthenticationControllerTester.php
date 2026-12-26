@@ -47,8 +47,9 @@ class AuthenticationControllerTester extends BaseUnitTest {
         $core = $this->createMockCore();
         $core->method('userLoaded')->willReturn(false);
         $controller = new AuthenticationController($core);
-        $response = $controller->checkToken()->json;
-        $this->assertEquals(['status' => 'fail', 'message' => 'Invalid or missing token'], $response);
+        $response = $controller->checkToken();
+        $this->assertEquals(['status' => 'fail', 'message' => 'Invalid or missing token'], $response->json);
+        $response->render($core);
         $this->assertEquals(401, http_response_code());
     }
 

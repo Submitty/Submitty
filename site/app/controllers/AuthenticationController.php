@@ -167,8 +167,7 @@ class AuthenticationController extends AbstractController {
     #[Route("/api/token", methods: ["GET"])]
     public function checkToken(): JsonResponse {
         if (!$this->core->userLoaded()) {
-            http_response_code(401);
-            return JsonResponse::getFailResponse('Invalid or missing token');
+            return JsonResponse::getFailResponse('Invalid or missing token', null, 401);
         }
         return JsonResponse::getSuccessResponse(['user_id' => $this->core->getUser()->getId()]);
     }
