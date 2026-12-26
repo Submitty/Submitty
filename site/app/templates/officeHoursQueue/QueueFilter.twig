@@ -1,6 +1,18 @@
 {% extends 'generic/Popup.twig' %}
 {% block popup_id %}filter-settings{% endblock %}
 {% block title %}Edit Queue{% endblock %}
+{% block title_tag %}
+    <h1>{{ block('title') }}</h1>
+    <button type="button"
+            class="btn btn-default close-button"
+            data-testid="close-button"
+            onclick="document.getElementById('exit_without_saving_queue').click()">
+        Exit without saving
+    </button>
+{% endblock %}
+{% block close_click_action %}
+    document.getElementById('exit_without_saving_queue').click();
+{% endblock %}
 
 {% block body %}
   <span class="option-title">Modify access code</span>
@@ -69,12 +81,12 @@
               <b>Access Code: </b>{{queue['token']}}<br>
               <b>Contact Information: </b>{{ queue['contact_information'] ? "On" : "Off" }}<br>
               {% if queue['regex_pattern'] is defined and queue['regex_pattern'] != '' and queue['contact_information'] %}
-                <b>Regex Pattern: </b>{{queue['regex_pattern']}}</td>
-              {% endif %}
+               <b>Regex Pattern: </b>{{queue['regex_pattern']}}
+              {% endif %}</td>
 
 
           <td>
-              <input type="checkbox" class="toggle-queue-checkbox" aria-label="Toggle open/close for: {{queue['code']|upper}}" id="toggle-queue-{{loop.index}}" onchange="toggleQueue({{loop.index}}, '{{queue['code']|e('js')}}')" {% if queue['open'] %} checked {% endif %} data-testid="toggle-queue-checkbox" />
+              <input type="checkbox" class="toggle-queue-checkbox" aria-label="Toggle open/close for: {{queue['code']|upper}}" id="toggle-queue-{{loop.index}}" data-queue-code="{{ queue['code'] }}" {% if queue['open'] %} checked {% endif %} data-testid="toggle-queue-checkbox" />
           </td>
           <td>
             <form method="post" action="{{base_url}}/{{queue['code'] | url_encode}}/empty" onsubmit="return confirm('Are you sure you want to empty the queue? This will kick everyone out of the queue.');">
@@ -101,13 +113,57 @@
   </div>
 {% endblock %}
 {% block buttons %}
-    <button type="button" class="btn btn-primary" onclick="window.location.reload()">Close</button>
-    <script>
-        $(document).keyup(function(e) {
-            if (e.key == "Escape" && $("#{{ block('popup_id') }}").is(":visible")) {
+    <button type="button" class="btn btn-default"
+            id="exit_without_saving_queue">
+        Exit without saving
+    </button>
 
-                window.location.reload();
-            }
+    <button type="button" class="btn btn-primary"
+            id="exit_and_save_queue">
+        Exit and save
+    </button>
+
+    <script>
+        $(function () {
+            let saving = false;
+
+            $('#exit_without_saving_queue').on('click', function () {
+                if (!saving) {
+                    window.location.reload();
+                }
+            });
+
+            $('#exit_and_save_queue').on('click', function () {
+                if (saving) {
+                    return;
+                }
+
+                const requests = [];
+
+                $('#filter-settings .toggle-queue-checkbox').each(function () {
+                    if (this.checked !== this.defaultChecked) {
+                        const index = this.id.split('-').pop();
+                        requests.push(toggleQueue(index, this.dataset.queueCode));
+                    }
+                });
+
+                saving = true;
+
+                $.when.apply($, requests)
+                    .done(function () {
+                        window.location.reload();
+                    })
+                    .fail(function () {
+                        saving = false;
+                        alert('Some queue changes could not be saved. Reload to check the current status.');
+                    });
+            });
+
+            $(document).on('keydown', function (event) {
+                if (event.key === 'Escape' && $('#filter-settings').is(':visible')) {
+                    $('#exit_without_saving_queue').trigger('click');
+                }
+            });
         });
     </script>
 {% endblock %}
