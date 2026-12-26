@@ -660,7 +660,20 @@ class NavigationView extends AbstractView {
                     "class" => "btn btn-default btn-nav"
                 ]);
             }
-
+            if (!$this->core->getUser()->accessGrading() && $gradeable->hasPeerComponent()) {
+                 $peer_percent = $gradeable->getAssignedPeerGradingProgress($this->core->getUser());
+                if (!is_nan($peer_percent)) {
+                    $peer_progress = $peer_percent * 100;
+                }
+                return new Button($this->core, [
+                  "title" => "PEER GRADE",
+                  "href" => $href,
+                  "peer_progress" => $peer_progress,
+                  "peer_progress_class" => "peer-progress-bar",
+                  "class" => "btn btn-nav btn-nav-grade {$class}",
+                  "name" => "grade-btn"
+                ]);
+            }
             if ($gradeable->anyActiveGradeInquiries()) {
                 //Open grade inquiries
                 return new Button($this->core, [
@@ -726,9 +739,6 @@ class NavigationView extends AbstractView {
                 $date_text = 'grades will be released ';
                 $date_time = $grades_released;
             }
-            elseif ((!$this->core->getUser()->accessGrading()) && $gradeable->hasPeerComponent()) {
-                $title = 'PEER GRADE';
-            }
             else {
                 $title = 'REGRADE';
             }
@@ -759,22 +769,14 @@ class NavigationView extends AbstractView {
                         }
                     }
 
-                    //Give the TAs a progress bar too
+                //Give the TAs a progress bar too
                     if (!is_nan($TA_percent)) {
                         $progress = $TA_percent * 100;
                     }
-                    if ($gradeable->hasPeerComponent()) {
-                        if ($this->core->getUser()->accessGrading()) {
-                            $peer_percent = $gradeable->getPeerGradingProgress();
-                            if (!is_nan($peer_percent)) {
-                                $peer_progress = $peer_percent * 100;
-                            }
-                        }
-                        else {
-                            $peer_percent = $gradeable->getAssignedPeerGradingProgress($this->core->getUser());
-                            if (!is_nan($peer_percent)) {
-                                $peer_progress = $peer_percent * 100;
-                            }
+                    if ($gradeable->hasPeerComponent() && $this->core->getUser()->accessGrading()) {
+                        $peer_percent = $gradeable->getPeerGradingProgress();
+                        if (!is_nan($peer_percent)) {
+                            $peer_progress = $peer_percent * 100;
                         }
                     }
                 }

@@ -171,6 +171,20 @@ describe('tests navigation buttons for each level of access', () => {
         checkButtons('grades_released_lab', null, null);
     });
 
+    it('should display PEER GRADE on peer grading buttons for students', () => {
+        cy.login('student');
+        cy.visit(['sample']);
+
+        cy.get('[data-testid="grading_only_peer_team_homework"]').find('[data-testid="grade-btn"]')
+            .should('contain', 'PEER GRADE')
+            .and('not.contain', 'grades due')
+            .and('have.css', 'background-color', blue);
+        cy.get('[data-testid="grading_pdf_peer_homework"]').find('[data-testid="grade-btn"]')
+            .should('contain', 'PEER GRADE');
+        cy.get('[data-testid="grading_pdf_peer_homework"]').find('[data-testid="peer-grading-progress-bar"]')
+            .should('exist');
+    });
+
     ['instructor', 'ta', 'grader', 'student'].forEach((user) => {
         it(`should show the correct alert message for team homework for ${user}`, () => {
             cy.login(user);
