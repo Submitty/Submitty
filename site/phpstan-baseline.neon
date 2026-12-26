@@ -4024,12 +4024,6 @@ parameters:
 			path: app/controllers/student/SubmissionController.php
 
 		-
-			rawMessage: Foreach key variable $i is never read before being overwritten.
-			identifier: foreach.keyOverwritten
-			count: 1
-			path: app/controllers/student/SubmissionController.php
-
-		-
 			rawMessage: 'Loose comparison via "!=" between app\models\gradeable\GradedGradeable|null and null is not allowed.'
 			identifier: notEqual.notAllowed
 			count: 1
@@ -4302,18 +4296,6 @@ parameters:
 		-
 			rawMessage: Property app\controllers\student\SubmissionController::$upload_details has no type specified.
 			identifier: missingType.property
-			count: 1
-			path: app/controllers/student/SubmissionController.php
-
-		-
-			rawMessage: Value assigned to variable $i only flows into values that are never used.
-			identifier: assign.unusedFlow
-			count: 1
-			path: app/controllers/student/SubmissionController.php
-
-		-
-			rawMessage: Value of variable $i after ++ only flows into values that are never used.
-			identifier: postInc.unusedFlow
 			count: 1
 			path: app/controllers/student/SubmissionController.php
 

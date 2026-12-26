@@ -908,6 +908,15 @@ class SubmissionController extends AbstractController {
             return $this->uploadResult("Invalid path", false);
         }
 
+        $split_fp = @fopen($uploaded_file, "r");
+        if ($split_fp === false || !flock($split_fp, LOCK_EX)) {
+            return $this->uploadResult("Failed to lock the split file.", false);
+        }
+        clearstatcache();
+        if (!file_exists($uploaded_file)) {
+            return $this->uploadResult("This split file has already been assigned.", false);
+        }
+
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable($gradeable, $user_id, null);
 
         $gradeable_path = FileUtils::joinPaths(
@@ -943,7 +952,7 @@ class SubmissionController extends AbstractController {
                 //that all users are either on the same team or no team).
 
                 $leaderless = [];
-                foreach ($user_ids as $i => $member) {
+                foreach ($user_ids as $member) {
                     if ($member !== $leader) {
                         $leaderless[] = $member;
                     }
@@ -1054,37 +1063,8 @@ class SubmissionController extends AbstractController {
         if (!@copy($uploaded_file, FileUtils::joinPaths($version_path, $uploaded_file_base_name))) {
             return $this->uploadResult("Failed to copy uploaded file {$uploaded_file} to current submission.", false);
         }
-        if (!@unlink($uploaded_file)) {
-            return $this->uploadResult("Failed to delete the uploaded file {$uploaded_file} from temporary storage.", false);
-        }
-        if (!@unlink(str_replace(".pdf", "_cover.pdf", $uploaded_file))) {
-            return $this->uploadResult("Failed to delete the uploaded file {$uploaded_file} from temporary storage.", false);
-        }
-        //do the same thing for images
-        $i = 1;
-        foreach ($image_files as $image) {
-            if (!@unlink($image)) {
-                return $this->uploadResult("Failed to delete the uploaded image {$image} from temporary storage.", false);
-            }
-            $i++;
-        }
 
-        // if split_pdf/gradeable_id/timestamp directory is now empty, delete that directory
         $timestamp = substr($path, 0, strpos($path, DIRECTORY_SEPARATOR));
-        $timestamp_path = FileUtils::joinPaths(
-            $this->core->getConfig()->getCoursePath(),
-            "uploads",
-            "split_pdf",
-            $gradeable->getId(),
-            $timestamp
-        );
-        $files = FileUtils::getAllFiles($timestamp_path);
-        if (count($files) == 0) {
-            if (!FileUtils::recursiveRmdir($timestamp_path)) {
-                return $this->uploadResult("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.", false);
-            }
-        }
-
 
         $settings_file = FileUtils::joinPaths($user_path, "user_assignment_settings.json");
         if (!file_exists($settings_file)) {
@@ -1155,16 +1135,6 @@ class SubmissionController extends AbstractController {
             "version" => $new_version,
             "vcs_checkout" => $vcs_checkout];
 
-        if (@file_put_contents($queue_file, FileUtils::encodeJson($queue_data), LOCK_EX) === false) {
-            return $this->uploadResult("Failed to create file for grading queue.", false);
-        }
-        // FIXME: Add this as part of the graded gradeable saving query
-        if ($gradeable->isTeamAssignment()) {
-            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), null, $team_id, $new_version, $current_time);
-        }
-        else {
-            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), $user_id, null, $new_version, $current_time);
-        }
         $generate_images_data = [
             "job" => "GeneratePdfImages",
             "pdf_file_path" => FileUtils::joinPaths($version_path, $uploaded_file_base_name),
@@ -1183,12 +1153,64 @@ class SubmissionController extends AbstractController {
         $daemon_job_queue_path = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), "daemon_job_queue");
         $generate_images_job  = FileUtils::joinPaths($daemon_job_queue_path, "generate_images_" . $who_id . "_" . $new_version . ".json");
 
-        //add new job to queue
-        if (!file_put_contents($generate_images_job, json_encode($generate_images_data, JSON_PRETTY_PRINT))) {
+        // Write the image job before the grading queue entry and DB version row so a failure leaves no orphans
+        if (!@file_put_contents($generate_images_job, json_encode($generate_images_data, JSON_PRETTY_PRINT))) {
             $this->core->getOutput()->renderJsonFail("Failed to write GeneratePdfImages job");
+            $result = $this->uploadResult("Failed to write GeneratePdfImages job", false);
             flock($lock_fp, LOCK_UN);
             fclose($lock_fp);
-            return $this->uploadResult("Failed to write GeneratePdfImages job", false);
+            return $result;
+        }
+
+        if (@file_put_contents($queue_file, FileUtils::encodeJson($queue_data), LOCK_EX) === false) {
+            if (!@unlink($generate_images_job)) {
+                Logger::error("Failed to remove GeneratePdfImages job {$generate_images_job} after grading queue failure.");
+            }
+            $result = $this->uploadResult("Failed to create file for grading queue.", false);
+            flock($lock_fp, LOCK_UN);
+            fclose($lock_fp);
+            return $result;
+        }
+        // FIXME: Add this as part of the graded gradeable saving query
+        if ($gradeable->isTeamAssignment()) {
+            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), null, $team_id, $new_version, $current_time);
+        }
+        else {
+            $this->core->getQueries()->insertVersionDetails($gradeable->getId(), $user_id, null, $new_version, $current_time);
+        }
+
+        // Remove staged split files only after submission settings, queue entry, DB row, and jobs are persisted
+        if (!@unlink($uploaded_file)) {
+            Logger::error("Failed to delete the uploaded file {$uploaded_file} from temporary storage.");
+        }
+        $cover_file = str_replace(".pdf", "_cover.pdf", $uploaded_file);
+        if (!@unlink($cover_file)) {
+            Logger::error("Failed to delete the uploaded cover file {$cover_file} from temporary storage.");
+        }
+        foreach ($image_files as $image) {
+            if (!@unlink($image)) {
+                Logger::error("Failed to delete the uploaded image {$image} from temporary storage.");
+            }
+        }
+
+        // if split_pdf/gradeable_id/timestamp directory is now empty, delete that directory
+        $timestamp_path = FileUtils::joinPaths(
+            $this->core->getConfig()->getCoursePath(),
+            "uploads",
+            "split_pdf",
+            $gradeable->getId(),
+            $timestamp
+        );
+        try {
+            $files = FileUtils::getAllFiles($timestamp_path);
+            if (count($files) == 0) {
+                if (!FileUtils::recursiveRmdir($timestamp_path)) {
+                    Logger::error("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.");
+                }
+            }
+        }
+        catch (\Throwable $e) {
+            Logger::error("Failed to clean up timestamp directory {$timestamp} from the split_pdf directory: {$e->getMessage()}");
         }
 
         flock($lock_fp, LOCK_UN);
