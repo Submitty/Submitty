@@ -5,6 +5,7 @@ namespace app\views\grading;
 use app\controllers\student\LateDaysTableController;
 use app\libraries\DateUtils;
 use app\libraries\FileUtils;
+use app\libraries\PdfAnnotationFiles;
 use app\libraries\Utils;
 use app\models\gradeable\Gradeable;
 use app\models\gradeable\AutoGradedVersion;
@@ -1580,6 +1581,7 @@ HTML;
         $results_public = [];
         $checkout = [];
         $submissions_processed = [];
+        $pdf_annotation_pages = [];
         $show_no_matching_peer_files_banner = false;
 
         $gradeable = $graded_gradeable->getGradeable();
@@ -1603,6 +1605,17 @@ HTML;
             $add_files($submissions, array_merge($meta_files['submissions'], $files['submissions']), 'submissions', $graded_gradeable, true);
             $add_files($checkout, array_merge($meta_files['checkout'], $files['checkout']), 'checkout', $graded_gradeable);
             $add_files($submissions_processed, $display_version_instance->getProcessedFiles(), 'submissions_processed', $graded_gradeable);
+            $pdf_storage_dir = PdfAnnotationFiles::getStorageDirectory(
+                $this->core->getConfig()->getCoursePath(),
+                $gradeable->getId(),
+                $graded_gradeable->getSubmitter()->getId(),
+                $display_version
+            );
+            foreach ($files['submissions'] as $file) {
+                if (PdfAnnotationFiles::isPdf($file['name']) && PdfAnnotationFiles::canAnnotate($this->core, $graded_gradeable, $file['name'])) {
+                    $pdf_annotation_pages[$file['relative_name']] = PdfAnnotationFiles::getPages($pdf_storage_dir, $display_version, $file['relative_name']);
+                }
+            }
             $add_files($results, $display_version_instance->getResultsFiles(), 'results', $graded_gradeable);
             $add_files($results_public, $display_version_instance->getResultsPublicFiles(), 'results_public', $graded_gradeable);
             $show_no_matching_peer_files_banner = $is_restricted_peer_grader && $gradeable->getPeerFilesRestricted() && $submissions === [];
@@ -1632,6 +1645,7 @@ HTML;
             "user_ids" => $user_ids,
             "submissions" => $submissions,
             "submissions_processed" => $submissions_processed,
+            "pdf_annotation_pages" => $pdf_annotation_pages,
             "checkout" => $checkout,
             "results" => $results,
             "results_public" => $results_public,
