@@ -159,6 +159,19 @@ class AuthenticationController extends AbstractController {
     }
 
     /**
+     * Checks whether the API token in the Authorization header is valid.
+     * The router loads the user from that token, but does not block requests to this
+     * controller when it fails, so the check has to happen here.
+     */
+    #[Route("/api/token", methods: ["GET"])]
+    public function checkToken(): JsonResponse {
+        if (!$this->core->userLoaded()) {
+            return JsonResponse::getFailResponse('Invalid or missing token', null, 401);
+        }
+        return JsonResponse::getSuccessResponse(['user_id' => $this->core->getUser()->getId()]);
+    }
+
+    /**
      * @return MultiResponse
      */
     #[Route("/api/token", methods: ["POST"])]

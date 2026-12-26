@@ -2,6 +2,7 @@
 
 namespace app\libraries;
 
+use Lcobucci\JWT\Encoding\CannotDecodeContent;
 use app\authentication\AbstractAuthentication;
 use app\exceptions\AuthenticationException;
 use app\exceptions\CurlException;
@@ -879,7 +880,7 @@ class Core {
                 $api_key = $token->claims()->get('api_key');
                 $logged_in = $this->loadApiUser($api_key);
             }
-            catch (\InvalidArgumentException $exc) {
+            catch (\InvalidArgumentException | CannotDecodeContent $exc) {
                 return false;
             }
         }
