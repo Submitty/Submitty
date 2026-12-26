@@ -126,8 +126,10 @@ class SubmissionController extends AbstractController {
             return $verify_permissions;
         }
 
+        $is_head_request = ($_SERVER['REQUEST_METHOD'] ?? '') === 'HEAD';
+
         // Mark unseen gradeable notifications as seen, if applicable
-        if ($gradeable->hasUnseenGradeableNotification()) {
+        if (!$is_head_request && $gradeable->hasUnseenGradeableNotification()) {
             $this->core->getQueries()->markNotificationAsSeenByGradeableId($user_id, $gradeable->getId());
         }
 
@@ -146,27 +148,29 @@ class SubmissionController extends AbstractController {
         $error = false;
         $now = $this->core->getDateTimeNow();
 
-        Logger::logAccess(
-            $this->core->getUser()->getId(),
-            $_COOKIE['submitty_token'],
-            "{$this->core->getConfig()->getTerm()}:{$this->core->getConfig()->getCourse()}:load_page:{$gradeable->getId()}"
-        );
-        $user_id = $this->core->getUser()->getId();
-        $team_id = null;
-        if ($gradeable->isTeamAssignment() && $graded_gradeable !== null) {
-            $team = $graded_gradeable->getSubmitter()->getTeam();
-            if ($team !== null) {
-                $user_id = null;
-                $team_id = $team->getId();
+        if (!$is_head_request) {
+            Logger::logAccess(
+                $this->core->getUser()->getId(),
+                $_COOKIE['submitty_token'],
+                "{$this->core->getConfig()->getTerm()}:{$this->core->getConfig()->getCourse()}:load_page:{$gradeable->getId()}"
+            );
+            $user_id = $this->core->getUser()->getId();
+            $team_id = null;
+            if ($gradeable->isTeamAssignment() && $graded_gradeable !== null) {
+                $team = $graded_gradeable->getSubmitter()->getTeam();
+                if ($team !== null) {
+                    $user_id = null;
+                    $team_id = $team->getId();
+                }
             }
-        }
 
-        $this->core->getQueries()->insertGradeableAccess(
-            $gradeable->getId(),
-            $user_id,
-            $team_id,
-            $this->core->getUser()->getId()
-        );
+            $this->core->getQueries()->insertGradeableAccess(
+                $gradeable->getId(),
+                $user_id,
+                $team_id,
+                $this->core->getUser()->getId()
+            );
+        }
 
         $url = $this->core->buildCourseUrl(['gradeable', $gradeable->getId()]);
         $this->core->getOutput()->addBreadcrumb($gradeable->getTitle(), $url);
@@ -181,7 +185,8 @@ class SubmissionController extends AbstractController {
         }
         else {
             if (
-                $graded_gradeable !== null
+                !$is_head_request
+                && $graded_gradeable !== null
                 && ($gradeable->isTaGradeReleased() || !$gradeable->hasReleaseDate())
                 && $gradeable->isTaGrading()
                 && $graded_gradeable->isTaGradingComplete()

@@ -2137,7 +2137,9 @@ class ElectronicGraderController extends AbstractController {
             "submitter_id" => $who_id,
             "action" => "VIEW_PAGE",
         ];
-        Logger::logTAGrading($logger_params);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') {
+            Logger::logTAGrading($logger_params);
+        }
 
         $user = $this->core->getUser();
         $anon_mode =
