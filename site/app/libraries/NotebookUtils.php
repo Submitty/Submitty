@@ -45,7 +45,7 @@ class NotebookUtils {
         // Number of skipped output from code cells
         $skipped_output_count = 0;
         // Process each cell in the notebook
-        foreach ($filedata['cells'] as $cell) {
+        foreach ($filedata['cells'] ?? [] as $cell) {
             // Skip empty cells
             if (!isset($cell['source']) || (is_array($cell['source']) && count($cell['source']) === 0) || (is_string($cell['source']) && trim($cell['source']) === '')) {
                 continue;
@@ -134,6 +134,14 @@ class NotebookUtils {
      */
     private static function parseCodeCell(array $cell, array $filedata): array {
         $skipped_output_count = 0;
+        $language_info = $filedata['metadata']['language_info'] ?? [];
+        $codemirror_mode = is_array($language_info) ? ($language_info['codemirror_mode'] ?? 'ipython') : 'ipython';
+        if (is_array($codemirror_mode)) {
+            $codemirror_mode = $codemirror_mode['name'] ?? 'ipython';
+        }
+        if (!is_string($codemirror_mode) || preg_match('/^[A-Za-z0-9_+.\/-]+\z/', $codemirror_mode) !== 1) {
+            $codemirror_mode = 'ipython';
+        }
         $code_cell = [];
         $code_cell[] = [
             'type' => 'short_answer',
@@ -144,7 +152,7 @@ class NotebookUtils {
             'filename' => $cell['id'] ?? 'notebook-cell-' . rand(),
             'recent_submission' => '',
             'version_submission' => '',
-            'codemirror_mode' => $filedata['language_info']['codemirror_mode']['name'] ?? 'ipython',
+            'codemirror_mode' => $codemirror_mode,
         ];
 
         foreach ($cell['outputs'] ?? [] as $output) {
@@ -230,7 +238,7 @@ class NotebookUtils {
         // Standardize line endings
         $normalized_text = str_replace(["\r\n", "\r"], "\n", $text);
 
-        $text_length = strlen($text);
+        $text_length = strlen($normalized_text);
         $line_limit_pos = $text_length;
         $pos = -1;
         // Find the position of the last newline within the text limit
@@ -250,7 +258,7 @@ class NotebookUtils {
         $was_truncated = $truncate_pos < $text_length;
 
         // If truncation occurred, append the warning message
-        $truncated_text = $was_truncated ? substr($text, 0, $truncate_pos) . PHP_EOL . '...' . PHP_EOL . '[Output truncated: exceeds size or line limit. Download the notebook to view the full output.]' : $text;
+        $truncated_text = $was_truncated ? substr($normalized_text, 0, $truncate_pos) . PHP_EOL . '...' . PHP_EOL . '[Output truncated: exceeds size or line limit. Download the notebook to view the full output.]' : $text;
 
         return ['text' => $truncated_text, 'was_truncated' => $was_truncated ? 1 : 0];
     }
