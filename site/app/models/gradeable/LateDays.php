@@ -58,7 +58,7 @@ class LateDays extends AbstractModel {
         foreach ($late_day_events as $event) {
             // Use index # for late day update
             if (isset($event['update'])) {
-                $id = $index++;
+                $id = 'update:' . $index++;
             }
             else {
                 $id = $event['gg']->getGradeableId();

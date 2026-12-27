@@ -109,6 +109,7 @@ class LateDaysTester extends BaseUnitTest {
         });
 
         $i = 0;
+        $update_index = 1;
         // Visit every gradeable_id key until the end of the array
         while ($i < count($graded_gradeables)) {
             $gg = $graded_gradeables[$i];
@@ -121,7 +122,7 @@ class LateDaysTester extends BaseUnitTest {
                 $late_days_change = $diff;
                 $late_days_remaining = max(0, $late_days_remaining + $diff);
 
-                $late_day_cache[] = [
+                $late_day_cache['update:' . $update_index++] = [
                     'late_day_date' => $update['since_timestamp'],
                     'late_days_remaining' => $late_days_remaining,
                     'late_days_change' => $late_days_change
