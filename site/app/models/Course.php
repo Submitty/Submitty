@@ -39,7 +39,6 @@ class Course extends AbstractModel {
 
     /**
      * Course constructor.
-     * @param Core  $core
      * @param array $details
      */
     public function __construct(Core $core, $details) {

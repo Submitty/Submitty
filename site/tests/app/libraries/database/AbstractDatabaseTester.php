@@ -317,9 +317,6 @@ SELECT * FROM test ORDER BY pid");
 
     /**
      * @dataProvider booleanConverts
-     *
-     * @param $value
-     * @param $expected
      */
     public function testConvertBooleanFalseString($value, $expected) {
         $database = new SqliteDatabase(['memory' => true]);

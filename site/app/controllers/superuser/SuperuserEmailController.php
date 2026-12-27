@@ -13,9 +13,6 @@ use app\models\SuperuserEmail;
 
 #[AccessControl(level: "SUPERUSER")]
 class SuperuserEmailController extends AbstractController {
-    /**
-     * @return MultiResponse
-     */
     #[Route("/superuser/email")]
     public function showEmailPage(): MultiResponse {
         $query_result = $this->core->getQueries()->countActiveUsersByGroup();
@@ -36,9 +33,6 @@ class SuperuserEmailController extends AbstractController {
             )
         );
     }
-    /**
-     * @return JsonResponse
-     */
     #[Route("/superuser/email/send", methods: ["POST"])]
     public function sendEmail(): JsonResponse {
         if (!isset($_POST['email_content']) || $_POST['email_content'] == '') {
@@ -78,9 +72,6 @@ class SuperuserEmailController extends AbstractController {
         }
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/api/superuser/email/sent", methods: ["PUT"])]
     public function updateEmailSent(): JsonResponse {
         if (!$this->core->getQueries()->updateEmailSent($_POST['subject'])) {
@@ -90,9 +81,6 @@ class SuperuserEmailController extends AbstractController {
         return JsonResponse::getSuccessResponse();
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/api/superuser/email/error", methods: ["PUT"])]
     public function updateEmailError(): JsonResponse {
         if (!$this->core->getQueries()->updateEmailError($_POST['subject'], $_POST['error'] ?? '')) {

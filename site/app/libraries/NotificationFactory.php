@@ -24,9 +24,6 @@ class NotificationFactory {
 
     // ***********************************FORUM NOTIFICATIONS***********************************
 
-    /**
-     * @param array $event
-     */
     public function onNewAnnouncement(array $event): void {
         $recipients = $this->core->getQueries()->getAllUsersIds();
         $notifications = $this->createNotificationsArray($event, $recipients);
@@ -37,9 +34,6 @@ class NotificationFactory {
         }
     }
 
-    /**
-     * @param array $event
-     */
     public function onNewThread(array $event): void {
         $recipients = $this->core->getQueries()->getAllUsersWithPreference("all_new_threads");
         $recipients[] = $this->core->getUser()->getId();
@@ -57,7 +51,6 @@ class NotificationFactory {
 
     /**
      * notifies parent authors, people who want to know about all posts, and people who want to know about new posts in threads they have posted
-     * @param array $event
      */
     public function onNewPost(array $event): void {
         $current_user_id = $this->core->getUser()->getId();
@@ -86,7 +79,6 @@ class NotificationFactory {
 
     /**
      * handles the event of a post deleted, restored, edited and merged
-     * @param array $event
      */
     public function onPostModified(array $event): void {
         $notification_recipients = $this->core->getQueries()->getAllUsersWithPreference($event['preference']);
@@ -109,8 +101,6 @@ class NotificationFactory {
 
     /**
      * checks whether $recipients have correct team settings and sends the notification and email.
-     * @param array $event
-     * @param array $recipients
      */
     public function onTeamEvent(array $event, array $recipients): void {
         $current_user_id = $this->core->getUser()->getId();
@@ -142,11 +132,6 @@ class NotificationFactory {
 
     // ***********************************HELPERS***********************************
 
-    /**
-     * @param array $event
-     * @param array $recipients
-     * @return array
-     */
     private function createNotificationsArray(array $event, array $recipients): array {
         $event['sender_id'] = $this->core->getUser()->getId();
         $notifications = [];
@@ -158,9 +143,6 @@ class NotificationFactory {
     }
 
     /**
-     * @param array $event
-     * @param array $recipients
-     * @param bool $author
      * @return array of email objects
      */
     private function createEmailsArray(array $event, array $recipients, bool $author): array {
@@ -186,9 +168,6 @@ class NotificationFactory {
     }
 
     // ***********************************SENDERS***********************************
-    /**
-     * @param array $notifications
-     */
     public function sendNotifications(array $notifications): void {
         if (empty($notifications)) {
             return;
@@ -220,8 +199,6 @@ class NotificationFactory {
 
     /**
      * prepare array of Email objects as param array
-     * @param array $emails
-     * @param bool $force_secondary
      * @return int emails sent
      */
     public function sendEmails(array $emails, bool $force_secondary = false, bool $skip_check = false): int {

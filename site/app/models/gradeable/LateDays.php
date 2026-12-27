@@ -29,8 +29,6 @@ class LateDays extends AbstractModel {
     /**
      * LateDays constructor.
      * NOTE: use LateDays::fromUser if you want to use default gradeable filtering behavior
-     * @param Core $core
-     * @param User $user
      * @param GradedGradeable[] $graded_gradeables An array of only GradedGradeables
      * @param bool $reCache
      * @param array|null $late_day_updates
@@ -152,8 +150,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Test if the current user is allowed to view late day info for this gradeable
-     * @param Core $core
-     * @param Gradeable $gradeable
      * @return bool True if they are
      */
     public static function filterCanView(Core $core, Gradeable $gradeable) {
@@ -190,24 +186,52 @@ class LateDays extends AbstractModel {
     }
 
     /**
+     * Check whether a gradeable participates in the course late day ledger,
+     * independent of grader UI visibility filters.
+     */
+    private static function isLateDayLedgerGradeable(Gradeable $gradeable): bool {
+        return $gradeable->getType() === GradeableType::ELECTRONIC_FILE
+            && $gradeable->isStudentSubmit()
+            && $gradeable->hasDueDate()
+            && $gradeable->isLateSubmissionAllowed()
+            && $gradeable->isStudentView()
+            && $gradeable->isSubmissionOpen();
+    }
+
+    /**
      * Create a new LateDay instance for a given user
-     * @param Core $core
-     * @param User $user
      * @return LateDays
      */
-    public static function fromUser(Core $core, User $user) {
+    public static function fromUser(
+        Core $core,
+        User $user,
+        ?GradedGradeable $current_gg = null,
+        bool $include_all_ledger_gradeables = false
+    ) {
         $gradeables = [];
         $graded_gradeables = [];
+        $current_id = $current_gg?->getGradeableId();
         // TODO: filter out the gradeable at the QUERY level if possible
         foreach ($core->getQueries()->getGradeableConfigs(null, ['submission_due_date', 'grade_released_date', 'g_id']) as $g) {
-            // User the 'core' user since it is the one permission checks are done for
-            if (!LateDays::filterCanView($core, $g)) {
+            if ($current_id !== null && $g->getId() === $current_id) {
+                continue;
+            }
+            if ($include_all_ledger_gradeables) {
+                if (!self::isLateDayLedgerGradeable($g)) {
+                    continue;
+                }
+            }
+            elseif (!LateDays::filterCanView($core, $g)) {
+                // Use the 'core' user since it is the one permission checks are done for
                 continue;
             }
             $gradeables[] = $g;
         }
         foreach ($core->getQueries()->getGradedGradeables($gradeables, $user->getId()) as $gg) {
             $graded_gradeables[] = $gg;
+        }
+        if ($current_gg !== null) {
+            $graded_gradeables[] = $current_gg;
         }
         return new LateDays($core, $user, $graded_gradeables);
     }
@@ -238,7 +262,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Gets the cumulative number of late days the user has used at a certain date
-     * @param \DateTime $context
      * @return int
      */
     public function getLateDaysUsedByContext(\DateTime $context) {
@@ -352,21 +375,13 @@ class LateDays extends AbstractModel {
     /**
      * Gets the latest version # for the gradeable that is on time
      * (0 if no valid version exists)
-     * @param GradedGradeable $gg
-     * @return int
      */
     public function getLatestValidVersion(GradedGradeable $gg): int {
         $ldi = $this->getLateDayInfoByGradeable($gg->getGradeable());
 
-        // Get index of this gradeable within chronological ordering
-        $g_ids = array_keys($this->late_day_info);
-        $found_index = array_search($gg->getGradeableId(), $g_ids, true);
-
-        if (is_int($found_index) && $found_index > 0) {
-            $remaining_late_days = $this->late_day_info[$g_ids[$found_index - 1]]->getLateDaysRemaining();
-        }
-        elseif ($ldi !== null) {
-            // Recover pre-gradeable balance when no earlier event is loaded (for example from cache)
+        if ($ldi !== null) {
+            // Post-gradeable remaining plus charged days recovers the pre-gradeable balance,
+            // preserving cached ledger charges even if an earlier gradeable wasn't loaded.
             $remaining_late_days = $ldi->getLateDaysRemaining() + $ldi->getLateDaysCharged();
         }
         elseif ($gg->getGradeable()->hasDueDate()) {
@@ -394,7 +409,6 @@ class LateDays extends AbstractModel {
 
     /**
      * Gets the LateDaysInfo instance for a gradeable
-     * @param Gradeable $gradeable
      * @return LateDayInfo|null
      */
     public function getLateDayInfoByGradeable(Gradeable $gradeable) {

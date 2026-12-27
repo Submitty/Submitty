@@ -103,9 +103,6 @@ class NotificationController extends AbstractController {
         return new RedirectResponse($url);
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/notifications/mark_seen", methods: ["POST"])]
     public function markNotificationAsSeen(): JsonResponse {
         $nid = intval($_POST['notification_id'] ?? 0);
@@ -185,9 +182,6 @@ class NotificationController extends AbstractController {
         return JsonResponse::getSuccessResponse("Notification settings have been synced successfully.");
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/notifications/save_defaults", methods: ["POST"])]
     public function saveNotificationDefaults(): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -203,9 +197,6 @@ class NotificationController extends AbstractController {
 
         return JsonResponse::getSuccessResponse('This course is now set as your default for future courses.');
     }
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/notifications/clear_defaults", methods: ["POST"])]
     public function clearNotificationDefaults(): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -237,7 +228,6 @@ class NotificationController extends AbstractController {
     }
     /**
      * @param array<string, mixed> $new_settings
-     * @return bool
      */
     private function changeSettings(array $new_settings): bool {
         if ($this->validateNotificationSettings(array_keys($new_settings))) {

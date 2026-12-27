@@ -20,7 +20,6 @@ class Submitter extends AbstractModel implements \JsonSerializable {
 
     /**
      * Submitter constructor.
-     * @param Core $core
      * @param Team|User $team_or_user The object for the submitter (team or user)
      */
     public function __construct(Core $core, $team_or_user) {
@@ -84,7 +83,6 @@ class Submitter extends AbstractModel implements \JsonSerializable {
 
     /**
      * Gets if the provided user is this submitter on this team
-     * @param User $user
      * @return bool
      */
     public function hasUser(User $user) {

@@ -365,4 +365,74 @@ class LateDaysTester extends BaseUnitTest {
         $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw1]);
         $this->assertSame(0, $late_days->getLatestValidVersion($hw2));
     }
+
+    public function testGetLatestValidVersionPrefersCurrentCachedBalanceOverFilteredPredecessor(): void {
+        $hw2 = $this->mockGradedGradeable('hw2', '20-10-2010 11:59:59', 2, '22-10-2010 11:59:59', 0);
+        $updates = [
+            [
+                'since_timestamp' => new \DateTime('05-10-2010 11:59:59'),
+                'allowed_late_days' => 1
+            ]
+        ];
+        // Cached history reflects an omitted assignment spending 1 day before hw2
+        $cache = [
+            1 => [
+                'late_day_date' => new \DateTime('05-10-2010 11:59:59'),
+                'late_days_remaining' => 1,
+                'late_days_change' => 1
+            ],
+            'hw2' => [
+                'late_days_allowed' => 2,
+                'late_day_date' => new \DateTime('20-10-2010 11:59:59'),
+                'submission_days_late' => 2,
+                'late_day_exceptions' => 0,
+                'late_days_remaining' => 0,
+                'late_days_change' => 0
+            ]
+        ];
+        $core = $this->mockCore(0, $updates, $cache);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($hw2, 'testuser', 0, 'testuser')
+            ->willReturn(1);
+
+        $late_days = new LateDays($core, $this->mockUser('testuser'), [$hw2]);
+        $this->assertSame(1, $late_days->getLatestValidVersion($hw2));
+    }
+
+    public function testFromUserIncludesHiddenLedgerGradeablesAndCurrentGradeable(): void {
+        $prev_gg = $this->mockGradedGradeable('prev_hidden', '10-10-2010 11:59:59', 1, '11-10-2010 11:59:59', 0);
+        $prev_g = $prev_gg->getGradeable();
+        $prev_g->method('isStudentSubmit')->willReturn(true);
+        $prev_g->method('isLateSubmissionAllowed')->willReturn(true);
+        $prev_g->method('isStudentView')->willReturn(true);
+        $prev_g->method('isSubmissionOpen')->willReturn(true);
+        $prev_g->method('isTaViewOpen')->willReturn(false);
+        $prev_g->method('hasAutogradingConfig')->willReturn(false);
+
+        $curr_gg = $this->mockGradedGradeable('curr_closed', '20-10-2010 11:59:59', 1, '21-10-2010 11:59:59', 0);
+        $curr_g = $curr_gg->getGradeable();
+        $curr_g->method('isStudentSubmit')->willReturn(true);
+        $curr_g->method('isLateSubmissionAllowed')->willReturn(false);
+        $curr_g->method('isStudentView')->willReturn(false);
+        $curr_g->method('isSubmissionOpen')->willReturn(true);
+
+        $core = $this->createMockCore([], [], [
+            'getGradeableConfigs' => [$prev_g, $curr_g],
+            'getGradedGradeables' => [$prev_gg],
+            'getLateDayUpdates' => [],
+            'getLateDayCacheForUser' => []
+        ]);
+        $core->getConfig()->method('getDefaultStudentLateDays')->willReturn(1);
+        $core->getQueries()->expects($this->once())
+            ->method('getLatestValidGradeableVersion')
+            ->with($curr_gg, 'testuser', 0, 'testuser')
+            ->willReturn(1);
+
+        $late_days = LateDays::fromUser($core, $this->mockUser('testuser'), $curr_gg, true);
+        $ldi = $late_days->getLateDayInfoByGradeable($curr_g);
+        $this->assertNotNull($ldi);
+        $this->assertSame(LateDayInfo::STATUS_BAD, $ldi->getStatus());
+        $this->assertSame(1, $late_days->getLatestValidVersion($curr_gg));
+    }
 }
