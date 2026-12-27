@@ -1260,7 +1260,6 @@ class SubmissionController extends AbstractController {
     }
     /**
      * function for counting the number of submissions to be regraded
-     * @return JsonResponse
      */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/regrade/count", methods: ["POST"])]
@@ -1290,7 +1289,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Function for regrading submissions
-     * @return array
      */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/regrade", methods: ["POST"])]
@@ -1419,10 +1417,6 @@ class SubmissionController extends AbstractController {
         return $this->core->getOutput()->renderResultMessage($msg, true);
     }
 
-    /**
-     * @return JsonResponse
-     * @param string $gradeable_id
-     */
     #[Route('/api/{_semester}/{_course}/gradeable/{gradeable_id}/values', methods: ['GET'])]
     public function ajaxGetGradeableValues(string $gradeable_id): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -2508,8 +2502,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Check if the unbuilt gradeable has been built yet
-     * @param string $gradeable_id
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/check_refresh")]
     public function checkBuildRefresh(string $gradeable_id): JsonResponse {

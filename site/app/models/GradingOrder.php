@@ -71,8 +71,6 @@ class GradingOrder extends AbstractModel {
 
     /**
      * GradingOrder constructor.
-     * @param Core $core
-     * @param Gradeable $gradeable
      * @param User $user The current user (the one that is doing the grading)
      * @param boolean $all
      */
@@ -502,7 +500,6 @@ class GradingOrder extends AbstractModel {
 
     /**
      * Determine if a given submitter has submitted, or false if they are not in any of these sections
-     * @param Submitter $submitter
      * @return bool
      */
     public function getHasSubmission(Submitter $submitter) {
