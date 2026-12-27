@@ -6,7 +6,9 @@ use app\controllers\admin\AdminGradeableController;
 use app\libraries\Core;
 use app\libraries\FileUtils;
 use app\libraries\Utils;
+use app\libraries\database\DatabaseQueries;
 use app\models\Config;
+use app\models\gradeable\Gradeable;
 use tests\utils\NullOutput;
 
 class AdminGradeableControllerTester extends \PHPUnit\Framework\TestCase {
@@ -53,7 +55,10 @@ class AdminGradeableControllerTester extends \PHPUnit\Framework\TestCase {
                 . '"require_name":false,"min_length":6,"max_length":25,"name_requirements":'
                 . '{"given_first":false,"given_name": 2,"family_name": 4},'
                 . '"require_email": false,"email_requirements": {"whole_email": false,'
-                . '"whole_prefix": false,"prefix_count": 6}, "accepted_emails":["gmail.com"]}}',
+                . '"whole_prefix": false,"prefix_count": 6}, "accepted_emails":["gmail.com"]},'
+                . '"password_requirements":{"min_length":12,"max_length":72,'
+                . '"require_uppercase":true,"require_lowercase":true,'
+                . '"require_numbers":true,"require_special_chars":true}}',
             'submitty_users' => '{"num_grading_scheduler_workers":5,"num_untrusted":60,'
                 . '"first_untrusted_uid":900,"first_untrusted_gid":900,"daemon_uid":1003,'
                 . '"daemon_gid":1006,"daemon_user":"submitty_daemon",'
@@ -144,5 +149,67 @@ class AdminGradeableControllerTester extends \PHPUnit\Framework\TestCase {
                 'generated_complete_config' => htmlentities($generated_complete_config),
             ]
         ], $response->json);
+    }
+
+    /**
+     * Both privilege notices are emitted together by the same is_daemon_or_root
+     * check in bin/build_homework_function.sh, so an instructor command-line
+     * build always produces both. They report how the build was invoked, not a
+     * problem with the config, and must not mark the gradeable as warning.
+     *
+     * @return array<string, array{string, bool|string}>
+     */
+    public static function buildStatusProvider(): array {
+        $privilege_notices = "\nWARNING:  To set the autograding config allowed minutes, the build_homework_function script must be run as sudo.\n\nWARNING:  Autograding testcase data was not inserted into the database.  To update it, this gradeable must be rebuilt by the daemon (via the web interface) or the build script must be run as root.\n";
+
+        return [
+            'clean daemon build' => ["INSTALL assignment config: /tmp/hw1\nDone.\n", true],
+            'privilege notices only' => [$privilege_notices, true],
+            'privilege notices with a real warning' => [
+                $privilege_notices . "WARNING: Duplicate JSON key(s) found - { 'max_submissions' }\n",
+                'warnings',
+            ],
+            'real warning only' => [
+                "WARNING: Duplicate JSON key(s) found - { 'max_submissions' }\n",
+                'warnings',
+            ],
+            'schema validator error' => [
+                "The submitty configuration validator detected the above error in your config.\n",
+                'warnings',
+            ],
+            'make error' => ["\nMAKE ERROR\n\n", false],
+        ];
+    }
+
+    /**
+     * @dataProvider buildStatusProvider
+     * @param bool|string $expected
+     */
+    public function testBuildStatusIgnoresPrivilegeNotices(string $build_output, $expected): void {
+        $this->setUpConfig();
+        $gradeable_id = 'example_gradeable';
+        $build_path = FileUtils::joinPaths(
+            $this->test_dir,
+            'courses',
+            'f19',
+            'sample',
+            'build',
+            $gradeable_id
+        );
+        FileUtils::createDir($build_path, true);
+        file_put_contents(FileUtils::joinPaths($build_path, 'build_script_output.txt'), $build_output);
+
+        $core = $this->getCore();
+        $gradeable = $this->createMock(Gradeable::class);
+        $gradeable->method('hasAutogradingConfig')->willReturn(true);
+        $queries = $this->createMock(DatabaseQueries::class);
+        $queries->method('getGradeableConfig')->with($gradeable_id)->willReturn($gradeable);
+        $core->setQueries($queries);
+
+        (new AdminGradeableController($core))->getBuildStatusOfGradeable($gradeable_id);
+
+        $response = json_decode($core->getOutput()->getOutput(), true);
+        self::assertSame('success', $response['status']);
+        self::assertSame($expected, $response['data']);
     }
 }

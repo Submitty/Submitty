@@ -726,14 +726,23 @@ function ajaxGetBuildLogs(gradeable_id, rebuilt = false) {
             // Determine if there are build errors or warnings
             let has_errors_or_warnings = false;
             if (build_info !== null) {
-                const lower_build_info = build_info.toLowerCase();
-                const clean_build_info = lower_build_info
-                    .replace(/warning:\s+to\s+insert\s+the\s+autograding\s+data\s+to\s+the\s+database,\s+the\s+build_homework_function\s+script\s+must\s+be\s+run\s+as\s+sudo/g, '')
-                    .replace(/warning:\s+to\s+set\s+the\s+autograding\s+config\s+allowed\s+minutes,\s+the\s+build_homework_function\s+script\s+must\s+be\s+run\s+as\s+sudo/g, '');
+                // Both notices come from the same is_daemon_or_root check in
+                // bin/build_homework_function.sh, so a command-line build always emits
+                // both. They mean 'not run as root', not 'your config is broken'.
+                const privilege_notices = [
+                    /warning:\s+to set the autograding config allowed minutes,[^\n]*/g,
+                    /warning:\s+autograding testcase data was not inserted into the database\.[^\n]*/g,
+                ];
+                const clean_build_info = privilege_notices.reduce(
+                    (text, notice) => text.replace(notice, ''),
+                    build_info.toLowerCase(),
+                );
 
-                has_errors_or_warnings = clean_build_info.includes('make error')
-                    || clean_build_info.includes('error')
-                    || clean_build_info.includes('warning')
+                // Anchor on the diagnostic markers themselves. A bare 'error' also
+                // matches ordinary output: the install line echoes the config path,
+                // so a directory named no_errors flagged every clean build.
+                has_errors_or_warnings = /(^|\s)c?make error\b/.test(clean_build_info)
+                    || /(^|\s)(error|warning):/.test(clean_build_info)
                     || clean_build_info.includes('the submitty configuration validator detected');
             }
 
@@ -767,7 +776,7 @@ function ajaxGetBuildLogs(gradeable_id, rebuilt = false) {
             else {
                 $('#generated-complete-config-body').text('There is currently no generated complete config.');
             }
-            if (build_info !== null || !rebuilt) {
+            if (has_errors_or_warnings || !rebuilt) {
                 // Display the build log for respective rebuild warnings/errors or manual instructor requests
                 $('#build-log-container').show();
                 $('#cmake-log-container').show();

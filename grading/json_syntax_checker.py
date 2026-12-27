@@ -23,9 +23,20 @@ def detect_duplicate_keys(list_of_pairs):
     return dict(list_of_pairs)
 
 
+def ascii_safe(text):
+    """Escape anything the build log cannot carry.
+
+    The daemon decodes the build output as ASCII, so a single non-ASCII byte
+    echoed from the config would leave the instructor an empty log.
+    """
+    return text.encode("ascii", "backslashreplace").decode("ascii")
+
+
 def print_error_context(contents, line_number, column_number, radius=2):
     """Print context around the line where syntax error occurred."""
-    lines = contents.splitlines()
+    # Not splitlines(): it drops the empty final line, which is exactly where
+    # a config that ends mid-value reports its error.
+    lines = contents.split("\n")
     start = max(line_number - radius, 1)
     end = min(line_number + radius, len(lines))
     line_number_width = len(str(end))
@@ -34,9 +45,12 @@ def print_error_context(contents, line_number, column_number, radius=2):
     for current_line in range(start, end + 1):
         marker = ">" if current_line == line_number else " "
         line_content = lines[current_line - 1]
-        print(f"{marker} {current_line:>{line_number_width}} | {line_content}")
+        print(f"{marker} {current_line:>{line_number_width}} | {ascii_safe(line_content)}")
         if current_line == line_number:
-            caret_padding = max(column_number - 1, 0)
+            # Escaping widens non-ASCII characters, so measure the escaped
+            # prefix instead of trusting the reported column.
+            prefix = line_content[: max(column_number - 1, 0)]
+            caret_padding = len(ascii_safe(prefix))
             print(f"  {' ' * line_number_width} | {' ' * caret_padding}^")
 
 
@@ -59,7 +73,9 @@ def main():
         j_string = input_file.read()
 
     # Remove cpp # markers
-    j_string = re.sub("(^|\n)#[^\n]*(?=\n)", "", j_string)
+    # Keep the leading newline: dropping it shifts every later line number,
+    # and the retained complete_config.json still has the markers in it.
+    j_string = re.sub("(^|\n)#[^\n]*(?=\n)", lambda match: match.group(1), j_string)
 
     # Attempt to load the instructor json.
     try:
@@ -69,7 +85,7 @@ def main():
             # Print each level of duplicate keys in reverse order
             # (outer most to inner most)
             keys_str = ", ".join(f"{{ {keys} }}" for keys in reversed(duplicate_keys))
-            print(f"WARNING: Duplicate JSON key(s) found - {keys_str}")
+            print(f"WARNING: Duplicate JSON key(s) found - {ascii_safe(keys_str)}")
     except json.JSONDecodeError as error:
         print(f"ERROR: Could not load {args.file}")
         print(

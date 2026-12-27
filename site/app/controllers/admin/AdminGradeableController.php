@@ -2127,9 +2127,16 @@ class AdminGradeableController extends AbstractController {
                     $status = 'warnings';
                 }
                 elseif (str_contains($haystack, 'WARNING:')) {
-                    $is_sudo_warning = str_contains($haystack, 'build_homework_function script must be run as sudo') || str_contains($haystack, 'must be run as sudo');
-                    $warning_count = substr_count($haystack, 'WARNING:');
-                    if ($warning_count > 1 || !$is_sudo_warning) {
+                    // Both notices come from the same is_daemon_or_root check in
+                    // bin/build_homework_function.sh, so a command-line build always
+                    // emits both. They mean 'not run as root', not 'your config is
+                    // broken', so only flag warnings that remain once they are gone.
+                    $privilege_notices = [
+                        '/WARNING:\s+To set the autograding config allowed minutes,[^\n]*/',
+                        '/WARNING:\s+Autograding testcase data was not inserted into the database\\.[^\n]*/',
+                    ];
+                    $remaining = preg_replace($privilege_notices, '', $haystack) ?? $haystack;
+                    if (str_contains($remaining, 'WARNING:')) {
                         $status = 'warnings';
                     }
                 }
