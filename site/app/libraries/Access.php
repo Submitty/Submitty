@@ -723,7 +723,6 @@ class Access {
     /**
      * Check if a Graded Gradeable's submitter is in a user's grading sections
      * @param GradedGradeable $graded_gradeable
-     * @param User $user
      * @return bool If they are
      */
     public function isGradedGradeableInGradingSections($graded_gradeable, User $user) {
@@ -757,7 +756,6 @@ class Access {
      * Check if a section (by name) is one of the user's grading sections for a gradeable
      * @param Gradeable $gradeable
      * @param string $section Section name
-     * @param User $user
      * @return bool
      */
     public function isSectionInGradingSections($gradeable, string $section, User $user) {
@@ -826,8 +824,6 @@ class Access {
 
     /**
      * Check that a user group has privilege at least equal to minimum
-     * @param int $check
-     * @param int $minimum
      * @return bool
      */
     public function checkGroupPrivilege(int $check, int $minimum) {
@@ -1009,7 +1005,6 @@ class Access {
     /**
      * Resolve relative (and absolute) file paths for a directory
      * @param string $dir Directory name
-     * @param string $path
      * @return bool|string Absolute path of the file in that directory or false if unsafe
      */
     public function resolveDirPath(string $dir, string $path) {

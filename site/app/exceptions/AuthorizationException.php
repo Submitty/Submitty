@@ -8,7 +8,6 @@ class AuthorizationException extends BaseException {
     /**
      * AuthorizationException constructor.
      *
-     * @param string      $message
      * @param int         $code
      * @param \Exception  $previous
      */

@@ -32,8 +32,6 @@ use app\entities\plagiarism\PlagiarismConfig;
 class PlagiarismController extends AbstractController {
     /**
      * This function validates a given gradeable and config ID to make sure they are valid.
-     * @param string $gradeable_id
-     * @param int $config_id
      * @throws Exception
      */
     private function verifyGradeableAndConfigAreValid(string $gradeable_id, int $config_id): void {
@@ -47,45 +45,20 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @return string
-     */
     private function getConfigDirectoryPath(string $gradeable_id, int $config_id): string {
         return FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "lichen", $gradeable_id, $config_id);
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @param string $user_id
-     * @param int $version
-     * @return string
-     */
     private function getSubmissionPath(string $gradeable_id, int $config_id, string $user_id, int $version): string {
         return FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "lichen", $gradeable_id, $config_id, "users", $user_id, $version);
     }
 
-    /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @param string $source_gradeable
-     * @param string $user_id
-     * @param int $version
-     * @return string
-     */
     private function getOtherGradeablePath(string $gradeable_id, int $config_id, string $source_gradeable, string $user_id, int $version): string {
         return FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "lichen", $gradeable_id, $config_id, "other_gradeables", $source_gradeable, $user_id, $version);
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @return string
-     */
     private function getQueuePath(string $gradeable_id, int $config_id): string {
         $semester = $this->core->getConfig()->getTerm();
         $course = $this->core->getConfig()->getCourse();
@@ -94,11 +67,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @return string
-     */
     private function getProcessingQueuePath(string $gradeable_id, int $config_id): string {
         $semester = $this->core->getConfig()->getTerm();
         $course = $this->core->getConfig()->getCourse();
@@ -108,8 +76,6 @@ class PlagiarismController extends AbstractController {
 
     /**
      * Returns the user group associated with the current signed-in user
-     *
-     * @return int
      */
     private function getCurrentUserGroup(): int {
         $semester = $this->core->getConfig()->getTerm();
@@ -123,7 +89,6 @@ class PlagiarismController extends AbstractController {
 
     /**
      * Gets a list of courses which have the same group as the current course and are thus eligible other terms
-     * @return array
      * @throws Exception
      */
     private function getOtherSemesterCourses(): array {
@@ -140,10 +105,6 @@ class PlagiarismController extends AbstractController {
 
     /**
      * Get a list of gradeables for the given term+course
-     * @param string $term
-     * @param string $course
-     * @param string $this_gradeable
-     * @return array
      * @throws Exception
      */
     private function getOtherOtherGradeables(string $term, string $course, string $this_gradeable): array {
@@ -172,10 +133,6 @@ class PlagiarismController extends AbstractController {
         return $gradeables;
     }
 
-    /**
-     * @param array $usernames
-     * @return array
-     */
     private function getIgnoreSubmissionType(array $usernames): array {
         $ignore = [];
         $ignore[0] = []; // array of user categories to be ignored
@@ -211,9 +168,6 @@ class PlagiarismController extends AbstractController {
     }
 
     /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @return array
      * @throws Exception
      */
     private function getOverallRankings(string $gradeable_id, int $config_id): array {
@@ -235,11 +189,6 @@ class PlagiarismController extends AbstractController {
 
     /**
      * Returns a ranking of users by percent match with user 1 (used for determining the rightmost dropdown list)
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @param string $user_id_1
-     * @param int $user_1_version
-     * @return array
      * @throws Exception
      */
     private function getRankingsForUser(string $gradeable_id, int $config_id, string $user_id_1, int $user_1_version): array {
@@ -261,10 +210,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param int $config_id
-     */
     private function deleteExistingProvidedCode(string $gradeable_id, int $config_id): void {
         $provided_code_path = FileUtils::joinPaths($this->getConfigDirectoryPath($gradeable_id, $config_id), "provided_code", "files");
         if (is_dir($provided_code_path)) {
@@ -273,10 +218,6 @@ class PlagiarismController extends AbstractController {
     }
 
     /**
-     * @param string $temporary_file_path
-     * @param string $filename
-     * @param string $gradeable_id
-     * @param int $config_id
      * @throws Exception
      */
     private function saveNewProvidedCode(string $temporary_file_path, string $filename, string $gradeable_id, int $config_id): void {
@@ -313,11 +254,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $job
-     * @param string $gradeable_id
-     * @param int $config_id
-     */
     private function enqueueLichenJob(string $job, string $gradeable_id, int $config_id): void {
         $em = $this->core->getCourseEntityManager();
         $semester = $this->core->getConfig()->getTerm();
@@ -377,9 +313,6 @@ class PlagiarismController extends AbstractController {
     /**
      * Returns a data structure containing the contents of a config.json file
      *
-     * @param string $gradeable_id
-     * @param int $config_id
-     * @return array
      * @throws Exception
      */
     private function getJsonForConfig(string $gradeable_id, int $config_id): array {
@@ -424,10 +357,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $refresh_page
-     * @return WebResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism")]
     public function plagiarismMainPage(string $refresh_page = "NO_REFRESH"): WebResponse {
         $em = $this->core->getCourseEntityManager();
@@ -593,11 +522,6 @@ class PlagiarismController extends AbstractController {
         );
     }
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @return ResponseInterface
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}")]
     public function showPlagiarismResult(string $gradeable_id, string $config_id): ResponseInterface {
         $em = $this->core->getCourseEntityManager();
@@ -678,12 +602,6 @@ class PlagiarismController extends AbstractController {
         );
     }
 
-    /**
-     * @param string $new_or_edit
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @return RedirectResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/configuration/new", methods: ["POST"])]
     public function savePlagiarismConfiguration(string $new_or_edit, string $gradeable_id, string $config_id): RedirectResponse {
         $em = $this->core->getCourseEntityManager();
@@ -1012,9 +930,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @return WebResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/configuration/new", methods: ["GET"])]
     public function configurePlagiarismForm(): WebResponse {
         $gradeable_with_submission = array_diff(scandir(FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "submissions/")), ['.', '..']);
@@ -1091,11 +1006,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @return ResponseInterface
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/configuration/edit")]
     public function editPlagiarismSavedConfig(string $gradeable_id, string $config_id): ResponseInterface {
         $return_url = $this->core->buildCourseUrl(['plagiarism']);
@@ -1179,11 +1089,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @return RedirectResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/rerun", methods: ["POST"])]
     public function reRunPlagiarism(string $gradeable_id, string $config_id): RedirectResponse {
         $return_url = $this->core->buildCourseUrl(['plagiarism']);
@@ -1226,11 +1131,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @return RedirectResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/delete", methods: ["POST"])]
     public function deletePlagiarismResultAndConfig(string $gradeable_id, string $config_id): RedirectResponse {
         $return_url = $this->core->buildCourseUrl(['plagiarism']);
@@ -1268,10 +1168,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/download_config_file")]
     public function downloadConfigFile(string $gradeable_id, string $config_id) {
         $this->core->getOutput()->useHeader(false);
@@ -1285,10 +1181,6 @@ class PlagiarismController extends AbstractController {
         }
     }
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/nightly_rerun")]
     public function toggleNightlyRerun(string $gradeable_id, string $config_id) {
         // $semester = $this->core->getConfig()->getTerm();
@@ -1329,11 +1221,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/log")]
     public function getRunLog(string $gradeable_id, string $config_id): JsonResponse {
         try {
@@ -1358,10 +1245,6 @@ class PlagiarismController extends AbstractController {
      * returns info for the user versions, to be displayed in the left pane of
      * PlagiarismResult. Grabs the list of versions, the max matching version,
      * and the active version of that user.
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @param string $user_id_1
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/{config_id}/versionlist")]
     public function ajaxGetVersionList(string $gradeable_id, string $config_id, string $user_id_1): JsonResponse {
@@ -1422,12 +1305,7 @@ class PlagiarismController extends AbstractController {
 
 
     /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @param string $user_id
-     * @param string $version
      * @param string|null $source_gradeable
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/{config_id}/concat")]
     public function ajaxGetSubmissionConcatenated(string $gradeable_id, string $config_id, string $user_id, string $version, string $source_gradeable = null): JsonResponse {
@@ -1463,14 +1341,9 @@ class PlagiarismController extends AbstractController {
 
 
     /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @param string $user_id_1
-     * @param string $version_user_1
      * @param string|null $user_id_2
      * @param string|null $version_user_2
      * @param string|null $source_gradeable_user_2
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/{config_id}/colorinfo")]
     public function ajaxGetColorInfo(string $gradeable_id, string $config_id, string $user_id_1, string $version_user_1, string $user_id_2 = null, string $version_user_2 = null, string $source_gradeable_user_2 = null): JsonResponse {
@@ -1570,13 +1443,6 @@ class PlagiarismController extends AbstractController {
         return JsonResponse::getSuccessResponse($return);
     }
 
-    /**
-     * @param string $gradeable_id
-     * @param string $config_id
-     * @param string $user_id_1
-     * @param string $version_user_1
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/gradeable/{gradeable_id}/{config_id}/match")]
     public function ajaxGetUser2DropdownList(string $gradeable_id, string $config_id, string $user_id_1, string $version_user_1): JsonResponse {
         // error checking
@@ -1640,9 +1506,6 @@ class PlagiarismController extends AbstractController {
     }
 
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/plagiarism/check_refresh")]
     public function checkRefreshLichenMainPage(): JsonResponse {
         $em = $this->core->getCourseEntityManager();

@@ -21,8 +21,6 @@ use Symfony\Component\Routing\Annotation\Route;
 class UserProfileController extends AbstractController {
     /**
      * UserProfileController constructor.
-     *
-     * @param Core $core
      */
     public function __construct(Core $core) {
         parent::__construct($core);
