@@ -1,4 +1,4 @@
-/* global buildCourseUrl, displayAjaxError, enableKeyToClick, toggleDiv */
+/* global buildCourseUrl, enableKeyToClick, toggleDiv */
 // Map to store the XMLHttpRequest object returned by getJSON when getting the
 // output to display in loadTestCaseOutput()
 // Key: div_name ("testcase_" + index)   Value: XMLHttpRequest object
@@ -194,7 +194,6 @@ function loadTestCaseOutput(div_name, gradeable_id, who_id, index, num_test_case
                     if (loading_test_cases_xml_http_requests.size === 0) {
                         alert('Could not load diff, please refresh the page and try again.');
                         console.log(e);
-                        displayAjaxError(e);
                     }
                 }
             },
