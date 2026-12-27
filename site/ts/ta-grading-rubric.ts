@@ -1865,10 +1865,20 @@ function openMarkStatsPopup(component_title: string, mark_title: string, stats: 
         return;
     }
 
-    const gradedByMeWithMark = computeStudentLinksList(stats.graded_by_me_with_mark ?? [], stats);
-    const gradedByOthersWithMark = computeStudentLinksList(stats.graded_by_others_with_mark ?? [], stats);
-    const gradedByMeWithoutMark = computeStudentLinksList(stats.graded_by_me_without_mark ?? [], stats);
-    const gradedByOthersWithoutMark = computeStudentLinksList(stats.graded_by_others_without_mark ?? [], stats);
+    if (
+        !Array.isArray(stats.graded_by_me_with_mark)
+        || !Array.isArray(stats.graded_by_others_with_mark)
+        || !Array.isArray(stats.graded_by_me_without_mark)
+        || !Array.isArray(stats.graded_by_others_without_mark)
+    ) {
+        alert('Mark statistics format is out of date. Please reload the page and try again.');
+        return;
+    }
+
+    const gradedByMeWithMark = computeStudentLinksList(stats.graded_by_me_with_mark, stats);
+    const gradedByOthersWithMark = computeStudentLinksList(stats.graded_by_others_with_mark, stats);
+    const gradedByMeWithoutMark = computeStudentLinksList(stats.graded_by_me_without_mark, stats);
+    const gradedByOthersWithoutMark = computeStudentLinksList(stats.graded_by_others_without_mark, stats);
 
     updateVueComponent(el, {
         show: true,

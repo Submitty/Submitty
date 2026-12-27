@@ -472,4 +472,48 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         $this->assertSame(1, $response['data']['total_submitter_count']);
         $this->assertSame(['student1'], $response['data']['graded_by_me_with_mark']);
     }
+
+    public function testAjaxGetMarkStatsBlocksLimitedGraderBeforeGradeStartDate(): void {
+        [$future_gradeable] = $this->createMarkStatsGradeable();
+        $future_gradeable->method('getGradeStartDate')->willReturn(new \DateTime('2099-01-01 00:00:00'));
+
+        $blocked_response = $this->callAjaxGetMarkStats(
+            [
+                'getGradeableConfig' => $future_gradeable,
+                'getGradedComponentSubmitters' => [],
+            ],
+            false,
+            User::GROUP_LIMITED_ACCESS_GRADER
+        );
+        $this->assertSame('fail', $blocked_response['status']);
+        $this->assertSame('You do not have permission to view mark statistics until grading opens.', $blocked_response['message']);
+        $this->assertFalse($this->mocked_methods['getGradedComponentSubmitters']);
+
+        // Instructors can still view mark stats before grading opens
+        $instructor_response = $this->callAjaxGetMarkStats(
+            [
+                'getGradeableConfig' => $future_gradeable,
+                'getGradedComponentSubmitters' => [],
+            ],
+            true,
+            User::GROUP_INSTRUCTOR
+        );
+        $this->assertSame('success', $instructor_response['status']);
+    }
+
+    public function testAjaxGetMarkStatsAllowsLimitedGraderAfterGradeStartDate(): void {
+        [$open_gradeable] = $this->createMarkStatsGradeable();
+        $open_gradeable->method('getGradeStartDate')->willReturn(new \DateTime('2000-01-01 00:00:00'));
+
+        $response = $this->callAjaxGetMarkStats(
+            [
+                'getGradeableConfig' => $open_gradeable,
+                'getGradedComponentSubmitters' => [],
+                'getAllSubmittersWhoGotMark' => [],
+            ],
+            false,
+            User::GROUP_LIMITED_ACCESS_GRADER
+        );
+        $this->assertSame('success', $response['status']);
+    }
 }

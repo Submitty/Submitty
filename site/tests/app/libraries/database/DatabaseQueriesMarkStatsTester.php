@@ -137,6 +137,30 @@ class DatabaseQueriesMarkStatsTester extends BaseUnitTest {
         ], $rows_b);
     }
 
+    public function testSubmitterGradedByMultipleGradersCarriesPerGraderHasMark(): void {
+        $this->db->query("INSERT INTO users VALUES ('s7', '1', 1, 'graded')");
+        $this->db->query("INSERT INTO gradeable_anon VALUES ('s7', 'exam1', 'anon_7')");
+        $this->db->query("INSERT INTO gradeable_data VALUES (7, 'exam1', 's7', NULL)");
+        $this->db->query("INSERT INTO gradeable_component_data VALUES (10, 7, 'ta1'), (10, 7, 'ta2')");
+        $this->db->query("INSERT INTO gradeable_component_mark_data VALUES (10, 7, 'ta1', 100)");
+
+        [$mark_a, $grader, $gradeable] = $this->createTarget('exam1', 10, 100);
+        $rows = $this->queries->getGradedComponentSubmitters($mark_a, $grader, $gradeable, 'unblind', true);
+        $s7_rows = array_values(array_filter(
+            $rows,
+            static fn(array $row): bool => $row['submitter_id'] === 's7'
+        ));
+        usort(
+            $s7_rows,
+            static fn(array $a, array $b): int => strcmp($a['gcd_grader_id'], $b['gcd_grader_id'])
+        );
+
+        $this->assertEquals([
+            ['submitter_id' => 's7', 'gcd_grader_id' => 'ta1', 'has_mark' => 1],
+            ['submitter_id' => 's7', 'gcd_grader_id' => 'ta2', 'has_mark' => 0],
+        ], $s7_rows);
+    }
+
     public function testRegistrationSectionFilteringAndBlindAnonIds(): void {
         [$mark, $grader, $gradeable] = $this->createTarget('exam1', 10, 100, false, true);
         $rows = $this->queries->getGradedComponentSubmitters($mark, $grader, $gradeable, 'single', false);

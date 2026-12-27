@@ -3867,6 +3867,17 @@ class ElectronicGraderController extends AbstractController {
             return;
         }
 
+        // Block limited-access graders from viewing mark stats before grading opens
+        $grade_start_date = $gradeable->getGradeStartDate();
+        if (
+            $grader->getGroup() === User::GROUP_LIMITED_ACCESS_GRADER
+            && $grade_start_date !== null
+            && $grade_start_date > $this->core->getDateTimeNow()
+        ) {
+            $this->core->getOutput()->renderJsonFail('You do not have permission to view mark statistics until grading opens.');
+            return;
+        }
+
         // Peer-only staff graders may only view stats for peer components of their peer assignments
         $is_peer_only_grader = $gradeable->hasPeerComponent()
             && $grader->getGroup() > $gradeable->getMinGradingGroup();

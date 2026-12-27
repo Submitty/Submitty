@@ -55,7 +55,7 @@ const sections = computed(() => [
             && props.stats.total_submitter_count !== null
             && props.stats.section_submitter_count !== null
             && String(props.stats.total_submitter_count) !== String(props.stats.section_submitter_count),
-        totalCount: props.stats?.total_submitter_count ?? 0,
+        totalCount: props.stats?.total_submitter_count,
         groups: [
             { label: '1. Graded by me', testId: 'graded-by-me-with-mark', students: props.gradedByMeWithMark },
             { label: '2. Graded by others', testId: 'graded-by-others-with-mark', students: props.gradedByOthersWithMark },

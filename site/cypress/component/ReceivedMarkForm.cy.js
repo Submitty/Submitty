@@ -189,6 +189,18 @@ describe('ReceivedMarkForm', () => {
             cy.get('[data-testid="total-submitter-count"]').should('not.exist');
         });
 
+        it('does not render popup content when show is false', () => {
+            cy.mount(ReceivedMarkForm, {
+                props: {
+                    show: false,
+                    componentTitle: 'Q1',
+                    markTitle: 'Full Credit',
+                    stats: makeStats(),
+                },
+            });
+            cy.get('[data-testid="question-title"]').should('not.exist');
+        });
+
         it('emits close when the popup close button is clicked', () => {
             const onClose = cy.stub().as('onClose');
             cy.mount(ReceivedMarkForm, {
