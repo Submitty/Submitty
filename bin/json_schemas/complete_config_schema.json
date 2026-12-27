@@ -613,6 +613,9 @@
             "type" : "string"
           }
         },
+        "resource_limits" : {
+          "$ref" : "#/properties/resource_limits"
+        },
         "copy_access_files" : {
           "description" : "Copy files related to student assignment access into the autograding directory.",
           "type" : "boolean"
