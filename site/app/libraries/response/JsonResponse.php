@@ -16,7 +16,6 @@ class JsonResponse implements ResponseInterface {
      * JsonResponse constructor.
      * Returns a Jsend format json response
      * (see http://submitty.org/developer/json_responses)
-     * @param string $type
      * @param mixed|null $data
      * @param string|null $message
      * @param string|null $code
@@ -41,7 +40,6 @@ class JsonResponse implements ResponseInterface {
 
     /**
      * Renders JSON data.
-     * @param Core $core
      */
     public function render(Core $core): void {
         $core->getOutput()->renderJson($this->json);
@@ -50,7 +48,6 @@ class JsonResponse implements ResponseInterface {
     /**
      * Returns a success JsonResponse.
      * @param mixed|null $data
-     * @return JsonResponse
      */
     public static function getSuccessResponse($data = null): JsonResponse {
         return new self('success', $data);
@@ -60,7 +57,6 @@ class JsonResponse implements ResponseInterface {
      * Returns a fail JsonResponse.
      * @param string $message
      * @param mixed|null $data
-     * @return JsonResponse
      */
     public static function getFailResponse($message, $data = null): JsonResponse {
         return new self('fail', $data, $message);
@@ -71,7 +67,6 @@ class JsonResponse implements ResponseInterface {
      * @param string $message
      * @param mixed|null $data
      * @param string|null $code
-     * @return JsonResponse
      */
     public static function getErrorResponse($message, $data = null, $code = null): JsonResponse {
         return new self('error', $data, $message, $code);

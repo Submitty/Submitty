@@ -12,9 +12,6 @@ use app\models\User;
  */
 class UserProfileView extends AbstractView {
     /**
-     * @param User $user
-     * @param bool $database_authentication
-     * @param string $csrf_token
      * @return string
      */
     public function showUserProfile(

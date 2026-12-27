@@ -15,10 +15,7 @@ class QueryLogger extends AbstractLogger {
     protected array $queries = [];
 
     /**
-     * @param $level
-     * @param \Stringable|string $message
      * @param array<mixed> $context
-     * @return void
      */
     public function log($level, \Stringable|string $message, array $context = []): void {
         // SQL queries are in the debug level, but we want to ignore any other debug log

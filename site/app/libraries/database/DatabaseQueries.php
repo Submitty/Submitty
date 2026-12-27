@@ -117,8 +117,6 @@ class DatabaseQueries {
     /**
      * Gets a user from their api key.
      *
-     * @param string $api_key
-     *
      * @return string | null
      */
     public function getSubmittyUserByApiKey(string $api_key): ?string {
@@ -173,9 +171,6 @@ class DatabaseQueries {
 
     /**
      * Gets a user from the database given a user_id.
-     *
-     * @param string $user_id
-     * @return User|null
      */
     public function getUserById(string $user_id): ?User {
         return $this->getUser($user_id);
@@ -183,9 +178,6 @@ class DatabaseQueries {
 
     /**
      * Gets a user from the database given a numeric user_id.
-     *
-     * @param int $numeric_id
-     * @return User|null
      */
     public function getUserByNumericId(int $numeric_id): ?User {
         return $this->getUser($numeric_id, true);
@@ -193,9 +185,6 @@ class DatabaseQueries {
 
     /**
      * Gets a list of given and family names from the database given an array of IDs.
-     *
-     * @param array $user_id_list
-     * @return array|null
      */
     public function getUsersByIds(array $user_id_list): ?array {
         return $this->getUsers($user_id_list);
@@ -338,8 +327,6 @@ class DatabaseQueries {
     /**
      * given a string with missing digits, get all similar numeric ids
      * should be given as '1_234_567' where '_' are positions to fill in
-     *
-     * @param string $id_string
      */
     public function getSimilarNumericIdMatches(string $id_string): array {
         $this->course_db->query("
@@ -418,10 +405,6 @@ ORDER BY {$orderBy}"
 
     /**
      * Update master and course database user's display_image_state to a new state
-     *
-     * @param string $user_id
-     * @param string $state
-     * @return bool
      */
     public function updateUserDisplayImageState(string $user_id, string $state): bool {
         $sql = 'UPDATE users SET display_image_state = ? WHERE user_id = ?';
@@ -507,9 +490,6 @@ SQL;
         });
     }
 
-    /**
-     * @param User $user
-     */
     public function insertSubmittyUser(User $user) {
         $array = [$user->getId(), $user->getPassword(), $user->getNumericId(),
                        $user->getLegalGivenName(), $user->getPreferredGivenName(),
@@ -771,7 +751,6 @@ SQL;
         /**
          * Gets the list of users who liked a given post.
          *
-         * @param int $post_id
          * @return string[] Array of user ids who liked this post.
          */
     public function getUsersWhoLikedPost(int $post_id): array {
@@ -932,8 +911,6 @@ SQL;
     }
 
     /**
-     * @param string $current_user
-     * @param int $thread_id
      * @return null
      */
     public function unreadThread(string $current_user, int $thread_id) {
@@ -996,7 +973,6 @@ SQL;
     }
 
     /**
-     * @param User   $user
      * @param string $semester
      * @param string $course
      */
@@ -1016,7 +992,6 @@ SQL;
     }
 
     /**
-     * @param User   $user
      * @param string $semester
      * @param string $course
      */
@@ -1040,7 +1015,6 @@ SQL;
     }
 
     /**
-     * @param User $user
      * @param string|null $semester
      * @param string|null $course
      */
@@ -1188,7 +1162,6 @@ WHERE term=? AND course=? AND user_id=?",
 
     /**
      * Count number of each group of faculty, instructors in active course, full access graders in active course, limited access graders in active course, students in active course
-     * @return array
      */
     public function countActiveUsersByGroup(): array {
         $this->submitty_db->query(
@@ -1523,7 +1496,6 @@ WHERE term=? AND course=? AND user_id=?",
 
     /**
      * Get the late day cache for a specific user
-     * @param string $user_id
      * @return array $return = [
      *      $id => [
      *          'g_id' => string,
@@ -1566,8 +1538,6 @@ WHERE term=? AND course=? AND user_id=?",
 
     /**
      * Get the late day information for a specific user (graded gradeable information)
-     * @param string $user_id
-     * @param string $g_id
      * @return null|array $return = [
      *      'g_id' => string,
      *      'user_id' => string,
@@ -1666,7 +1636,6 @@ WHERE term=? AND course=? AND user_id=?",
 
     /**
      * Generate and update the late day cache for a student
-     * @param string $user_id
      */
     public function generateLateDayCacheForUser(string $user_id): void {
         $default_late_days = $this->core->getConfig()->getDefaultStudentLateDays();
@@ -1705,8 +1674,6 @@ WHERE term=? AND course=? AND user_id=?",
 
     /**
      * Get the latest valid versrion for a gradeable (good or late status)
-     * @param GradedGradeable $gg
-     * @param string $submitter_id
      */
     public function getLatestValidGradeableVersion(GradedGradeable $gg, string $submitter_id, int $late_days_remaining): int {
         $params = [$gg->getGradeableId(), $submitter_id, $late_days_remaining];
@@ -3744,8 +3711,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Update the boolean determining whether the user can have only one active session at a time
-     * @param string $user_id
-     * @param bool $to_set
      *
      */
     public function updateSingleSessionSetting(string $user_id, bool $to_set = false): void {
@@ -3754,9 +3719,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Get the enforce_single_session boolean of a user
-     * @param string $user_id
-     *
-     * @return bool
      */
     public function getSingleSessionSetting(string $user_id): bool {
         $this->submitty_db->query("SELECT enforce_single_session FROM users WHERE user_id=?", [$user_id]);
@@ -3771,7 +3733,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
     /**
      * Gets the date for a specified gradeable
      *
-     * @param string $id
      * @return \DateTime
      */
     public function getDueDateForGradeableById(string $id): ?\DateTime {
@@ -4030,10 +3991,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Gets whether a user has any pending team invitations for a gradeable
-     *
-     * @param string $g_id
-     * @param string $user_id
-     * @return bool
      */
     public function hasPendingTeamInvite(string $g_id, string $user_id): bool {
         $this->course_db->query("
@@ -4112,10 +4069,6 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
 
     /**
      * Returns a boolean for whether the given user has multiple pending team invites for the given gradeable
-     *
-     * @param string $user_id
-     * @param string $g_id
-     * @return bool
      */
     public function getUserMultipleTeamInvites(string $g_id, string $user_id): bool {
         $this->course_db->query(
@@ -4596,7 +4549,6 @@ ORDER BY gt.{$section_key}",
     /**
      * Return an array of users with overridden Grades
      *
-     * @param  string $gradeable_id
      * @return SimpleGradeOverriddenUser[]
      */
     public function getUsersWithOverriddenGrades(string $gradeable_id): array {
@@ -4609,9 +4561,6 @@ ORDER BY gt.{$section_key}",
 
     /**
      * Return an array of users with overridden Grades
-     *
-     * @param  string $gradeable_id
-     * @return array
      */
     public function getRawUsersWithOverriddenGrades(string $gradeable_id): array {
         $this->course_db->query(
@@ -4788,9 +4737,6 @@ SQL;
 
     /**
      * @param string[] $user_ids
-     * @param string $g_id
-     * @param float $marks
-     * @param string $comment
      */
     public function updateGradeOverrideBatch(array $user_ids, string $g_id, float $marks, string $comment): void {
         $values = [];
@@ -4832,10 +4778,6 @@ SQL;
 
     /**
      * Inserts the preferred default notification settings
-     *
-     * @param string $user_id
-     * @param string $term
-     * @param string $course
      */
     public function saveNotificationDefaults(string $user_id, string $term, string $course): void {
         $this->submitty_db->query(
@@ -5133,8 +5075,6 @@ SQL;
     /**
      * Get the peer feedback from a student left for others on a gradeable, grouped by the student they graded
      *
-     * @param string $grader_id
-     * @param string $gradeable_id
      * @return array<string, array{overall_comment: ?string, components: array<int, array{title: string, score: ?float, max: float}>}>
      */
     public function getPeerParticipationForGrader(string $grader_id, string $gradeable_id): array {
@@ -5238,8 +5178,6 @@ SQL;
 
     /**
      * Get all courses where the user with the specified user_id is assigned as an instructor
-     * @param string $user_id
-     * @return array
      */
     public function getInstructorLevelAccessCourse(string $user_id): array {
         $this->submitty_db->query("SELECT term, course FROM courses_users WHERE user_id=? AND user_group=1", [$user_id]);
@@ -5333,9 +5271,6 @@ SQL;
 
     /**
      * Set the status of a course (1 = active, 2 = archived)
-     * @param string $term
-     * @param string $course
-     * @param int $status
      */
     public function setCourseStatus(string $term, string $course, int $status): void {
         $this->submitty_db->query("UPDATE courses SET status=? WHERE term=? AND course=?", [$status, $term, $course]);
@@ -5343,9 +5278,6 @@ SQL;
 
     /**
      * Check if a course is marked as unarchivable
-     * @param string $term
-     * @param string $course
-     * @return bool
      */
     public function isCourseUnarchivable(string $term, string $course): bool {
         $this->submitty_db->query("SELECT unarchivable FROM courses WHERE term=? AND course=?", [$term, $course]);
@@ -5795,7 +5727,6 @@ AND gc_id IN (
     /**
      * Get all users with a preference
      *
-     * @param  string $column
      * @return array
      */
     public function getAllUsersWithPreference(string $column) {
@@ -5909,9 +5840,6 @@ AND gc_id IN (
 
     /**
      * Sends notifications to all recipients
-     *
-     * @param array $flattened_notifications
-     * @param int   $notification_count
      */
     public function insertNotifications(array $flattened_notifications, int $notification_count) {
         // PDO Placeholders
@@ -5940,7 +5868,6 @@ AND gc_id IN (
      *      Email address of receiver
      *      Term email is being sent
      *      Course email belongs to
-     * @param int   $email_count
      */
     public function insertEmails(array $flattened_params, int $email_count) {
         // PDO Placeholders
@@ -6096,9 +6023,6 @@ AND gc_id IN (
     /**
      * Marks all unseen notifications for a given gradeable and user as seen, which should only
      * be invoked when an unseen notification exists (GradedGradeable::getUnseenNotificationId()).
-     *
-     * @param string $user_id
-     * @param string $gradeable_id
      */
     public function markNotificationAsSeenByGradeableId(string $user_id, string $gradeable_id): void {
         $this->course_db->query(
@@ -6247,7 +6171,6 @@ AND gc_id IN (
      * @param  string $user_id
      * @param  string $course
      * @param  string $semester
-     * @return bool
      */
     public function checkStudentActiveInCourse($user_id, $course, $semester): bool {
         if ($course == null || $semester == null) {
@@ -6431,7 +6354,6 @@ AND gc_id IN (
      * convertInquiryComponentId function modifies the lowest gc_id of each student of the gradeable to null.
      * If instructor decides to switch to non-component from by-component then switch back to by-component,
      * this revertInquiryComponentId function will fetch the gc_id from grade_inquiry_discussion and update accordingly.
-     * @param Gradeable $gradeable
      */
     public function revertInquiryComponentId(Gradeable $gradeable): void {
         $this->course_db->query("
@@ -6451,7 +6373,6 @@ AND gc_id IN (
      * Get pending gradeable score notifications for a given gradeable id
      *
      * @param string $g_id the gradeable id to get notifications for
-     * @return int
      */
     public function getPendingGradeableScoreNotifications($g_id): int {
         /*
@@ -7092,7 +7013,6 @@ AND gc_id IN (
      * Gets a single GradedGradeable associated with the provided gradeable and
      *  user/team.  Note: The user's team for this gradeable will be retrieved if provided
      *
-     * @param  \app\models\gradeable\Gradeable $gradeable
      * @param  string|null                     $user      The id of the user to get data for
      * @param  string|null                     $team      The id of the team to get data for
      * @return GradedGradeable|null The GradedGradeable or null if none found
@@ -7109,7 +7029,6 @@ AND gc_id IN (
      * Gets a single GradedGradeable associated with the provided gradeable and
      *  submitter.  Note: The user's team for this gradeable will be retrieved if provided
      *
-     * @param  Gradeable $gradeable
      * @param  Submitter                  $submitter The submitter to get data for
      * @return GradedGradeable|null The GradedGradeable or null if none found
      * @throws \InvalidArgumentException If any GradedGradeable or GradedComponent fails to construct
@@ -7284,8 +7203,6 @@ AND gc_id IN (
      * Iterates through each mark in a component and updates/creates/deletes
      *  it in the database as necessary.  Note: the component must
      *  already exist in the database to add new marks
-     *
-     * @param Component $component
      */
     private function updateComponentMarks(Component $component) {
 
@@ -7367,8 +7284,6 @@ AND gc_id IN (
     /**
      * Deletes an array of components from the database and any
      *  data associated with them
-     *
-     * @param array $components
      */
     private function deleteComponents(array $components) {
         if (count($components) === 0) {
@@ -7392,8 +7307,6 @@ AND gc_id IN (
 
     /**
      * Creates / updates a component and its marks in the database
-     *
-     * @param Component $component
      */
     public function saveComponent(Component $component) {
         // New component, so add it
@@ -7571,8 +7484,6 @@ AND gc_id IN (
      * Iterates through each component in a gradeable and updates/creates
      *  it in the database as necessary.  It also reloads the marks/components
      *  if any were added
-     *
-     * @param \app\models\gradeable\Gradeable $gradeable
      */
     private function updateGradeableComponents(\app\models\gradeable\Gradeable $gradeable) {
 
@@ -7849,7 +7760,6 @@ AND gc_id IN (
     /**
      * Removes the provided mark ids from the marks assigned to a graded component
      *
-     * @param GradedComponent $graded_component
      * @param int[]           $mark_ids
      */
     private function deleteGradedComponentMarks(GradedComponent $graded_component, $mark_ids) {
@@ -7876,7 +7786,6 @@ AND gc_id IN (
     /**
      * Adds the provided mark ids as marks assigned to a graded component
      *
-     * @param GradedComponent $graded_component
      * @param int[]           $mark_ids
      */
     private function createGradedComponentMarks(GradedComponent $graded_component, $mark_ids) {
@@ -7906,8 +7815,6 @@ AND gc_id IN (
 
     /**
      * Creates a new graded component in the database
-     *
-     * @param GradedComponent $graded_component
      */
     private function createGradedComponent(GradedComponent $graded_component) {
         $param = [
@@ -7938,8 +7845,6 @@ AND gc_id IN (
 
     /**
      * Updates an existing graded component in the database
-     *
-     * @param GradedComponent $graded_component
      */
     private function updateGradedComponent(GradedComponent $graded_component) {
         if ($graded_component->isModified()) {
@@ -7990,8 +7895,6 @@ AND gc_id IN (
 
     /**
      * Deletes a GradedComponent from the database
-     *
-     * @param GradedComponent $graded_component
      */
     private function deleteGradedComponent(GradedComponent $graded_component) {
         // Only the db marks need to be deleted since the others haven't been applied to the database
@@ -8062,8 +7965,6 @@ AND gc_id IN (
 
     /**
      * Update/create the components/marks for a gradeable.
-     *
-     * @param TaGradedGradeable $ta_graded_gradeable
      */
     private function updateGradedComponents(TaGradedGradeable $ta_graded_gradeable) {
         // iterate through graded components and see if any need updating/creating
@@ -8095,8 +7996,6 @@ AND gc_id IN (
 
     /**
      * Creates a new Ta Grade in the database along with its graded components/marks
-     *
-     * @param TaGradedGradeable $ta_graded_gradeable
      */
     private function createTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
         $submitter_id = $ta_graded_gradeable->getGradedGradeable()->getSubmitter()->getId();
@@ -8128,8 +8027,6 @@ AND gc_id IN (
 
     /**
      * Updates an existing Ta Grade in the database along with its graded components/marks
-     *
-     * @param TaGradedGradeable $ta_graded_gradeable
      */
     private function updateTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
         // If the grade has been modified, then update its properties
@@ -8154,8 +8051,6 @@ AND gc_id IN (
 
     /**
      * Creates a Ta Grade in the database if it doesn't exist, otherwise it just updates it
-     *
-     * @param TaGradedGradeable $ta_graded_gradeable
      */
     public function saveTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
         // Ta Grades are initialized to have an id of 0 if not loaded from the db, so use that to check
@@ -8169,8 +8064,6 @@ AND gc_id IN (
 
     /**
      * Deletes an entry from the gradeable_data table
-     *
-     * @param TaGradedGradeable $ta_graded_gradeable
      */
     public function deleteTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
         $this->course_db->query("DELETE FROM gradeable_data WHERE gd_id=?", [$ta_graded_gradeable->getId()]);
@@ -8239,8 +8132,6 @@ AND gc_id IN (
     /**
      * Gets if the provided submitter has a submission for a particular gradeable
      *
-     * @param  \app\models\gradeable\Gradeable $gradeable
-     * @param  Submitter                       $submitter
      * @return bool
      */
     public function getHasSubmission(Gradeable $gradeable, Submitter $submitter) {
@@ -8273,10 +8164,6 @@ AND gc_id IN (
 
     /**
      * Gets if the provided submitter has a submission for a particular gradeable
-     *
-     * @param  \app\models\gradeable\Gradeable $gradeable
-     * @param  String                     $userid
-     * @return bool
      */
     public function getUserHasSubmission(Gradeable $gradeable, string $userid): bool {
         $this->course_db->query(
@@ -8290,7 +8177,6 @@ AND gc_id IN (
      * Get the active version for all given submitter ids. If they do not have an active version,
      * their version will be zero.
      *
-     * @param  \app\models\gradeable\Gradeable $gradeable
      * @param  string[]                        $submitter_ids
      * @return array<string, int> Map of id=>version
      */
@@ -8343,9 +8229,6 @@ AND gc_id IN (
 
     /**
      * Updates the sent timestamp for an email and clears the error message
-     *
-     * @param string $subject
-     * @return bool
      */
     public function updateEmailSent(string $subject): bool {
         $time = $this->core->getDateTimeNow()->format('Y-m-d H:i:s');
@@ -8355,10 +8238,6 @@ AND gc_id IN (
 
     /**
      * Updates the error message for an email, where an empty string implies no error
-     *
-     * @param string $subject
-     * @param string $error
-     * @return bool
      */
     public function updateEmailError(string $subject, string $error): bool {
         $this->submitty_db->query('UPDATE emails SET error = ? WHERE subject = ?', [$error, $subject]);
@@ -8387,7 +8266,6 @@ AND gc_id IN (
      * If a component_id is passed in, then the list of returned users will be limited to users with
      * that specific component ungraded
      *
-     * @param  Gradeable $gradeable
      * @return array
      */
     public function getUsersNotFullyGraded(Gradeable $gradeable, $component_id = "-1") {
@@ -8561,7 +8439,6 @@ AND gc_id IN (
     /**
      * Return all queue information for a certain student
      *
-     * @param string $user_id
      * @return array<string, mixed[]> user info, indexed by user id.
      */
     public function studentQueueSearch(string $user_id): array {
@@ -9789,8 +9666,6 @@ WHERE current_state IN
      * This should be called through getUserById() or getUserByNumericId().
      *
      * @param string|int $user_id
-     * @param bool $is_numeric
-     * @return User|null
      */
     private function getUser($user_id, bool $is_numeric = false): ?User {
         $result = $this->getUsers([$user_id], $is_numeric);
@@ -9805,10 +9680,6 @@ WHERE current_state IN
 
     /**
      * Given an array of user IDs, return an array of corresponding user objects or null if any one of them wasn't found
-     *
-     * @param array $user_id_list
-     * @param bool $is_numeric
-     * @return array|null
      */
     private function getUsers(array $user_id_list, bool $is_numeric = false): ?array {
         if (count($user_id_list) === 0) {
@@ -9996,9 +9867,6 @@ WHERE current_state IN
      * integrity), query is expected to return 0 rows to indicate user was not
      * deleted.
      *
-     * @param string $user_id
-     * @param string $semester
-     * @param string $course
      * @return bool false on failure (or 0 rows deleted), true otherwise.
      */
     public function deleteUser(string $user_id, string $semester, string $course): bool {
@@ -10012,9 +9880,6 @@ WHERE current_state IN
      * Set user group to 4 (student) and the query is successful if the row
      * count (number of affected rows) is positive.
      *
-     * @param string $user_id
-     * @param string $semester
-     * @param string $course
      * @return bool false on failure, true otherwise
      */
     public function demoteGrader(string $user_id, string $semester, string $course): bool {
@@ -10116,9 +9981,6 @@ SQL;
 
     /**
      * Gets the number of students who have submitted to a given gradeable
-     *
-     * @param string $gradeable_id
-     * @return int
      */
     public function getTotalStudentsWithSubmissions(string $gradeable_id): int {
         $this->course_db->query('SELECT DISTINCT COUNT(*) user_id FROM electronic_gradeable_data WHERE g_id=?', [$gradeable_id]);
@@ -10127,9 +9989,6 @@ SQL;
 
     /**
      * Gets the total number of submissions made to a given gradeable
-     *
-     * @param string $gradeable_id
-     * @return int
      */
     public function getTotalSubmissionsToGradeable(string $gradeable_id): int {
         $this->course_db->query('SELECT COUNT(*) FROM electronic_gradeable_data WHERE g_id=?', [$gradeable_id]);
@@ -10139,9 +9998,6 @@ SQL;
     /**
      * Gets the autograding metrics for a testcase
      *
-     * @param string $user_id
-     * @param string $gradeable_id
-     * @param string $testcase_id
      * @param int $version the submission version that is currently being looked at
      */
     public function getMetrics(string $user_id, string $gradeable_id, string $testcase_id, int $version): array {
@@ -10159,9 +10015,6 @@ SQL;
     /**
      * Gets the autograding metrics for a specific version and testcase
      *
-     * @param string $user_id
-     * @param string $gradeable_id
-     * @param int $version
      * @return array{total_elapsed_time: float, total_max_rss_size: int}
      */
     public function getMetricSum(string $user_id, string $gradeable_id, int $version): array {
@@ -10181,7 +10034,6 @@ SQL;
      * Gets a gradeable leaderboard
      * TODO get this working for teams
      *
-     * @param string $gradeable_id
      * @param bool $countHidden true when leaderboard should include hidden testcases
      * @param array $valid_testcases a list of testcases to use in leaderboard
      */
@@ -10499,7 +10351,6 @@ ORDER BY
     }
 
     /**
-     * @param Gradeable $gradeable
      * @param array<Redaction> $redactions
      */
     public function updateRedactions(Gradeable $gradeable, array $redactions): void {

@@ -219,7 +219,6 @@ class SubmissionControllerTester extends BaseUnitTest {
     /**
      * Helper method to generate a graded gradeable.
      *
-     * @param int    $highest_version
      * @return \PHPUnit\Framework\MockObject\MockObject
      */
     private function createMockGradedGradeable($gradeable, int $highest_version = 0) {

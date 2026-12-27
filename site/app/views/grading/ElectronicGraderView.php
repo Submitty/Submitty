@@ -24,24 +24,13 @@ class ElectronicGraderView extends AbstractView {
     private $user_id_to_User_cache = [];
 
     /**
-     * @param Gradeable $gradeable
      * @param array[] $sections
      * @param SimpleStat[] $component_averages
      * @param SimpleStat[] $testcase_averages
      * @param SimpleStat|null $manual_average
      * @param SimpleStat|null $autograded_average
      * @param SimpleStat|null $overall_average
-     * @param int $total_submissions
-     * @param int $registered_but_not_rotating
-     * @param int $rotating_but_not_registered
-     * @param int $viewed_grade
-     * @param string $section_type
-     * @param int $grade_inquiries
      * @param array<string, int> $graders_of_inquiries
-     * @param bool $show_warnings
-     * @param int $submissions_in_queue
-     * @param int $override_count_with_submission
-     * @param int $override_count_without_submission
      * @return string
      */
     public function statusPage(
@@ -499,24 +488,12 @@ HTML;
 
 
     /**
-     * @param Gradeable $gradeable
      * @param GradedGradeable[] $graded_gradeables
      * @param User[] $teamless_users
-     * @param array $graders
      * @param Team[] $empty_teams
-     * @param bool $show_all_sections_button
-     * @param bool $show_import_teams_button
-     * @param bool $show_export_teams_button
-     * @param bool $show_edit_teams
-     * @param string $past_grade_start_date
-     * @param bool $view_all
-     * @param string $sort
-     * @param string $direction
-     * @param bool $anon_mode
      * @param array<int, string> $overrides
      * @param array<string, array{marks: int|float|string, comment: string}> $override_data
      * @param array<string, string> $anon_ids
-     * @param bool $inquiry_status
      * @param array<string,bool> $grading_details_columns
      * @param array<string,array<number,array{
      *      gc_id: number,
@@ -525,9 +502,7 @@ HTML;
      *      ag_user_id: ?string,
      *      ag_team_id: ?string,
      * }>> $active_graders
-     * @param bool $is_group_by_clusters
      * @param array<string, string> $algorithms
-     * @param ?string $current_algorithm
      * @param array<string, string> $cluster_map
      * @return string
      */
@@ -1354,9 +1329,6 @@ HTML;
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
-     * @param float $progress
-     * @param bool $peer
      * @param string $sort
      * @param string $direction
      * @return string
@@ -1429,9 +1401,6 @@ HTML;
 
     /**
      * Render the Autograding Testcases panel
-     * @param AutoGradedVersion|null $version_instance
-     * @param bool $show_hidden_cases
-     * @param GradedGradeable $graded_gradeable
      * @return string
      */
 
@@ -1479,8 +1448,6 @@ HTML;
     /**
      * Render the discussion forum panel
      * @param int[] $threadIds
-     * @param Submitter $submitter
-     * @param bool $isTeam
      */
     public function renderDiscussionForum(array $threadIds, Submitter $submitter, bool $isTeam = false) {
         $posts_view = <<<HTML
@@ -1553,8 +1520,6 @@ HTML;
 
     /**
      * Render the Submissions and Results Browser panel
-     * @param GradedGradeable $graded_gradeable
-     * @param int $display_version
      * @return string by reference
      */
     public function renderSubmissionPanel(GradedGradeable $graded_gradeable, int $display_version, bool $blind_grader, bool $anon_mode) {
@@ -1681,7 +1646,6 @@ HTML;
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
      * @param AutoGradedVersion|null $display_version_instance
      * @return string
      */
@@ -1755,11 +1719,6 @@ HTML;
 
     /**
      * Render the Grading Rubric panel
-     * @param GradedGradeable $graded_gradeable
-     * @param int $display_version
-     * @param bool $can_verify
-     * @param bool $show_verify_all
-     * @param bool $show_silent_edit
      * @return string
      */
     public function renderRubricPanel(GradedGradeable $graded_gradeable, int $display_version, bool $can_verify, bool $show_verify_all, bool $show_silent_edit, bool $is_peer_grader, bool $ta_grading_cluster_mode = false, bool $is_clustered = false, int $cluster_student_count = 0) {
@@ -1884,8 +1843,6 @@ HTML;
 
     /**
      * Render the Grading Rubric panel
-     * @param GradedGradeable $graded_gradeable
-     * @param int $display_version
      * @return string
      */
     public function renderPeerPanel(GradedGradeable $graded_gradeable, int $display_version) {
@@ -1935,7 +1892,6 @@ HTML;
     /**
      * Render the peer component editing panel
      *
-     * @param GradedGradeable $graded_gradeable
      * @return string
      */
     public function renderPeerEditMarksPanel(GradedGradeable $graded_gradeable) {
@@ -2019,9 +1975,7 @@ HTML;
     /**
      * Render the Peer Participation panel
      *
-     * @param GradedGradeable $graded_gradeable
      * @param bool $anonymize Show anonymous IDs instead of real user IDs
-     * @return string
      */
     public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable, bool $anonymize = false): string {
         $submitter = $graded_gradeable->getSubmitter();
@@ -2103,8 +2057,6 @@ HTML;
 
     /**
      * Render the Grade Inquiry panel
-     * @param GradedGradeable $graded_gradeable
-     * @param bool $can_inquiry
      * @return string
      */
     public function renderGradeInquiryPanel(GradedGradeable $graded_gradeable, bool $can_inquiry) {
