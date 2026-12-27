@@ -32,8 +32,6 @@ use DateTime;
 class ForumController extends AbstractController {
     /**
      * ForumHomeController constructor.
-     *
-     * @param Core $core
      */
     public function __construct(Core $core) {
         parent::__construct($core);
@@ -660,7 +658,8 @@ class ForumController extends AbstractController {
         $post_id = $_POST['post_id'];
         $repo = $this->core->getCourseEntityManager()->getRepository(Post::class);
         $post = $repo->getPostDetail($post_id);
-        if (is_null($post)) {
+        // Deleted posts are only visible to graders, as in showDeleted()
+        if (is_null($post) || ($post->isDeleted() && !$this->core->getUser()->accessGrading())) {
             return $this->core->getOutput()->renderJsonFail("Invalid post id : {$post_id}");
         }
         $post->setReplyLevel($_POST['reply_level']);
@@ -1013,7 +1012,6 @@ class ForumController extends AbstractController {
 
     /**
      *
-     * @param Thread $thread
      * @return bool true iff successful
      */
     private function editThread(Thread $thread): bool {
@@ -1057,7 +1055,6 @@ class ForumController extends AbstractController {
     }
 
     /**
-     * @param Post $post
      * @return bool true iff successful
      */
     private function editPost(Post $post): bool {
@@ -1103,10 +1100,6 @@ class ForumController extends AbstractController {
 
     /**
      * Writes attachments to filesystem
-     * @param bool $is_thread
-     * @param int $thread_id
-     * @param int $post_id
-     * @param string $file_post
      * @return string[]|bool false if no good attachments. Otherwise array of attachment names.
      */
     private function saveAttachments(bool $is_thread, int $thread_id, int $post_id, string $file_post): array|bool {
@@ -1411,6 +1404,17 @@ class ForumController extends AbstractController {
             $tmp['post_time'] = DateUtils::parseDateTime($post->getTimestamp(), $this->core->getConfig()->getTimezone())->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
             $output[] = $tmp;
         }
+        // Only instructors and full-access graders may see a poster's user ID, email and full name,
+        // as in ForumThreadView::createPost(). Limited access graders get only the "Given F." name.
+        if (!$this->core->getUser()->accessFullGrading()) {
+            foreach ($output as $i => $entry) {
+                $output[$i]['user'] = '';
+                $output[$i]['user_info'] = [
+                    'given_name' => $entry['user_info']['given_name'],
+                    'family_name' => mb_substr($entry['user_info']['family_name'], 0, 1),
+                ];
+            }
+        }
         return $this->core->getOutput()->renderJsonSuccess($output);
     }
 
@@ -1521,6 +1525,7 @@ class ForumController extends AbstractController {
     }
 
     // TODO: getPosts() and getUpducks() are single use queries that should be used together to achieve the same effect
+    #[AccessControl(role: "FULL_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/forum/stats")]
     public function showStats() {
         $posts = $this->core->getQueries()->getPosts();

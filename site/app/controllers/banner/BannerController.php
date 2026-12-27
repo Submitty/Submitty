@@ -20,7 +20,6 @@ class BannerController extends AbstractController {
     /**
      *
      *
-     * @return WebResponse
      * @see GlobalController::prep_user_sidebar
      * @see BannerView::showEventBanners
      */

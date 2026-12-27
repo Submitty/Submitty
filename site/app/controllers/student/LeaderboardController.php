@@ -77,6 +77,17 @@ class LeaderboardController extends AbstractController {
             return new RedirectResponse($this->core->buildCourseUrl([]));
         }
 
+        if (
+            !$this->core->getUser()->accessGrading()
+            && (
+                !$gradeable->isSubmissionOpen()
+                || !$gradeable->isStudentView()
+                || ($gradeable->isStudentViewAfterGrades() && !$gradeable->isTaGradeReleased())
+            )
+        ) {
+            return new WebResponse(ErrorView::class, "noGradeable", $gradeable_id);
+        }
+
         $user_id = $this->core->getUser()->getId();
 
         $leaderboard_data = [];

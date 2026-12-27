@@ -160,6 +160,12 @@ class Gradeable extends AbstractModel {
      * @var int The number of peers each student will be graded by */
     protected $peer_grade_set = 0;
     /** @prop
+     * @var bool if this gradeable uses a custom grading order */
+    protected $custom_sort = false;
+    /** @prop
+     * @var bool if admin enables custom grading order */
+    protected $enable_custom_sort = false;
+    /** @prop
      * @var bool if graders will be allowed to use custom marks */
     protected $allow_custom_marks = true;
     /** @prop
@@ -255,6 +261,12 @@ class Gradeable extends AbstractModel {
      * @var bool will peer graders access the files panel*/
     protected $peer_files = true;
     /** @prop
+     * @var bool whether peer graders are restricted to specific files */
+    protected bool $peer_files_restricted = false;
+    /** @prop
+     * @var array<string> file patterns visible to peer graders */
+    protected array $peer_file_patterns = [];
+    /** @prop
      * @var bool will peer graders access the solution/notes panel*/
     protected $peer_solutions = true;
     /** @prop
@@ -275,8 +287,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gradeable constructor.
-     * @param Core $core
-     * @param array $details
      * @throws \InvalidArgumentException if any of the details were not found or invalid
      * @throws ValidationException If any of the dates are incompatible or invalid
      */
@@ -290,6 +300,8 @@ class Gradeable extends AbstractModel {
         $this->setGraderAssignmentMethod($details['grader_assignment_method']);
         $this->setMinGradingGroup($details['min_grading_group']);
         $this->setSyllabusBucket($details['syllabus_bucket']);
+        $this->setCustomSort($details['custom_sort'] ?? false);
+        $this->setEnableCustomSort($details['enable_custom_sort'] ?? false);
         $this->setTaInstructions($details['ta_instructions']);
         if (array_key_exists('any_manual_grades', $details)) {
             $this->setAnyManualGrades($details['any_manual_grades']);
@@ -304,16 +316,18 @@ class Gradeable extends AbstractModel {
         }
 
         $mapping = [
-            'autograding' => 'setPeerAutograding',
-            'rubric' => 'setPeerRubric',
-            'files' => 'setPeerFiles',
-            'solution_notes' => 'setPeerSolutions',
-            'discussion' => 'setPeerDiscussion'
+            'autograding' => ['setPeerAutograding', true],
+            'rubric' => ['setPeerRubric', true],
+            'files' => ['setPeerFiles', true],
+            'peer_files_restricted' => ['setPeerFilesRestricted', false],
+            'peer_file_patterns' => ['setPeerFilePatterns', []],
+            'solution_notes' => ['setPeerSolutions', true],
+            'discussion' => ['setPeerDiscussion', true],
         ];
 
-        foreach ($mapping as $key => $method) {
+        foreach ($mapping as $key => [$method, $default]) {
             if (array_key_exists($key, $details)) {
-                call_user_func([$this, $method], $details[$key] ?? true);
+                call_user_func([$this, $method], $details[$key] ?? $default);
             }
         }
 
@@ -726,7 +740,6 @@ class Gradeable extends AbstractModel {
      * @param int $version which version of the gradeable is this file in?
      * @param string $file_path the path of the file that client is trying to download
      * @param string $root_path the root path of the gradeable files
-     * @return bool
      */
     public function canStudentDownloadFile(int $version, string $file_path, string $root_path): bool {
         if (!$this->student_download) {
@@ -783,13 +796,11 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * Gets if this gradeable has a due date or not for electronic gradeables
+     * Gets if this gradeable has a grades released date or not for electronic gradeables.
+     * This is independent of whether the gradeable has a due date.
      * @return bool
      */
     public function hasReleaseDate() {
-        if (!$this->hasDueDate()) {
-            return false;
-        }
         return $this->has_release_date;
     }
 
@@ -865,7 +876,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets the number of active grade inquiries
-     * @param int $count
      * @internal
      */
     public function setActiveGradeInquiriesCount(int $count) {
@@ -944,18 +954,17 @@ class Gradeable extends AbstractModel {
      * @param int $max_team_size Must be at least 0
      */
     public function setTeamSizeMax(int $max_team_size) {
-        if ($max_team_size >= 0) {
+        if ($max_team_size > 0) {
             $this->team_size_max = intval($max_team_size);
         }
         else {
-            throw new \InvalidArgumentException('Max team size must be a non-negative integer!');
+            throw new \InvalidArgumentException('Max team size must be greater than 0!');
         }
         $this->modified = true;
     }
 
     /**
      * Sets the precision for grading
-     * @param float $precision
      */
     public function setPrecision(float $precision) {
         $this->precision = $precision;
@@ -1015,15 +1024,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Adds a new component to this gradeable with the provided properties
-     * @param string $title
-     * @param string $ta_comment
-     * @param string $student_comment
-     * @param float $lower_clamp
-     * @param float $default
-     * @param float $max_value
-     * @param float $upper_clamp
-     * @param bool $text
-     * @param bool $peer
      * @param int $pdf_page set to Component::PDF_PAGE_NONE if not a pdf assignment
      * @return Component the created component
      */
@@ -1037,7 +1037,8 @@ class Gradeable extends AbstractModel {
         float $upper_clamp,
         bool $text,
         bool $peer,
-        int $pdf_page
+        int $pdf_page,
+        bool $is_itempool_linked
     ) {
         $component = new Component($this->core, $this, [
             'title' => $title,
@@ -1051,7 +1052,8 @@ class Gradeable extends AbstractModel {
             'peer_component' => $peer,
             'page' => $pdf_page,
             'id' => 0,
-            'order' => count($this->components)
+            'order' => count($this->components),
+            'is_itempool_linked' => $is_itempool_linked
         ]);
         $this->components[] = $component;
 
@@ -1060,7 +1062,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Adds a new component to this gradeable with the provided properties in array form
-     * @param array $details
      * @return Component the created component
      */
     public function importComponent(array $details) {
@@ -1074,7 +1075,6 @@ class Gradeable extends AbstractModel {
     /**
      * Base method for deleting components.  This isn't exposed as public so
      *  its make very clear that a delete component operation is being forceful.
-     * @param Component $component
      * @param bool $force true to delete the component if it has grades
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or
      *          $force is false and the component has grades
@@ -1099,7 +1099,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Deletes a component from this gradeable
-     * @param Component $component
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or if the component has grades
      */
     public function deleteComponent(Component $component) {
@@ -1109,7 +1108,6 @@ class Gradeable extends AbstractModel {
     /**
      * Deletes a component from this gradeable without checking if grades exist for it yet.
      * DANGER: THIS CAN BE A VERY DESTRUCTIVE ACTION -- USE ONLY WHEN EXPLICITLY REQUESTED
-     * @param Component $component
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component
      */
     public function forceDeleteComponent(Component $component) {
@@ -1137,12 +1135,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Given a file or directory it will validate if it can be read for autograding
-     *
-     * @param string $path
-     * @param array $group_map
-     * @param array $user_map
-     * @param bool $dir
-     * @return bool
      */
     private function checkValidPerms(string $path, array &$group_map, array &$user_map, bool $dir = false): bool {
         $perms = @fileperms($path);
@@ -1208,7 +1200,6 @@ class Gradeable extends AbstractModel {
      * Returns true if the path and all subdirectories/files are valid
      * Returns a string if there was an error found
      *
-     * @param string $path
      * @return bool | string
      */
     private function checkPath(string $path) {
@@ -1341,7 +1332,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets whether grade inquiries are allowed for this gradeable
-     * @param bool $grade_inquiry_allowed
      * @throws ValidationException If date validation fails in this new grade inquiry configuration
      */
     public function setGradeInquiryAllowed(bool $grade_inquiry_allowed) {
@@ -1366,7 +1356,6 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * @param bool $grade_inquiry_allowed
      * @internal
      */
     private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed) {
@@ -1375,7 +1364,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets whether this gradeable will use ta grading
-     * @param bool $ta_grading
      * @throws ValidationException If date validation fails in this new TA grading configuration
      */
     public function setTaGrading(bool $ta_grading) {
@@ -1396,7 +1384,6 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * @param bool $ta_grading
      * @internal
      */
     private function setTaGradingInternal(bool $ta_grading) {
@@ -1607,11 +1594,6 @@ class Gradeable extends AbstractModel {
 
      /**
       * Gets the percent of grading complete for the provided user for this gradeable
-      * @param User $grader
-      * @param bool $include_bad_submissions
-      * @param bool $include_null_section
-      * @param bool $include_withdrawn_students
-      * @param bool $include_grade_override
       * @return float The percentage (0 to 1) of grading completed or NAN if none required
       */
     public function getTaGradingProgress(User $grader, bool $include_bad_submissions, bool $include_null_section, bool $include_withdrawn_students, bool $include_grade_override = true) {
@@ -1750,7 +1732,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if students can make submissions at this time
-     * @return bool
      */
     public function canStudentSubmit(): bool {
         return $this->isStudentSubmit() && $this->isSubmissionOpen() &&
@@ -1809,7 +1790,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Get a list of all grading sections assigned to a given user
-     * @param User $user
      * @return GradingSection[]
      */
     public function getGradingSectionsForUser(User $user) {
@@ -2093,7 +2073,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if a user or team has a submission for this gradeable
-     * @param Submitter $submitter
      * @return bool
      */
     public function hasSubmission(Submitter $submitter) {
@@ -2112,7 +2091,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if a user has a overridden grades for this gradeable
-     * @param Submitter $submitter
      * @return bool
      */
     public function hasOverriddenGrades(Submitter $submitter) {
@@ -2263,8 +2241,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Setup the allowed time overrides array
-     *
-     * @return void
      */
     public function setAllowedMinutesOverrides(array $overrides): void {
         foreach ($overrides as $override) {
@@ -2274,9 +2250,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Determines if gradeable is locked for user
-     *
-     * @param string $user_id
-     * @return bool
      */
     public function isLocked(string $user_id): bool {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
@@ -2299,13 +2272,19 @@ class Gradeable extends AbstractModel {
     }
     /**
      * Returns prerequisite for a gradeable
-     *
-     * @return string
      */
     public function getPrerequisite(): string {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
             $dependent_gradeable = $this->core->getQueries()->getGradeableConfig($this->depends_on);
             $dependent_gradeable_points = strval($this->depends_on_points);
+            $autograding_config = $dependent_gradeable->getAutogradingConfig();
+            $max_possible_points = -1;
+            if ($autograding_config !== null) {
+                $max_possible_points = $autograding_config->getTotalHiddenNonExtraCredit() + $autograding_config->getTotalNonHiddenNonExtraCredit();
+            }
+            if ($max_possible_points !== -1 && $dependent_gradeable_points < $max_possible_points) {
+                return ($dependent_gradeable->getTitle() . " first with a score of " . $dependent_gradeable_points . " or more points");
+            }
             return ($dependent_gradeable->getTitle() . " first with a score of " . $dependent_gradeable_points . " point(s)");
         }
         else {
@@ -2315,8 +2294,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Returns if a gradeable has a leaderboard associated with it
-     *
-     * @return bool
      */
     public function hasLeaderboard(): bool {
         $autograding_config = $this->loadAutogradingConfig();
@@ -2588,6 +2565,9 @@ class Gradeable extends AbstractModel {
 
     public function setDiscussionBased(bool $discussion_based): void {
         $this->discussion_based = $discussion_based;
+        if (!$discussion_based) {
+            $this->discussion_thread_id = [];
+        }
         $this->modified = true;
     }
 
@@ -2692,6 +2672,91 @@ class Gradeable extends AbstractModel {
         return $this->peer_files;
     }
 
+    public function setPeerFilesRestricted(bool $peer_files_restricted): void {
+        $this->peer_files_restricted = $peer_files_restricted;
+        $this->modified = true;
+    }
+
+    public function getPeerFilesRestricted(): bool {
+        return $this->peer_files_restricted;
+    }
+
+    /**
+     * @param array<string>|string $peer_file_patterns
+     */
+    public function setPeerFilePatterns(array|string|null $peer_file_patterns): void {
+        if ($peer_file_patterns === null || $peer_file_patterns === '') {
+            $peer_file_patterns = [];
+        }
+        elseif (is_string($peer_file_patterns)) {
+            // Handle an empty PostgreSQL array if the column was previously
+            // created or returned as an array type.
+            if ($peer_file_patterns === '{}') {
+                $peer_file_patterns = [];
+            }
+            else {
+                try {
+                    $decoded_patterns = json_decode($peer_file_patterns, true, 512, JSON_THROW_ON_ERROR);
+                }
+                catch (\JsonException $e) {
+                    throw new \InvalidArgumentException('Peer file patterns must be a valid JSON array.', 0, $e);
+                }
+                if (!is_array($decoded_patterns)) {
+                    throw new \InvalidArgumentException(
+                        'Peer file patterns must be a valid JSON array.'
+                    );
+                }
+                $peer_file_patterns = $decoded_patterns;
+            }
+        }
+        $cleaned_patterns = [];
+        foreach ($peer_file_patterns as $pattern) {
+            if (!is_string($pattern)) {
+                throw new \InvalidArgumentException(
+                    'Each peer file pattern must be a string.'
+                );
+            }
+            $pattern = trim($pattern);
+            if ($pattern === '') {
+                continue;
+            }
+            if (str_contains($pattern, "\0")) {
+                throw new \InvalidArgumentException(
+                    'Peer file patterns cannot contain null bytes.'
+                );
+            }
+            if (@preg_match($pattern, '') === false) {
+                throw new \InvalidArgumentException(
+                    "Invalid peer file regular expression: {$pattern}"
+                );
+            }
+            $cleaned_patterns[] = $pattern;
+        }
+        $this->peer_file_patterns = array_values(array_unique($cleaned_patterns));
+        $this->modified = true;
+    }
+
+    /**
+     * @return array<string>
+     */
+    public function getPeerFilePatterns(): array {
+        return $this->peer_file_patterns;
+    }
+
+    public function canPeerViewFile(string $relative_path): bool {
+        if (!$this->getPeerFilesRestricted()) {
+            return true;
+        }
+        $relative_path = ltrim(str_replace('\\', '/', $relative_path), '/');
+        $file_name = basename($relative_path);
+        foreach ($this->getPeerFilePatterns() as $pattern) {
+            if (preg_match($pattern, $relative_path) === 1 || preg_match($pattern, $file_name) === 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function setPeerSolutions(bool $peer_solutions): void {
         $this->peer_solutions = $peer_solutions;
         $this->modified = true;
@@ -2717,6 +2782,24 @@ class Gradeable extends AbstractModel {
 
     public function getInstructorBlind(): ?int {
         return $this->instructor_blind;
+    }
+
+    public function getCustomSort(): bool {
+        return $this->custom_sort;
+    }
+
+    public function setCustomSort(bool $custom_sort): void {
+        $this->custom_sort = $custom_sort;
+        $this->modified = true;
+    }
+
+    public function getEnableCustomSort(): bool {
+        return $this->enable_custom_sort;
+    }
+
+    public function setEnableCustomSort(bool $enable_custom_sort): void {
+        $this->enable_custom_sort = $enable_custom_sort;
+        $this->modified = true;
     }
 
     public function getAllowCustomMarks(): bool {
@@ -2752,6 +2835,7 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets the redactions for this gradeable
+     *
      * @return array<Redaction>
      */
     public function getRedactions(): array {

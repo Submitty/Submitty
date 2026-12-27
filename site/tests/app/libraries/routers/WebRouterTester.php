@@ -25,9 +25,11 @@ class WebRouterTester extends BaseUnitTest {
         $_COOKIE['submitty_token'] = "test";
         $_SERVER['REMOTE_ADDR'] = "127.0.0.1";
         $_SERVER['HTTP_USER_AGENT'] = 'test';
+        $_SERVER["CONTENT_LENGTH"] = 0;
         $core = $this->createMockCore(['logged_in' => true]);
         $request = Request::create(
-            "/authentication/logout"
+            "/authentication/logout",
+            "POST"
         );
         $response = WebRouter::getWebResponse($request, $core);
         $this->assertEquals('', $_COOKIE['submitty_session']);

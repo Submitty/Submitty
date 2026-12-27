@@ -7,8 +7,6 @@ use Doctrine\ORM\EntityRepository;
 
 class VcsAuthTokenRepository extends EntityRepository {
     /**
-     * @param string $user_id
-     * @param bool $expired
      * @return VcsAuthToken[]
      */
     public function getAllByUser(string $user_id, bool $expired = false): array {

@@ -207,7 +207,8 @@
                 width: width,
                 xaxis: {type: 'category'}
             }
-            Plotly.newPlot("chartContainer", data, layout);
+            // Plotly 4+ shows a "Share chart" button that uploads the chart to Plotly Cloud by default
+            Plotly.newPlot("chartContainer", data, layout, { showSendToCloud: false });
             window.addEventListener('resize', function() {
                 const width = get_new_chart_width();
                 const container = document.getElementById('chartContainer');

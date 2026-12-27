@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """JSON syntax checker for Submitty configuration files."""
+
 import argparse
 import os
 import json
@@ -33,10 +34,7 @@ def print_error_context(contents, line_number, column_number, radius=2):
     for current_line in range(start, end + 1):
         marker = ">" if current_line == line_number else " "
         line_content = lines[current_line - 1]
-        print(
-            f"{marker} {current_line:>{line_number_width}} | "
-            f"{line_content}"
-        )
+        print(f"{marker} {current_line:>{line_number_width}} | {line_content}")
         if current_line == line_number:
             caret_padding = max(column_number - 1, 0)
             print(f"  {' ' * line_number_width} | {' ' * caret_padding}^")
@@ -45,10 +43,7 @@ def print_error_context(contents, line_number, column_number, radius=2):
 def main():
     """Load JSON file and validate syntax."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Preprocess a instructor config json to prepare it for "
-            "main_configure.cpp"
-        )
+        description=("Preprocess a instructor config json to prepare it for main_configure.cpp")
     )
     parser.add_argument(
         "file",
@@ -73,12 +68,10 @@ def main():
         if duplicate_keys:
             # Print each level of duplicate keys in reverse order
             # (outer most to inner most)
-            keys_str = ", ".join(
-                f"{{ {keys} }}" for keys in reversed(duplicate_keys)
-            )
+            keys_str = ", ".join(f"{{ {keys} }}" for keys in reversed(duplicate_keys))
             print(f"WARNING: Duplicate JSON key(s) found - {keys_str}")
     except json.JSONDecodeError as error:
-        print(f'ERROR: Could not load {args.file}')
+        print(f"ERROR: Could not load {args.file}")
         print(
             "ERROR: "
             f"{error.msg} at line {error.lineno}, column {error.colno} "
@@ -91,7 +84,7 @@ def main():
         print_error_context(j_string, error.lineno, error.colno)
         sys.exit(1)
     except Exception:  # pylint: disable=broad-exception-caught
-        print(f'ERROR: Could not load {args.file}')
+        print(f"ERROR: Could not load {args.file}")
         traceback.print_exc()
         sys.exit(1)
 

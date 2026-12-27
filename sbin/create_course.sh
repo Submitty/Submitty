@@ -12,10 +12,11 @@ fi
 ########################################################################################################################
 ########################################################################################################################
 
-CONF_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"/../config
+CONF_DIR="/var/local/submitty/config"
+SUBMITTY_INSTALL_DIR=$(jq -r '.submitty_install_dir' "${CONF_DIR}/submitty.json")
+CONF_DIR="$SUBMITTY_INSTALL_DIR/config"
 
 SUBMITTY_REPOSITORY_DIR=$(jq -r '.submitty_repository' "${CONF_DIR}/submitty.json")
-SUBMITTY_INSTALL_DIR=$(jq -r '.submitty_install_dir' "${CONF_DIR}/submitty.json")
 SUBMITTY_DATA_DIR=$(jq -r '.submitty_data_dir' "${CONF_DIR}/submitty.json")
 SUBMISSION_URL=$(jq -r '.submission_url' "${CONF_DIR}/submitty.json")
 
@@ -31,7 +32,7 @@ DATABASE_USER=$(jq -r '.database_user' "${CONF_DIR}/database.json")
 DATABASE_PASS=$(jq -r '.database_password' "${CONF_DIR}/database.json")
 DATABASE_COURSE_USER=$(jq -r '.database_course_user' "${CONF_DIR}/database.json")
 echo $DATABASE_COURSE_USER
-
+echo "--- $CONF_DIR"
 ########################################################################################################################
 ########################################################################################################################
 
@@ -98,6 +99,13 @@ echo -e "  self_registration_type: $self_registration_type\n"
 ########################################################################################################################
 # ERROR CHECKING ON THE ARGUMENTS
 
+# the term and course are part of the course's paths and database name, so they
+# may only contain lowercase letters, digits, and the underscore character
+if [[ ! "$semester" =~ ^[[:lower:][:digit:]_]+$ ]] || [[ ! "$course" =~ ^[[:lower:][:digit:]_]+$ ]] ; then
+    echo -e "ERROR: the term and course may only contain lowercase letters, digits, and underscores\n"
+    exit
+fi
+
 # confirm that the instructor user exists
 if ! id -u "$instructor" >/dev/null 2>&1 ; then
     echo -e "ERROR: $instructor user does not exist\n"
@@ -146,12 +154,6 @@ if [[ "$TERM_EXISTS" -eq "0" ]] ; then
     echo "ERROR: Provided term ${semester} doesn't exist."
     exit
 fi
-
-# FIXME: add some error checking on the $semester and $course
-#        variables
-#
-#   (not clear how to do this since these variables could have quite
-#   different structure at different schools)
 
 ########################################################################################################################
 ########################################################################################################################
@@ -308,7 +310,7 @@ replace_fillin_variables "$course_dir/BUILD_${course}.sh"
 
 
 # copy the config file for TA grading & replace the variables
-cp "${SUBMITTY_INSTALL_DIR}/site/config/course_template.json" "${course_dir}/config/config.json"
+cp "${SUBMITTY_REPOSITORY_DIR}/site/config/course_template.json" "${course_dir}/config/config.json"
 chown "${PHP_USER}:${ta_www_group}" "${course_dir}/config/config.json"
 chmod 660 "${course_dir}/config/config.json"
 replace_fillin_variables "${course_dir}/config/config.json"
@@ -341,6 +343,8 @@ if [[ "$?" -ne "0" ]] ; then
     echo "       To fix, try running 'create_term.sh'."
     exit
 fi
+
+source "${SUBMITTY_INSTALL_DIR}/venv/bin/activate"
 
 python3 "${SUBMITTY_REPOSITORY_DIR}/migration/run_migrator.py" -e course --course "${semester}" "${course}" migrate --initial
 if [[ $? -ne "0" ]] ; then

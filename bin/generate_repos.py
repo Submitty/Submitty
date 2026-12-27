@@ -1,4 +1,5 @@
-#!/usr/bin/env python3
+#!__INSTALL__FILLIN__SUBMITTY_INSTALL_DIR__/venv/bin/python3
+
 """
 This script will generate the repositories for a specified course and semester
 for each student that currently does not have a repository. You can either make
@@ -121,7 +122,12 @@ def create_or_update_repo(folder, subdirectory, which_branch):
     os.chdir(folder)
     for root, dirs, files in os.walk(folder):
         for entry in files + dirs:
-            shutil.chown(os.path.join(root, entry), user=CGI_USER, group=DAEMONPHPCGI_GROUP)
+            # The push in add_empty_commit can start background git maintenance,
+            # which may delete its lock file after os.walk lists it
+            try:
+                shutil.chown(os.path.join(root, entry), user=CGI_USER, group=DAEMONPHPCGI_GROUP)
+            except FileNotFoundError:
+                pass
     shutil.chown(folder, user=CGI_USER, group=DAEMONPHPCGI_GROUP)
 
 

@@ -138,12 +138,6 @@ class DiffViewer {
      * Load the actual file, expected file, expected string and diff json,
      * using them to populate the necessary arrays for display them later back to the user
      *
-     * @param string $actual_file
-     * @param string $expected_file
-     * @param string $diff_file
-     * @param string $image_difference
-     * @param string $id_prepend
-     *
      * @throws \Exception
      */
     public function __construct(

@@ -14,7 +14,7 @@ class AdminGradeableControllerTester extends \PHPUnit\Framework\TestCase {
     private string $master_configs_dir;
     private string $course_config;
 
-    public function setUpConfig() : void {
+    public function setUpConfig(): void {
         $this->test_dir = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
         FileUtils::createDir($this->test_dir);
         $this->master_configs_dir = FileUtils::joinPaths($this->test_dir, 'master');
@@ -91,13 +91,13 @@ class AdminGradeableControllerTester extends \PHPUnit\Framework\TestCase {
         );
     }
 
-    public function tearDown() : void {
+    public function tearDown(): void {
         if (($this->test_dir ?? '') !== '' && file_exists($this->test_dir)) {
             FileUtils::recursiveRmdir($this->test_dir);
         }
     }
 
-    private function getCore() : Core {
+    private function getCore(): Core {
         $core = new Core();
         $core->setOutput(new NullOutput($core));
 

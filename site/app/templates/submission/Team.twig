@@ -95,7 +95,7 @@
             <input type="submit" value = "Invite" class="btn btn-primary" />
         </form>
         <br />
-        <button class="btn btn-danger" tabindex="0" onclick="location.href='{{ leave_team_url }}'">Leave Team</button>
+        <button class="btn btn-danger" tabindex="0" onclick="submitPostForm('{{ leave_team_url }}')">Leave Team</button>
     </div>
 {% elseif team == null %}
     <div class="content">
@@ -116,13 +116,13 @@
 
         {# Create new team button #}
         <br />
-        <button class="btn btn-primary" id="create_new_team" tabindex="0" onclick="location.href='{{ create_team_url }}'">Create New Team </button>
+        <button class="btn btn-primary" id="create_new_team" tabindex="0" onclick="submitPostForm('{{ create_team_url }}')">Create New Team </button>
 
         {% if lock == false %}
             {% if seeking_partner %}
-                &nbsp;or&nbsp;<button class="btn btn-danger" tabindex="0" onclick="location.href='{{ stop_seek_url }}'">Stop Seeking Team/Partner </button>
+                &nbsp;or&nbsp;<button class="btn btn-danger" tabindex="0" onclick="submitPostForm('{{ stop_seek_url }}')">Stop Seeking Team/Partner </button>
             {% else %}
-                &nbsp;or&nbsp;<button class="btn btn-primary" tabindex="0" onclick="location.href='{{ seek_url }}'">Seek Team/Partner </button>
+                &nbsp;or&nbsp;<button class="btn btn-primary" tabindex="0" onclick="submitPostForm('{{ seek_url }}')">Seek Team/Partner </button>
                 <br>
             {% endif %}
         {% endif %}
@@ -139,7 +139,7 @@
                         <textarea name="seek_message" class="autoExpand" style="overflow:hidden;" rows='2' cols='30' placeholder="Seeking Message">{{ user.getSeekMessage(gradeable.getId()) }}</textarea>
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                         <input type="submit" value = "Edit Message" class="btn btn-primary" />
-                        <input type="button" onclick="location.href='{{ remove_message_url }}'" value = "Remove Message" class="btn btn-danger" />
+                        <input type="button" onclick="submitPostForm('{{ remove_message_url }}')" value = "Remove Message" class="btn btn-danger" />
                     </form>
                     <script>
                         var textarea = document.getElementsByName('seek_message')[0];

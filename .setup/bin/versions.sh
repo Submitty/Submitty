@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 ########################################################################
 
 # These variables specify the version of these dependencies that we
@@ -6,9 +7,9 @@
 
 # SUBMITTY REPOS
 export AnalysisTools_Version=v22.03.00
-export AnalysisToolsTS_Version=v26.04.00
+export AnalysisToolsTS_Version=v26.12.00
 export Lichen_Version=v26.04.01
-export RainbowGrades_Version=v26.07.04
+export RainbowGrades_Version=v26.07.05
 export Tutorial_Version=v26.07.00
 export SubmittyCLI_Version=v26.07.01
 export SysadminTools_Version=v25.01.00

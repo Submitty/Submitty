@@ -34,12 +34,12 @@ fi
 #################
 
 # PATHS
-CURRENT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-SUBMITTY_REPOSITORY=/usr/local/submitty/GIT_CHECKOUT/Submitty
-RAINBOWGRADES_REPOSITORY=/usr/local/submitty/GIT_CHECKOUT/RainbowGrades
-LICHEN_REPOSITORY=/usr/local/submitty/GIT_CHECKOUT/Lichen
-SUBMITTY_INSTALL_DIR=/usr/local/submitty
-SUBMITTY_DATA_DIR=/var/local/submitty
+export CURRENT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+export SUBMITTY_REPOSITORY=/usr/local/submitty/GIT_CHECKOUT/Submitty
+export RAINBOWGRADES_REPOSITORY=/usr/local/submitty/GIT_CHECKOUT/RainbowGrades
+export LICHEN_REPOSITORY=/usr/local/submitty/GIT_CHECKOUT/Lichen
+export SUBMITTY_INSTALL_DIR=/usr/local/submitty
+export SUBMITTY_DATA_DIR=/var/local/submitty
 
 
 # USERS / GROUPS
@@ -108,6 +108,19 @@ if [ ${UTM} == 1 ]; then
     mkdir ${SUBMITTY_REPOSITORY}/.utm
 fi
 
+COMMAND=""
+if [ ${WORKER} == 1 ]; then
+    COMMAND=--worker
+fi
+
+
+if [ ${DEV_VM} == 1 ]; then
+    python3 ${CURRENT_DIR}/generate_configs.py ${COMMAND}
+fi 
+
+python3 ${CURRENT_DIR}/validate_configs.py ${COMMAND}
+
+
 if [ ${DEV_VM} == 1 ] && [ ${WORKER} == 0 ]; then
     # Setting it up to allow SSH as root by default
     mkdir -p -m 700 /root/.ssh
@@ -117,8 +130,6 @@ if [ ${DEV_VM} == 1 ] && [ ${WORKER} == 0 ]; then
     fi
 
     sed -i -e "s/PermitRootLogin prohibit-password/PermitRootLogin yes/g" /etc/ssh/sshd_config
-
-    chmod 755 -R /usr/local/submitty/GIT_CHECKOUT
 
     # Set up some convinence stuff for the root user on ssh
 
@@ -165,6 +176,7 @@ export DAEMONPHP_GROUP=${DAEMONPHP_GROUP}
 export DAEMONCGI_GROUP=${DAEMONCGI_GROUP}
 export DAEMONPHPCGI_GROUP=${DAEMONPHPCGI_GROUP}
 alias submitty_help=\"echo -e '${INSTALL_HELP}'\"
+source ${SUBMITTY_INSTALL_DIR}/venv/bin/activate
 alias install_submitty='/usr/local/submitty/.setup/INSTALL_SUBMITTY.sh'
 alias submitty_install='/usr/local/submitty/.setup/INSTALL_SUBMITTY.sh'
 alias install_lichen='bash /usr/local/submitty/GIT_CHECKOUT/Lichen/install_lichen.sh'
@@ -189,11 +201,7 @@ systemctl start submitty_daemon_jobs_handler
 systemctl start submitty_websocket_server
 systemctl start nullsmtpd
 cd ${SUBMITTY_INSTALL_DIR}" >> /root/.bashrc
-else
-    #TODO: We should get options for ./.setup/CONFIGURE_SUBMITTY.py script
-    :
 fi
-
 if [ ${WORKER} == 1 ]; then
     if [ ${VAGRANT} == 1 ]; then
         # Setting it up to allow SSH as root by default
@@ -356,6 +364,9 @@ sudo chown "${DAEMON_USER}:${DAEMON_USER}" "$gitconfig_path"
 
 usermod -a -G docker "${DAEMON_USER}"
 
+python3 ${CURRENT_DIR}/set_config_permissions.py ${COMMAND}
+
+
 #################################################################
 # TCLAPP SETUP
 #################
@@ -409,7 +420,7 @@ if [ ${WORKER} == 0 ]; then
 
         cp ${SUBMITTY_REPOSITORY}/.setup/apache/submitty.conf /etc/apache2/sites-available/submitty.conf
 
-        sed -i -e "s/Require host __your_domain__/Require host localhost/g" /etc/apache2/sites-available/submitty.conf
+        sed -i -e "s/Require host __your_domain__/Require local/g" /etc/apache2/sites-available/submitty.conf
         sed -i -e "s/\*:80/*:${SUBMISSION_PORT}/g" /etc/apache2/sites-available/submitty.conf
 
         # permissions: rw- r-- ---
@@ -597,58 +608,14 @@ if [ ! -d "${clangsrc}" ]; then
     echo 'DONE PREPARING CLANG INSTALLATION'
 fi
 
+/bin/bash "${SUBMITTY_REPOSITORY}/.setup/update_python.sh"
+
+source "${SUBMITTY_INSTALL_DIR}/venv/bin/activate"
+
 #################################################################
 # SUBMITTY SETUP
 #################
 echo Beginning Submitty Setup
-
-#If in worker mode, run configure with --worker option.
-if [ ${WORKER} == 1 ]; then
-    echo "Running configure submitty in worker mode"
-    if [ ${DEV_VM} == 1 ]; then
-        echo "submitty" | python3 ${SUBMITTY_REPOSITORY}/.setup/CONFIGURE_SUBMITTY.py --worker
-    else
-        python3 ${SUBMITTY_REPOSITORY}/.setup/CONFIGURE_SUBMITTY.py --worker
-    fi
-else
-    if [ ${DEV_VM} == 1 ]; then
-        # This should be set by setup_distro.sh for whatever distro we have, but
-        # in case it is not, default to our primary URL
-        if [ -z "${SUBMISSION_URL}" ]; then
-            SUBMISSION_URL='http://192.168.56.101'
-        fi
-        echo -e "/var/run/postgresql
-${DB_USER}
-${DATABASE_PASSWORD}
-${DB_COURSE_USER}
-${DB_COURSE_PASSWORD}
-America/New_York
-en_US
-100
-${SUBMISSION_URL}
-
-
-sysadmin@example.com
-https://example.com
-1
-submitty-admin
-y
-
-
-submitty@vagrant
-do-not-reply@vagrant
-localhost
-25
-" | python3 ${SUBMITTY_REPOSITORY}/.setup/CONFIGURE_SUBMITTY.py --debug --setup-for-sample-courses --websocket-port ${WEBSOCKET_PORT}
-
-        # Set these manually as they're not asked about during CONFIGURE_SUBMITTY.py
-        sed -i -e 's/"url": ""/"url": "ldap:\/\/localhost"/g' ${SUBMITTY_INSTALL_DIR}/config/authentication.json
-        sed -i -e 's/"uid": ""/"uid": "uid"/g' ${SUBMITTY_INSTALL_DIR}/config/authentication.json
-        sed -i -e 's/"bind_dn": ""/"bind_dn": "ou=users,dc=vagrant,dc=local"/g' ${SUBMITTY_INSTALL_DIR}/config/authentication.json
-    else
-        python3 ${SUBMITTY_REPOSITORY}/.setup/CONFIGURE_SUBMITTY.py
-    fi
-fi
 
 if [ ${WORKER} == 1 ]; then
    #Add the submitty user to /etc/sudoers if in worker mode.
@@ -664,8 +631,8 @@ fi
 
 # Create and setup database for non-workers
 if [ ${WORKER} == 0 ]; then
-    dbuser_password=`cat ${SUBMITTY_INSTALL_DIR}/.setup/submitty_conf.json | jq .database_password | tr -d '"'`
-    dbcourse_user_password=`cat ${SUBMITTY_INSTALL_DIR}/.setup/submitty_conf.json | jq .database_course_password | tr -d '"'`
+    dbuser_password=`cat ${SUBMITTY_INSTALL_DIR}/config/database.json | jq .database_password | tr -d '"'`
+    dbcourse_user_password=`cat ${SUBMITTY_INSTALL_DIR}/config/database.json | jq .database_course_password | tr -d '"'`
 
     # create the submitty_dbuser role in postgres (if it does not yet exist)
     # SUPERUSER privilege is required to use dblink extension (needed for data sync between master and course DBs).
@@ -684,6 +651,17 @@ if [ ${WORKER} == 0 ]; then
     else
         echo "Submitty master database already exists"
     fi
+fi
+
+if [ ${DEV_VM} == 1 ] && [ ${WORKER} == 0 ]; then
+    chown root:${DAEMONPHP_GROUP} ${SUBMITTY_INSTALL_DIR}/config/email.json
+    chmod 440 ${SUBMITTY_INSTALL_DIR}/config/email.json
+    rsync -rtz  ${SUBMITTY_REPOSITORY}/.setup/vagrant/nullsmtpd.service  /etc/systemd/system/nullsmtpd.service
+    chown -R root:root /etc/systemd/system/nullsmtpd.service
+    chmod 444 /etc/systemd/system/nullsmtpd.service
+    systemctl restart nullsmtpd
+    # also, set it to automatically start on boot
+    systemctl enable nullsmtpd
 fi
 
 echo Beginning Install Submitty Script
@@ -737,17 +715,6 @@ if [ ${WORKER} == 0 ]; then
         python3 ${SUBMITTY_REPOSITORY}/.setup/bin/setup_sample_user_data.py
         python3 ${SUBMITTY_REPOSITORY}/.setup/bin/setup_sample_emails.py
     fi
-fi
-
-if [ ${DEV_VM} == 1 ] && [ ${WORKER} == 0 ]; then
-    chown root:${DAEMONPHP_GROUP} ${SUBMITTY_INSTALL_DIR}/config/email.json
-    chmod 440 ${SUBMITTY_INSTALL_DIR}/config/email.json
-    rsync -rtz  ${SUBMITTY_REPOSITORY}/.setup/vagrant/nullsmtpd.service  /etc/systemd/system/nullsmtpd.service
-    chown -R root:root /etc/systemd/system/nullsmtpd.service
-    chmod 444 /etc/systemd/system/nullsmtpd.service
-    systemctl restart nullsmtpd
-    # also, set it to automatically start on boot
-    systemctl enable nullsmtpd
 fi
 
 

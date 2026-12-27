@@ -93,7 +93,6 @@ class HomePageController extends AbstractController {
 
     /**
      * @param null $user_id
-     * @return MultiResponse
      */
     #[Route("/home/groups")]
     public function getGroups($user_id = null): MultiResponse {
@@ -156,7 +155,6 @@ class HomePageController extends AbstractController {
     /**
      * Returns recent all recent notifications for a user,
      * and the total count of their unseen notifications.
-     * @param int $unseen_count
      * @return array<Notification>
      */
     private function getHomeNotificationData(int &$unseen_count = 0): array {
@@ -186,7 +184,6 @@ class HomePageController extends AbstractController {
 
     /**
      * Returns the counts of unseen notifications in each of the user's courses
-     * @return JsonResponse
      */
     #[Route("/home/get_unseen_counts", methods: ["GET"])]
     public function getUnseenNotificationCounts(): JsonResponse {
@@ -217,7 +214,6 @@ class HomePageController extends AbstractController {
 
     /**
      * Mark notifications from 1 or multiple courses as seen
-     * @return JsonResponse
      */
     #[Route("/home/mark_all_seen", methods: ["POST"])]
     public function markSeen(): JsonResponse {
@@ -311,6 +307,17 @@ class HomePageController extends AbstractController {
         $course_title = strtolower($course_title);
 
         $semester = trim($_POST['course_semester']);
+        // the term is part of the course's paths and database name, so it has the same rule as the course code
+        if (preg_match('/[^a-z0-9_]/', $semester) || $semester === "") {
+            $error = "The term must contain only lowercase letters (a-z), digits (0-9), and the underscore character.";
+            $this->core->addErrorMessage($error);
+            return new MultiResponse(
+                JsonResponse::getFailResponse($error),
+                null,
+                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
+            );
+        }
+
         $head_instructor = $_POST['head_instructor'];
 
         if ($user->getAccessLevel() === User::LEVEL_FACULTY && $head_instructor !== $user->getId()) {
@@ -448,9 +455,6 @@ class HomePageController extends AbstractController {
         );
     }
 
-    /**
-     * @return MultiResponse
-     */
     #[Route("/home/group/users")]
     public function getGroupUsers($group_name = null): MultiResponse {
         if (!$this->core->getUser()->accessFaculty()) {
@@ -477,95 +481,6 @@ class HomePageController extends AbstractController {
 
         return new MultiResponse(
             JsonResponse::getErrorResponse("Group not found")
-        );
-    }
-
-    /**
-     * @return MultiResponse
-     */
-    #[Route("/term/new", methods: ["POST"])]
-    #[Route("/api/terms", methods: ["POST"])]
-    public function addNewTerm() {
-        if (!$this->core->getUser()->isSuperUser()) {
-            return new MultiResponse(
-                JsonResponse::getFailResponse("You don't have access to this endpoint."),
-                new WebResponse("Error", "errorPage", "You don't have access to this page.")
-            );
-        }
-
-        if (
-            !isset($_POST['term_id'])
-            || !isset($_POST['term_name'])
-            || !isset($_POST['start_date'])
-            || !isset($_POST['end_date'])
-        ) {
-            $error = "Term ID, term name, start date, or end date not set.";
-            $this->core->addErrorMessage($error);
-            return new MultiResponse(
-                JsonResponse::getFailResponse($error),
-                null,
-                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
-            );
-        }
-
-        $term_id = $_POST['term_id'];
-        $term_name = $_POST['term_name'];
-        $start_date = $_POST['start_date'];
-        $end_date = $_POST['end_date'];
-        $em = $this->core->getSubmittyEntityManager();
-        $term = $em->find(Term::class, $term_id);
-
-        if ($term !== null) {
-            $error = "Term with that ID already exists.";
-            $this->core->addErrorMessage($error);
-            return new MultiResponse(
-                JsonResponse::getFailResponse($error),
-                null,
-                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
-            );
-        }
-        elseif ($end_date < $start_date) {
-            $error = "End date should be after Start date.";
-            $this->core->addErrorMessage($error);
-            return new MultiResponse(
-                JsonResponse::getFailResponse($error),
-                null,
-                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
-            );
-        }
-
-        $start_date_obj = new \DateTime($start_date);
-        $end_date_obj = new \DateTime($end_date);
-        $term_length_days = $start_date_obj->diff($end_date_obj)->days;
-
-        if ($term_length_days > 360) {
-            $error = "Term length cannot exceed 360 days (this term spans $term_length_days days).";
-            $this->core->addErrorMessage($error);
-            return new MultiResponse(
-                JsonResponse::getFailResponse($error),
-                null,
-                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
-            );
-        }
-
-        $term = new Term(
-            $term_id,
-            $term_name,
-            new \DateTime($start_date),
-            new \DateTime($end_date),
-        );
-        $em->persist($term);
-        $em->flush();
-        $this->core->addSuccessMessage("Term added successfully.");
-        return new MultiResponse(
-            JsonResponse::getSuccessResponse([
-                "term_id" => $term_id,
-                "term_name" => $term_name,
-                "start_date" => $start_date,
-                "end_date" => $end_date
-            ]),
-            null,
-            new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
         );
     }
 

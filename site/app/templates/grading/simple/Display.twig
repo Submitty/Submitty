@@ -21,7 +21,12 @@
         </div>
 
         <div>
-            {% include "Vue.twig" with { 'type': 'component', 'name': 'FullScreenButton', 'class': 'fullscreen-btn-wrapper' } %}
+            {% include "Vue.twig" with {
+				'type': 'component',
+				'name': 'FullScreenButton',
+                'class': 'fullscreen-btn-wrapper',
+				'events': { 'toggle': '(on) => { document.querySelector("#submitty-body")?.classList.toggle("full-screen-mode", on); }' }
+			} %}
             {% if action == 'numeric' and core.getUser().accessAdmin() %}
                 <a href="javascript:newNumericCsvUploadForm()" class="btn btn-primary" data-testid="numeric-csv-upload-button">
                     Upload CSV
@@ -96,16 +101,22 @@
                 <label for="filter-withdrawn" class="column-wrapper">Hide Withdrawn Students
                     <input type="checkbox" id="filter-withdrawn" onchange="filter_withdrawn_students()">
                 </label>
-                <label for="expand-row-heights" class="column-wrapper">Auto-Expand Rows
-                    <input type="checkbox" id="expand-row-heights" onchange="autoResize()">
-                </label>
             {% endif %}
+            <label for="expand-row-heights" class="column-wrapper">Auto-Expand Rows
+                <input type="checkbox" id="expand-row-heights" onchange="autoResize()">
+            </label>
         </div>
     </div>
 
     <div class="scrollable-table">
         {# This is a data table #}
-        <table id="data-table" data-current-grader="{{ user_id }}" class="table table-striped table-bordered persist-area" style="table-layout: fixed;">
+        {% set lab_component_count = action == 'lab' and gradeable.getComponents()|length > 0 ? gradeable.getComponents()|length : 1 %}
+        <table
+            id="data-table"
+            data-current-grader="{{ user_id }}"
+            class="table table-striped table-bordered persist-area {{ action == 'lab' ? 'lab-dynamic-columns' : '' }}"
+            style="table-layout: fixed;{{ action == 'lab' ? ' --lab-checkpoint-cols: ' ~ lab_component_count ~ ';' : '' }}"
+        >
             <caption />
             {# Table header #}
             <thead>
@@ -119,7 +130,7 @@
                     {% if action == 'lab' %}
                         {% set colspan = 5 + gradeable.getComponents()|length %}
                         {% for component in gradeable.getComponents() %}
-                            <th style="{{ component.isText() ? 'width: 200px;' : 'width: 125px;' }}" scope="col">
+                            <th scope="col">
                                 {{ component.getTitle() }}
                             </th>
                         {% endfor %}
@@ -161,15 +172,19 @@
                                     Students Assigned to Rotating Section {{ section_id | default('NULL') }}
                                 {% endif %}
                             </td>
-                            <td colspan="{{ colspan - 6 }}" style="text-align: center; background-color: var(--alert-border-blue)">
-                            </td>
+                            {% if colspan > 6 %}
+                                <td colspan="{{ colspan - 6 }}" style="text-align: center; background-color: var(--alert-border-blue)">
+                                </td>
+                            {% endif %}
                         </tr>
                         <tr class="info">
                             <td colspan="6" style="text-align: left; z-index: 1; background-color: var(--alert-border-blue)">
                                 Graders: {{ section.grader_names|length ? section.grader_names|join(", ") : "Nobody" }}
                             </td>
-                            <td colspan="{{ colspan - 6 }}" style="text-align: center; background-color: var(--alert-border-blue)">
-                            </td>
+                            {% if colspan > 6 %}
+                                <td colspan="{{ colspan - 6 }}" style="text-align: center; background-color: var(--alert-border-blue)">
+                                </td>
+                            {% endif %}
                         </tr>
                     </tbody>
                     {# /Section header #}
@@ -232,11 +247,15 @@
                     data-grade-time="{{ component_grade.getGradeTime()|date("Y-m-d H:i:s") }}"
                 {% endif %}
             >
-                {% if core.getUser().accessFullGrading() %}
-                    <p class="simple-grade-grader">{{ component_grade and component_grade.getGrader() ? component_grade.getGrader().getId() : '' }}</p>
-                    <p class="simple-grade-date">{{ component_grade and component_grade.getGradeTime() ? component_grade.getGradeTime()|date("Y-m-d H:i:s") : "" }}</p>
-                {% endif %}
-
+                <div class="simple-grade-text-container">
+                    <i class="fa-solid fa-hourglass fa-fade" style="visibility: hidden"></i>
+                    <div class="simple-grade-text">
+                        {% if core.getUser().accessFullGrading() %}
+                            <p class="simple-grade-grader">{{ component_grade and component_grade.getGrader() ? component_grade.getGrader().getId() : '' }}</p>
+                            <p class="simple-grade-date">{{ component_grade and component_grade.getGradeTime() ? component_grade.getGradeTime()|date("Y-m-d H:i:s") : "" }}</p>
+                        {% endif %}
+                    </div>
+                </div>
             </td>
         {% endif %}
     {% endfor %}
@@ -251,7 +270,7 @@
                   ondblclick="this.dataset.typing = true;"
                   onblur="this.dataset.typing = false; minimizeHeight(this);"
                   onfocus="adjustHeight(this);"
-                  onkeyup="adjustHeight(this);"
+                  oninput="adjustHeight(this);"
                   data-id="{{ component.getId() }}"
                   aria-label="{{component.getTitle()}} value for {{grade.getSubmitter().getUser().getDisplayedGivenName()}} {{grade.getSubmitter().getUser().getDisplayedFamilyName()}}"
                   rows="1"
@@ -315,7 +334,7 @@
                   ondblclick="this.dataset.typing = true;"
                   onblur="this.dataset.typing = false; minimizeHeight(this);"
                   onfocus="adjustHeight(this);"
-                  onkeyup="adjustHeight(this);"
+                  oninput="adjustHeight(this);"
                   data-id="{{ component.getId() }}"
                   aria-label="{{component.getTitle()}} value for {{grade.getSubmitter().getUser().getDisplayedGivenName()}} {{grade.getSubmitter().getUser().getDisplayedFamilyName()}}"
                   rows="1"

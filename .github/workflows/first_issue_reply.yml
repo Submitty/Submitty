@@ -14,8 +14,11 @@ jobs:
     name: First issue reply
     runs-on: ubuntu-latest
 
-    # For some reason, with only issue:write perms the action fails even though that's all we're doing
-    permissions: write-all
+    # Job-level permissions replace the workflow-level ones, so contents: read
+    # must be repeated here for actions/checkout to work.
+    permissions:
+      contents: read
+      issues: write  # read existing comments and post the reply
 
     steps:
       - name: Checkout main repository
@@ -24,11 +27,11 @@ jobs:
       - name: Check for existing bot comments
         id: check-comments
         run: |
-          ISSUE_NUMBER=${{ github.event.issue.number }}
           BOT_COMMENT_EXISTS=$(gh issue view "$ISSUE_NUMBER" --json comments --jq '.comments[].body' | grep -q "Hi @$USERNAME," && echo "true" || echo "false")
           echo "bot_comment_exists=$BOT_COMMENT_EXISTS" >> $GITHUB_ENV
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
           USERNAME: ${{ github.event.comment.user.login }}
 
       - name: First issue reply
