@@ -1,6 +1,6 @@
 /* exported sendEmail */
 /* exported updateSuperuserEmailOptions */
-/* eslint no-undef: "off" */
+/* global csrfToken, displayErrorMessage, displaySuccessMessage */
 
 function sendEmail(url) {
     const emailContent = $('#email-content').val();
