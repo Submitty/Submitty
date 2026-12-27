@@ -2776,15 +2776,9 @@ parameters:
 			path: app/controllers/grading/ElectronicGraderController.php
 
 		-
-			rawMessage: Foreach key variable $key is never read before being overwritten.
-			identifier: foreach.keyOverwritten
-			count: 1
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
 			rawMessage: Foreach key variable $key is never read.
 			identifier: foreach.unusedKey
-			count: 2
+			count: 1
 			path: app/controllers/grading/ElectronicGraderController.php
 
 		-
@@ -2819,12 +2813,6 @@ parameters:
 
 		-
 			rawMessage: 'Loose comparison via "!=" between mixed and null is not allowed.'
-			identifier: notEqual.notAllowed
-			count: 2
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
-			rawMessage: 'Loose comparison via "!=" between mixed and string is not allowed.'
 			identifier: notEqual.notAllowed
 			count: 2
 			path: app/controllers/grading/ElectronicGraderController.php
@@ -3370,24 +3358,6 @@ parameters:
 			path: app/controllers/grading/ElectronicGraderController.php
 
 		-
-			rawMessage: 'Method app\controllers\grading\ElectronicGraderController::getStats() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
-			rawMessage: 'Method app\controllers\grading\ElectronicGraderController::getStats() has parameter $total_graded with no type specified.'
-			identifier: missingType.parameter
-			count: 1
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
-			rawMessage: 'Method app\controllers\grading\ElectronicGraderController::getStats() has parameter $total_total with no type specified.'
-			identifier: missingType.parameter
-			count: 1
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
 			rawMessage: 'Method app\controllers\grading\ElectronicGraderController::importTeams() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -3670,12 +3640,6 @@ parameters:
 			path: app/controllers/grading/ElectronicGraderController.php
 
 		-
-			rawMessage: Value assigned to variable $sections is never read before being overwritten.
-			identifier: assign.overwritten
-			count: 1
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
 			rawMessage: Value assigned to variable $submitter is never read before being overwritten.
 			identifier: assign.overwritten
 			count: 1
@@ -3768,7 +3732,7 @@ parameters:
 		-
 			rawMessage: Variable $ta_graded_components is never read.
 			identifier: variable.unused
-			count: 3
+			count: 2
 			path: app/controllers/grading/ElectronicGraderController.php
 
 		-
@@ -6954,7 +6918,7 @@ parameters:
 		-
 			rawMessage: 'Loose comparison via "!=" between string and string is not allowed.'
 			identifier: notEqual.notAllowed
-			count: 5
+			count: 3
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
@@ -7008,7 +6972,7 @@ parameters:
 		-
 			rawMessage: 'Loose comparison via "==" between string and string is not allowed.'
 			identifier: equal.notAllowed
-			count: 4
+			count: 3
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
