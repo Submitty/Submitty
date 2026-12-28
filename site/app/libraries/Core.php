@@ -135,7 +135,11 @@ class Core {
         if (!empty($semester) && !empty($course)) {
             $course_path = FileUtils::joinPaths($this->config->getSubmittyPath(), "courses", $semester, $course);
             $course_json_path = FileUtils::joinPaths($course_path, "config", "config.json");
-            if (file_exists($course_json_path) && is_readable($course_json_path)) {
+            // The term and course must be the names of folders, and not paths to a config file somewhere else
+            $is_folder_name = function (string $name): bool {
+                return !str_contains($name, "/") && $name !== "." && $name !== "..";
+            };
+            if ($is_folder_name($semester) && $is_folder_name($course) && file_exists($course_json_path) && is_readable($course_json_path)) {
                 $this->config->loadCourseJson($semester, $course, $course_json_path);
             }
             else {
