@@ -944,10 +944,8 @@ function downloadCourseMaterialZip(id) {
 }
 
 function checkColorActivated() {
-    // eslint-disable-next-line no-undef
-    pos = 0;
-    // eslint-disable-next-line no-undef
-    seq = '&&((%\'%\'BA\r';
+    let pos = 0;
+    const seq = '&&((%\'%\'BA\r';
     const rainbow_mode = JSON.parse(localStorage.getItem('rainbow-mode'));
 
     function inject() {
@@ -971,17 +969,11 @@ function checkColorActivated() {
     }
 
     $(document.body).keyup((e) => {
-        // eslint-disable-next-line no-undef
         pos = seq.charCodeAt(pos) === e.keyCode ? pos + 1 : 0;
-        // eslint-disable-next-line no-undef
         if (pos === seq.length) {
-            // eslint-disable-next-line no-undef
-            flag = JSON.parse(localStorage.getItem('rainbow-mode')) === true;
-            // eslint-disable-next-line no-undef
+            const flag = JSON.parse(localStorage.getItem('rainbow-mode')) === true;
             localStorage.setItem('rainbow-mode', !flag);
-            // eslint-disable-next-line no-undef
             toggle(!flag);
-            // eslint-disable-next-line no-undef
             pos = 0;
         }
     });
