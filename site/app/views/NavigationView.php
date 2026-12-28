@@ -661,7 +661,7 @@ class NavigationView extends AbstractView {
                 ]);
             }
             if (!$this->core->getUser()->accessGrading() && $gradeable->hasPeerComponent()) {
-                 $peer_percent = $gradeable->getAssignedPeerGradingProgress($this->core->getUser());
+                $peer_percent = $gradeable->getAssignedPeerGradingProgress($this->core->getUser());
                 if (!is_nan($peer_percent)) {
                     $peer_progress = $peer_percent * 100;
                 }
@@ -769,7 +769,7 @@ class NavigationView extends AbstractView {
                         }
                     }
 
-                //Give the TAs a progress bar too
+                    //Give the TAs a progress bar too
                     if (!is_nan($TA_percent)) {
                         $progress = $TA_percent * 100;
                     }
