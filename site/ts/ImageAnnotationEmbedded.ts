@@ -532,7 +532,9 @@ function setupAnnotationEditor(): void {
             }
             if (annotationManager.awaitingDeferredRestore) {
                 annotationManager.awaitingDeferredRestore = false;
-                restoreLastTool();
+                if (!annotationManager.eraserMode) {
+                    restoreLastTool();
+                }
                 return;
             }
             annotationManager.currentAnnotations = markerArea.getState();
@@ -690,25 +692,53 @@ function saveAnnotations(
     dispatchSaveRequest(request);
 }
 
-function flushPendingAnnotations(): Promise<boolean> {
-    clearAutoSaveTimer();
-    if (!annotationManager.gradeableId) {
-        return Promise.resolve(true);
+async function flushPendingAnnotations(): Promise<boolean> {
+    while (true) {
+        clearAutoSaveTimer();
+        const keysToWait = new Set<string>();
+        inFlightSaveByKey.forEach((_req, key) => keysToWait.add(key));
+        queuedSaveByKey.forEach((_req, key) => keysToWait.add(key));
+        failedSavesByKey.forEach((_req, key) => keysToWait.add(key));
+
+        if (annotationManager.gradeableId) {
+            const currentKey = getCurrentImageKey();
+            if (annotationManager.hasUnsavedChanges) {
+                saveAnnotations('Annotations saved successfully!', { isAutosave: false });
+                keysToWait.add(currentKey);
+            }
+            else if (annotationManager.hasUnconfirmedAutosave) {
+                // Finalize accepted draft autosaves so viewed state is updated when leaving the image
+                saveAnnotations('Annotations saved successfully!', { isAutosave: false });
+                keysToWait.add(currentKey);
+            }
+        }
+
+        // Retry retained failed writes for ALL images (not just the currently displayed one)
+        for (const [key, failedRequest] of Array.from(failedSavesByKey.entries())) {
+            if (!hasPendingOrInFlightSave(key)) {
+                failedSavesByKey.delete(key);
+                dispatchSaveRequest(failedRequest);
+            }
+            keysToWait.add(key);
+        }
+
+        if (keysToWait.size === 0) {
+            return true;
+        }
+
+        const results = await Promise.all(Array.from(keysToWait, (key) => waitForImageSaves(key)));
+        const allSucceeded = results.every(Boolean);
+        if (!allSucceeded) {
+            return false;
+        }
+
+        // Re-loop if the grader added new edits while waiting for the previous flush
+        const stillDirty = Boolean(annotationManager.gradeableId && (annotationManager.hasUnsavedChanges || annotationManager.hasUnconfirmedAutosave));
+        const stillPending = inFlightSaveByKey.size > 0 || queuedSaveByKey.size > 0 || failedSavesByKey.size > 0;
+        if (!stillDirty && !stillPending) {
+            return true;
+        }
     }
-    const imageKey = getCurrentImageKey();
-    if (annotationManager.hasUnsavedChanges) {
-        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
-    }
-    else if (failedSavesByKey.has(imageKey) && !hasPendingOrInFlightSave(imageKey)) {
-        const failedRequest = failedSavesByKey.get(imageKey)!;
-        failedSavesByKey.delete(imageKey);
-        dispatchSaveRequest(failedRequest);
-    }
-    else if (annotationManager.hasUnconfirmedAutosave) {
-        // Finalize accepted draft autosaves so viewed state is updated when leaving the image
-        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
-    }
-    return waitForImageSaves(imageKey);
 }
 
 function clearAnnotations(): void {
@@ -765,13 +795,17 @@ async function downloadImage(): Promise<void> {
 
 // Todo: If we get rid of our global variable, we can also probably refactor this and move some of it to ta-grading.ts
 function cleanupAnnotationEditor(): void {
-    // Flush any pending edit into the serialized queue before tearing down
+    // Flush any pending edit or finalize accepted draft autosave before switching files
     if (annotationManager.hasUnsavedChanges && annotationManager.gradeableId) {
-        saveAnnotations('Annotations saved successfully!', { isAutosave: true });
+        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
+    }
+    else if (annotationManager.hasUnconfirmedAutosave && annotationManager.gradeableId) {
+        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
     }
     clearAutoSaveTimer();
     annotationManager.hasUnsavedChanges = false;
     annotationManager.hasSessionSavedChanges = false;
+    annotationManager.hasUnconfirmedAutosave = false;
     annotationManager.awaitingDeferredRestore = false;
 
     // Clear the global annotation editor reference

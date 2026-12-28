@@ -27,6 +27,7 @@ function addImage({ width = 200, height = 100, loaded = true, panel = 'file-cont
 }
 
 beforeEach(() => {
+    global.$.ajax = jest.fn((opts) => opts?.success?.({ status: 'success' }));
     window.cleanupAnnotationEditor();
     document.body.replaceChildren();
     for (const id of ['file-content', 'notebook-file-content', 'file-zoom-display', 'annotation-status']) {
@@ -559,7 +560,7 @@ test('queues a rollback save when Don\'t save is chosen while an autosave is sti
     jest.useRealTimers();
 });
 
-test('retains failed save snapshot and recovers it when reopening the same image', () => {
+test('retains failed save snapshot and recovers it when reopening the same image', async () => {
     const { editors } = setupAnnotationDOM();
     global.$.ajax = jest.fn((opts) => opts.error?.({}, 'error', 'Network down'));
 
@@ -578,6 +579,10 @@ test('retains failed save snapshot and recovers it when reopening the same image
     window.initImageAnnotation('hw1', 'studentRetry', 'instructor', 'page1.png', '/tmp/r.png', 'tok', false, {});
     const reopened = editors[editors.length - 1];
     expect(reopened.restoreState).toHaveBeenCalledWith(expect.objectContaining({ markers: unsaved.markers }));
+
+    // Clear retained queue state for subsequent tests
+    global.$.ajax = jest.fn((opts) => opts.success?.({ status: 'success' }));
+    await window.flushPendingAnnotations();
 });
 
 test('reopens a hidden editor before enabling eraser mode', () => {
@@ -663,7 +668,8 @@ test('waits for deferred empty-state restore before tracking edits', () => {
 test('preserves null snapshot from a retained Clear All operation when reopening the image', () => {
     const serverState = { width: 1000, height: 500, markers: [{ id: 's1', typeName: 'FrameMarker' }] };
     const { editors } = setupAnnotationDOM();
-    global.$.ajax = jest.fn(() => {});
+    const pendingAjax = [];
+    global.$.ajax = jest.fn((opts) => pendingAjax.push(opts));
     jest.spyOn(window, 'confirm').mockReturnValue(true);
 
     window.initImageAnnotation('hw1', 'studentClearRetain', 'instructor', 'page1.png', '/tmp/cr.png', 'tok', false, {
@@ -681,6 +687,9 @@ test('preserves null snapshot from a retained Clear All operation when reopening
     window.addAnnotations();
     const reopened = editors[editors.length - 1];
     expect(reopened.restoreState).not.toHaveBeenCalledWith(expect.objectContaining({ markers: serverState.markers }));
+
+    // Settle the in-flight mock request so subsequent tests start with a clean queue
+    pendingAjax[0].success?.({ status: 'success' });
 });
 
 test('resumes autosave when the Save / Don\'t save confirmation is dismissed with Escape', () => {

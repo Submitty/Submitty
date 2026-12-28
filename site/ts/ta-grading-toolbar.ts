@@ -12,35 +12,46 @@ function waitForAllAjaxToComplete(callback: { (): void }) {
     checkAjax();
 }
 
+function navigateAfterSaves(windowLocation: string, actionLabel: string) {
+    if (getGradeableId() === '') {
+        window.location.href = windowLocation;
+        return;
+    }
+
+    const flushPromise = typeof window.flushPendingAnnotations === 'function'
+        ? window.flushPendingAnnotations()
+        : Promise.resolve(true);
+
+    void Promise.allSettled([closeAllComponents(true), flushPromise]).then(async ([componentResult, flushResult]) => {
+        if (componentResult.status === 'rejected') {
+            if (!confirm(`Could not save open component, ${actionLabel} anyway?`)) {
+                return;
+            }
+        }
+
+        const annotationsOk = flushResult.status === 'fulfilled' && flushResult.value;
+        if (!annotationsOk) {
+            if (!confirm(`Could not save image annotations, ${actionLabel} anyway?`)) {
+                return;
+            }
+        }
+        else if (typeof window.flushPendingAnnotations === 'function') {
+            // Re-drain in case new annotation edits were made while awaiting saves or dialogs
+            const finalOk = await window.flushPendingAnnotations();
+            if (!finalOk && !confirm(`Could not save image annotations, ${actionLabel} anyway?`)) {
+                return;
+            }
+        }
+
+        waitForAllAjaxToComplete(() => {
+            window.location.href = windowLocation;
+        });
+    });
+}
+
 export function gotoMainPage() {
     const window_location = $('#main-page')[0].dataset.href!;
-
-    if (getGradeableId() !== '') {
-        const flushPromise = typeof window.flushPendingAnnotations === 'function'
-            ? window.flushPendingAnnotations()
-            : Promise.resolve(true);
-        Promise.all([closeAllComponents(true), flushPromise])
-            .then(([, annotationsSaved]) => {
-                if (!annotationsSaved && !confirm('Could not save image annotations, go to main page anyway?')) {
-                    return;
-                }
-                waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
-                });
-            })
-            .catch(() => {
-                if (
-                    confirm(
-                        'Could not save open component, go to main page anyway?',
-                    )
-                ) {
-                    window.location.href = window_location;
-                }
-            });
-    }
-    else {
-        window.location.href = window_location;
-    }
+    navigateAfterSaves(window_location, 'go to main page');
 };
 
 export function gotoPrevStudent() {
@@ -98,32 +109,7 @@ export function gotoPrevStudent() {
         window_location += '&navigate_assigned_students_only=false';
     }
 
-    if (getGradeableId() !== '') {
-        const flushPromise = typeof window.flushPendingAnnotations === 'function'
-            ? window.flushPendingAnnotations()
-            : Promise.resolve(true);
-        Promise.all([closeAllComponents(true), flushPromise])
-            .then(([, annotationsSaved]) => {
-                if (!annotationsSaved && !confirm('Could not save image annotations, change student anyway?')) {
-                    return;
-                }
-                waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
-                });
-            })
-            .catch(() => {
-                if (
-                    confirm(
-                        'Could not save open component, change student anyway?',
-                    )
-                ) {
-                    window.location.href = window_location;
-                }
-            });
-    }
-    else {
-        window.location.href = window_location;
-    }
+    navigateAfterSaves(window_location, 'change student');
 };
 
 export function gotoNextStudent() {
@@ -181,30 +167,5 @@ export function gotoNextStudent() {
         window_location += '&navigate_assigned_students_only=false';
     }
 
-    if (getGradeableId() !== '') {
-        const flushPromise = typeof window.flushPendingAnnotations === 'function'
-            ? window.flushPendingAnnotations()
-            : Promise.resolve(true);
-        Promise.all([closeAllComponents(true), flushPromise])
-            .then(([, annotationsSaved]) => {
-                if (!annotationsSaved && !confirm('Could not save image annotations, change student anyway?')) {
-                    return;
-                }
-                waitForAllAjaxToComplete(() => {
-                    window.location.href = window_location;
-                });
-            })
-            .catch(() => {
-                if (
-                    confirm(
-                        'Could not save open component, change student anyway?',
-                    )
-                ) {
-                    window.location.href = window_location;
-                }
-            });
-    }
-    else {
-        window.location.href = window_location;
-    }
+    navigateAfterSaves(window_location, 'change student');
 }
