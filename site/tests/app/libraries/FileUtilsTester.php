@@ -797,6 +797,7 @@ STRING;
 
     public function testvalidateUploadedFilesEmptyFileWithoutWarning() {
         FileUtils::createDir($this->path);
+        unset($_FILES["files1"]);
         $this->buildFakeFile('empty.txt', 1, 0, 0);
 
         set_error_handler(static function (int $severity, string $message): never {
