@@ -929,8 +929,16 @@ class Access {
         //To array of [type, value]
         $subparts = array_combine($subpart_types, $subpart_values);
 
-        if (is_link($path)) {
-            return false;
+        //Refuse a symlink at any level below the base: a linked folder could lead outside it or to another submitter's files
+        $current = $info["base"];
+        foreach (explode("/", $relative_path) as $part) {
+            if ($part === "") {
+                continue;
+            }
+            $current .= "/" . $part;
+            if (is_link($current)) {
+                return false;
+            }
         }
 
         //So we can extract parameters from the path
