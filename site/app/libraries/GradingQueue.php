@@ -114,7 +114,7 @@ class GradingQueue {
     /**
      * Loads the queue if it hasn't already been loaded yet
      */
-    private function ensureLoadedQueue() {
+    private function ensureLoadedQueue(): void {
         if ($this->queue_files === null) {
             $this->reloadQueue();
         }

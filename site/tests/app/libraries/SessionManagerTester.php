@@ -13,7 +13,7 @@ use tests\BaseUnitTest;
 class SessionManagerTester extends BaseUnitTest {
     private $browser_info = ['browser' => 'Browser', 'version' => '1.0', 'platform' => 'OS'];
 
-    private function getRepoOnce($core, $repo) {
+    private function getRepoOnce($core, $repo): void {
         $core->getSubmittyEntityManager()
             ->expects($this->once())
             ->method('getRepository')

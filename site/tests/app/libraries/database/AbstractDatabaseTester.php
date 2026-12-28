@@ -16,7 +16,7 @@ class AbstractDatabaseTester extends \PHPUnit\Framework\TestCase {
         ["INSERT INTO test VALUES (?, ?)", [2, 'b']]
     ];
 
-    private function setupDatabase(AbstractDatabase $database) {
+    private function setupDatabase(AbstractDatabase $database): void {
         if ($database->isConnected()) {
             foreach ($this->queries as $query) {
                 $database->query($query[0], $query[1]);
