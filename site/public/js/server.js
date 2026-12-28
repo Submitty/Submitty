@@ -8,7 +8,7 @@
    removeMessagePopup validateHtml togglePageDetails copyToClipboard downloadCSV setFolderRelease
    newEditCourseMaterialsForm newEditCourseMaterialsFolderForm newUploadCourseMaterialsForm newUploadBanner newUploadImagesForm
    newOverwriteCourseMaterialForm newDeleteCourseMaterialForm displayCloseSubmissionsWarning newDeleteGradeableForm
-   markAllViewed closePopup submitPostForm */
+   markAllViewed closePopup submitPostForm updateBadgeDOM */
 /* global csrfToken my_window:writable file_path:writable updateBulkProgress icon:writable detectColorScheme
    createArray readPrevious disableFullUpdate registerSelect2Widget, displayErrorMessage, displaySuccessMessage, displayWarningMessage */
 /// /////////Begin: Removed redundant link in breadcrumbs////////////////////////
@@ -1647,6 +1647,35 @@ function toggleSidebar() {
     const shown = sidebar.hasClass('collapsed');
     Cookies.set('collapse_sidebar', !shown, { path: '/' });
     sidebar.toggleClass('collapsed', !shown);
+}
+
+/**
+ * Creates, updates or removes notification badges in the desktop/mobile sidebars and menu button.
+ *
+ * @param {number} count - The current number of unseen notifications.
+ */
+function updateBadgeDOM(count) {
+    const containers = document.querySelectorAll(
+        '#nav-sidebar-notifications, #mobile-nav-sidebar-notifications, #menu-button',
+    );
+    containers.forEach((container) => {
+        let badge = container.querySelector('.notification-badge');
+        if (count <= 0) {
+            badge?.remove();
+            return;
+        }
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'notification-badge';
+            if (container.id !== 'menu-button') {
+                badge.dataset.testid = container.id.startsWith('mobile-')
+                    ? 'mobile-sidebar-notification-badge'
+                    : 'sidebar-notification-badge';
+            }
+            container.appendChild(badge);
+        }
+        badge.textContent = String(count);
+    });
 }
 
 $(document).ready(() => {

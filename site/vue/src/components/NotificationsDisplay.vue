@@ -16,9 +16,16 @@ const props = defineProps<{
     course: boolean;
 }>();
 
-const showPopup = ref(false);
+const emit = defineEmits<{
+    'badge-count-change': [count: number];
+}>();
+
 const showUnseenOnly = ref(true);
-const localUnseenCount = ref(props.unseenCount);
+const pending = ref(false);
+const initialUnseenCount = props.unseenCount >= 0
+    ? props.unseenCount
+    : props.notifications.filter((n) => !n.seen).length;
+const localUnseenCount = ref(initialUnseenCount);
 
 // Preference is the same between course and home pages
 onMounted(() => {
@@ -58,69 +65,84 @@ const visibleNotifications = computed(() =>
 
 function markSeen() {
     // Course Page
-    if (props.course) {
+    if (props.course && !pending.value) {
+        pending.value = true;
         $.ajax({
             url: buildCourseUrl(['notifications', 'seen']),
             type: 'POST',
             data: {
                 csrf_token: window.csrfToken,
             },
-            success: function () {
+            dataType: 'json',
+            success: function (response: { status: string; data: { unseen_count: number } }) {
+                const remaining = response?.data?.unseen_count;
+                if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
+                    // Read back the saved state without repeating the write.
+                    window.location.reload();
+                    return;
+                }
                 for (const n of localNotifications.value) {
                     if (!n.seen) {
                         n.seen = true;
                     }
                 }
+                localUnseenCount.value = remaining;
+                emit('badge-count-change', localUnseenCount.value);
             },
-            error: function (err) {
-                console.error(err);
+            error: function (xhr, status) {
+                if (xhr.status >= 500 || status === 'parsererror') {
+                    window.location.reload();
+                }
+                else {
+                    console.error(xhr);
+                }
+            },
+            complete: function () {
+                pending.value = false;
             },
         });
     }
-    // Home Page
-    else {
-        showPopup.value = true;
+}
+
+function markIndividualSeen(notification: Notification, unseenCount: number) {
+    if (!notification.seen) {
+        notification.seen = true;
+        localUnseenCount.value = unseenCount;
+        emit('badge-count-change', unseenCount);
     }
 }
 
-function goToNotificationSettings() {
-    window.location.href = buildCourseUrl(['notifications', 'settings']);
-}
-
-// mark notification as seen without reloading
-function markIndividualSeen({ id, course }: { id: number; course: string }) {
+function markAllSeen(courses: { term: string; course: string }[], unseenCount: number) {
     for (const n of localNotifications.value) {
-        if (n.id === id && n.course === course) {
+        if (courses.some(({ term, course }) => term === n.term && course === n.course)) {
             n.seen = true;
-            localUnseenCount.value--;
-            break;
         }
     }
-}
-
-// mark specified course notifications as seen without reloading
-function markAllSeen(courses: Record<string, unknown>[]) {
-    for (const { term, course, count } of courses) {
-        localUnseenCount.value = localUnseenCount.value - Number(count);
-        for (const n of localNotifications.value) {
-            if (n.term === term && n.course === course) {
-                n.seen = true;
-            }
-        }
-    }
+    localUnseenCount.value = unseenCount;
+    emit('badge-count-change', unseenCount);
 }
 
 </script>
 <template>
-  <div>
-    <div class="notifications-header-container">
-      <h1 class="notifications-header">
+  <div data-testid="notifications-display">
+    <div
+      class="notifications-header-container"
+      data-testid="notifications-header-container"
+    >
+      <h1
+        class="notifications-header"
+        data-testid="notifications-header"
+      >
         Notifications
       </h1>
-      <div class="notifications-actions">
+      <div
+        class="notifications-actions"
+        data-testid="notifications-actions"
+      >
         <button
           v-if="notifications.length !== 0"
           class="btn btn-default"
+          data-testid="toggle-unseen-button"
           @click="toggleUnseenOnly"
         >
           {{ showUnseenOnly ? 'Show All' : 'Show Unseen Only' }}
@@ -128,28 +150,33 @@ function markAllSeen(courses: Record<string, unknown>[]) {
         <button
           v-if="notifications.length !== 0 && props.course"
           class="btn btn-primary"
+          data-testid="mark-seen-button"
+          :disabled="pending"
           @click="markSeen"
         >
           Mark as seen
         </button>
         <MarkSeenPopup
           v-if="notifications.length !== 0 && !props.course"
-          @mark-all="({ courses }) => markAllSeen(courses)"
+          :pending="pending"
+          @pending-change="pending = $event"
+          @mark-all="markAllSeen($event.courses, $event.unseenCount)"
         />
-        <button
+        <a
           v-if="props.course"
           class="btn btn-primary"
           data-testid="notification-settings-button"
-          @click="goToNotificationSettings"
+          :href="buildCourseUrl(['notifications', 'settings'])"
         >
           Settings
-        </button>
+        </a>
       </div>
     </div>
     <p
       v-if="localNotifications.length === 0"
       id="no-recent-notifications"
       class="no-recent"
+      data-testid="no-notifications-message"
     >
       No notifications to view.
     </p>
@@ -157,19 +184,23 @@ function markAllSeen(courses: Record<string, unknown>[]) {
       v-if="visibleNotifications.length === 0 && localNotifications.length > 0 && localUnseenCount <= 0"
       id="no-recent-notifications"
       class="no-recent"
+      data-testid="no-unseen-notifications-message"
     >
       No unseen notifications.
     </p>
     <div
       v-for="n in visibleNotifications"
-      :key="n.id"
+      :key="[n.term, n.course, n.id].join(':')"
       class="notification"
       :class="{ unseen: !n.seen }"
+      data-testid="notification-item-wrapper"
     >
       <SingleNotification
         :notification="n"
         :course="props.course"
-        @mark-individual="({ id, course }) => markIndividualSeen({ id, course })"
+        :pending="pending"
+        @pending-change="pending = $event"
+        @mark-individual="markIndividualSeen(n, $event.unseenCount)"
       />
     </div>
     <div
@@ -179,13 +210,15 @@ function markAllSeen(courses: Record<string, unknown>[]) {
       <p
         v-if="visibleNotifications.length >= 10 && localUnseenCount >= 11"
         class="unseen-count-p"
+        data-testid="additional-unseen-message"
       >
         You have <span class="unseen-count">{{ localUnseenCount - 10 }}</span> additional unseen notification<span v-if="localUnseenCount > 11">s</span>.
       </p>
       <!-- Unseen notifications that will not reach the front-end -->
       <p
-        v-if="visibleNotifications.length < 10 && localUnseenCount > 0 && localNotifications.length > 10 && (localUnseenCount - visibleNotifications.length) > 0"
+        v-if="visibleNotifications.length < 10 && localUnseenCount > 0 && (localUnseenCount - visibleNotifications.length) > 0"
         class="unseen-count-p"
+        data-testid="older-unseen-message"
       >
         You have <span class="unseen-count">{{ localUnseenCount - visibleNotifications.length }}</span> older unseen notification<span v-if="localUnseenCount > 1">s</span> in your course notifications not displayed here.
       </p>

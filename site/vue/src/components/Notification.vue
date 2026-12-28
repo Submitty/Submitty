@@ -5,10 +5,12 @@ import { buildUrl, buildCourseUrl } from '../../../ts/utils/server';
 const props = defineProps<{
     notification: Notification;
     course: boolean;
+    pending?: boolean;
 }>();
 
 const emit = defineEmits<{
-    'mark-individual': [payload: { id: number; course: string }];
+    'mark-individual': [payload: { id: number; course: string; unseenCount: number }];
+    'pending-change': [pending: boolean];
 }>();
 
 function goToCourseNotifications(course: string) {
@@ -30,42 +32,42 @@ function goToCourseNotifications(course: string) {
 }
 
 function markSeen(course: string, id: number) {
-    // Course Page
-    if (props.course) {
-        $.ajax({
-            url: buildCourseUrl(['notifications', 'mark_seen']),
-            type: 'POST',
-            data: {
-                course: course,
-                notification_id: id,
-                csrf_token: window.csrfToken,
-            },
-            success: function () {
-                emit('mark-individual', { id, course });
-            },
-            error: function (err) {
-                console.error(err);
-            },
-        });
+    if (props.pending) {
+        return;
     }
-    // Home Page
-    else {
-        $.ajax({
-            url: buildUrl(['home', 'mark_seen']),
-            type: 'POST',
-            data: {
-                course: course,
-                notification_id: id,
-                csrf_token: window.csrfToken,
-            },
-            success: function () {
-                emit('mark-individual', { id, course });
-            },
-            error: function (err) {
-                console.error(err);
-            },
-        });
-    }
+    emit('pending-change', true);
+    $.ajax({
+        url: props.course
+            ? buildCourseUrl(['notifications', 'mark_seen'])
+            : buildUrl(['home', 'mark_seen']),
+        type: 'POST',
+        data: {
+            course,
+            term: props.notification.term,
+            notification_id: id,
+            csrf_token: window.csrfToken,
+        },
+        dataType: 'json',
+        success: function (response: { status: string; data: { unseen_count: number } }) {
+            const remaining = response?.data?.unseen_count;
+            if (response?.status !== 'success' || !Number.isInteger(remaining) || remaining < 0) {
+                window.location.reload();
+                return;
+            }
+            emit('mark-individual', { id, course, unseenCount: remaining });
+        },
+        error: function (xhr, status) {
+            if (xhr.status >= 500 || status === 'parsererror') {
+                window.location.reload();
+            }
+            else {
+                console.error(xhr);
+            }
+        },
+        complete: function () {
+            emit('pending-change', false);
+        },
+    });
 }
 </script>
 <template>
@@ -74,42 +76,58 @@ function markSeen(course: string, id: number) {
     tabindex="0"
     class="notification"
     :class="{ unseen: !notification.seen }"
+    data-testid="notification-item"
   >
     <a
       class="main-notification-content"
+      data-testid="notification-link"
       :href="props.notification.url"
     >
       <i
         v-if="notification.component === 'forum'"
         class="fas fa-comments notification-type"
+        data-testid="notification-icon-forum"
         title="Forum"
       />
       <i
         v-else-if="notification.component === 'grading'"
         class="fas fa-star notification-type"
+        data-testid="notification-icon-grading"
         title="Gradeable"
       />
       <i
         v-else-if="notification.component === 'team'"
         class="fas fa-users notification-type"
+        data-testid="notification-icon-team"
         title="Team Action"
       />
       <i
         v-else-if="notification.component === 'student'"
         class="fas fa-hand-paper notification-type"
+        data-testid="notification-icon-student"
         title="Grade Inquiry"
       />
 
-      <div class="notification-content">
-        <p class="notification-text">
+      <div
+        class="notification-content"
+        data-testid="notification-content"
+      >
+        <p
+          class="notification-text"
+          data-testid="notification-text"
+        >
           {{ notification.content }}
         </p>
-        <div class="notification-time">
+        <div
+          class="notification-time"
+          data-testid="notification-time"
+        >
           <span
             v-if="!course"
           >
             <span
               class="course-notification-link"
+              data-testid="course-notification-link"
               title="Go to notifications"
               @click.stop.prevent="goToCourseNotifications(notification.course)"
             >
@@ -124,12 +142,17 @@ function markSeen(course: string, id: number) {
     <button
       v-if="!notification.seen"
       class="notification-seen"
+      data-testid="notification-seen-button"
+      :disabled="pending"
       title="Mark as seen"
       aria-label="Mark as seen"
       @click.stop.prevent="markSeen(notification.course, Number(notification.id))"
       @keydown.enter.stop.prevent="markSeen(notification.course, Number(notification.id))"
     >
-      <i class="far fa-envelope-open notification-seen-icon" />
+      <i
+        class="far fa-envelope-open notification-seen-icon"
+        data-testid="notification-seen-icon"
+      />
     </button>
   </div>
 </template>
