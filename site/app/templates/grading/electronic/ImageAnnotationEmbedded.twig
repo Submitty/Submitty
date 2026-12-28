@@ -39,8 +39,8 @@
             </div>
         {% endif %}
 
-            <img id="annotatable-image" 
-                src="{{ display_file_url }}?dir={{ directory }}&file={{ filename | url_encode }}&path={{ file_path | url_encode }}&ta_grading=true&gradeable_id={{ gradeable_id }}" 
+            <img id="annotatable-image"
+                src="{% if image_url is not null %}{{ image_url }}{% else %}{{ display_file_url }}?dir={{ directory }}&file={{ filename | url_encode }}&path={{ file_path | url_encode }}&ta_grading=true&gradeable_id={{ gradeable_id }}{% endif %}"
                 alt="{{ filename }}" />
 
         </div>

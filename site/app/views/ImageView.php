@@ -17,7 +17,8 @@ class ImageView extends AbstractView {
         ?string $download_path,
         array $annotation_jsons,
         bool $is_student,
-        bool $is_peer_grader = false
+        bool $is_peer_grader = false,
+        ?string $image_url = null
     ): void {
         $this->core->getOutput()->useFooter(false);
         $this->core->getOutput()->useHeader(false);
@@ -35,7 +36,8 @@ class ImageView extends AbstractView {
             'can_download' => !$is_peer_grader,
             'is_peer_grader' => $is_peer_grader, // temporary, see ImageAnnotationEmbedded.twig
             'display_file_url' => $display_file_url,
-            'directory' => $this->getDirectoryFromPath($file_path),
+            'image_url' => $image_url,
+            'directory' => $image_url === null ? $this->getDirectoryFromPath($file_path) : 'submissions_processed',
             'csrfToken' => $this->core->getCsrfToken(),
             'anon_path' => $anon_path,
             'download_path' => $download_path

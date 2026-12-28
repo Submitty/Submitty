@@ -4,10 +4,18 @@ import hashlib
 import io
 import time
 import json
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import List, Sequence, Dict
 
 import fitz  # PyMuPDF
 from PIL import ImageDraw, Image
+
+MAX_ANNOTATION_PAGES = 100
+MAX_ANNOTATION_BYTES = 128 * 1024 * 1024
+ANNOTATION_TIMEOUT_SECONDS = 45
 
 
 class Redaction:
@@ -84,6 +92,57 @@ def get_file_hash(pdf_file_path: str, redactions: List["Redaction"]) -> str:
     return hasher.hexdigest()
 
 
+def render_page(page: fitz.Page, scale: float = 2.0) -> Image.Image:
+    """Render a PDF page at the given scale for annotation."""
+    pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale))
+    return Image.open(io.BytesIO(pixmap.tobytes("ppm")))
+
+
+def _write_annotation_pages(pdf_path: Path, pages_dir: Path) -> None:
+    total_bytes = 0
+    with fitz.open(pdf_path) as document:
+        if not document.is_pdf or document.needs_pass or not document.page_count:
+            raise ValueError("Expected a non-empty PDF that can be opened without a password")
+        if document.page_count > MAX_ANNOTATION_PAGES:
+            raise ValueError("PDF exceeds the annotation page limit")
+
+        page_number_width = len(str(document.page_count))
+        for page in document:
+            # Cap the dimensions of unusually large pages to limit memory use.
+            scale = min(2.0, 4096 / max(page.rect.width, page.rect.height, 1))
+            filename = f"page-{page.number + 1:0{page_number_width}d}.jpg"
+            with render_page(page, scale) as image, io.BytesIO() as jpeg:
+                image.save(jpeg, "JPEG", quality=85, optimize=True)
+                total_bytes += jpeg.tell()
+                if total_bytes > MAX_ANNOTATION_BYTES:
+                    raise ValueError("PDF exceeds the annotation image size limit")
+                (pages_dir / filename).write_bytes(jpeg.getvalue())
+
+
+def render_annotation_pages(pdf_path: Path, output_dir: Path, staging_dir: Path) -> None:
+    """Publish one submitted PDF's page images together once conversion is complete."""
+    if output_dir.is_dir():
+        return
+
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".pdf-annotation-", dir=staging_dir) as temp_dir:
+        pages_dir = Path(temp_dir, "pages")
+        pages_dir.mkdir(mode=0o750)
+        # A subprocess lets the worker stop a render even while it is inside MuPDF.
+        subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), str(pdf_path), str(pages_dir)],
+            check=True,
+            timeout=ANNOTATION_TIMEOUT_SECONDS,
+        )
+
+        # Another job may have published the same complete set while this job rendered it.
+        try:
+            pages_dir.rename(output_dir)
+        except OSError:
+            if not output_dir.is_dir():
+                raise
+
+
 def main(pdf_file_path: str, output_dir: str, redactions: List[Redaction]):
     start_time = time.time()
 
@@ -128,15 +187,7 @@ def main(pdf_file_path: str, output_dir: str, redactions: List[Redaction]):
                 + ".jpg",
             )
 
-            # Get page and render to image
-            page = pdf_document[page_number]
-            # Render at higher DPI for better quality
-            mat = fitz.Matrix(2.0, 2.0)  # 2x zoom
-            pix = page.get_pixmap(matrix=mat)
-
-            # Convert to PIL Image
-            img_data = pix.tobytes("ppm")
-            img = Image.open(io.BytesIO(img_data))
+            img = render_page(pdf_document[page_number])
 
             # Apply redactions only if this page has them
             if (page_number + 1) in redactions_by_page:
@@ -160,3 +211,7 @@ def main(pdf_file_path: str, output_dir: str, redactions: List[Redaction]):
         print(msg)
         traceback.print_exc()
         pass
+
+
+if __name__ == "__main__":
+    _write_annotation_pages(Path(sys.argv[1]), Path(sys.argv[2]))

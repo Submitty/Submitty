@@ -14,6 +14,7 @@ where the job is the name of a class within submitty_daemon_jobs.submitty_daemon
 import json
 import os
 import time
+from threading import Lock
 import multiprocessing
 from pathlib import Path
 import pwd
@@ -27,7 +28,7 @@ from . import QUEUE_DIR, DAEMON_USER
 from . import jobs
 
 from watchdog.observers import Observer
-from watchdog.events import FileCreatedEvent, FileSystemEventHandler
+from watchdog.events import FileCreatedEvent, FileDeletedEvent, FileSystemEventHandler
 
 NUMBER_OF_DAEMON_JOBS_WORKERS = 5
 
@@ -60,13 +61,41 @@ class NewFileHandler(FileSystemEventHandler):
         :param multiprocessing.Queue queue:
         """
         self.queue = queue
+        self.enqueued = set()
+        self.lock = Lock()
+
+    def enqueue(self, name):
+        if name.startswith("PROCESSING_"):
+            return
+        with self.lock:
+            if name in self.enqueued:
+                return
+            self.queue.put(name)
+            self.enqueued.add(name)
+        logMessage(f"queue put {name}")
 
     def on_created(self, event):
         logMessage(f"on_created for new file handler {event.src_path}")
         if isinstance(event, FileCreatedEvent):
-            if not Path(event.src_path).name.startswith("PROCESSING_"):
-                self.queue.put(os.path.basename(event.src_path))
-                logMessage(f"queue put {event.src_path}")
+            self.enqueue(os.path.basename(event.src_path))
+
+    def on_deleted(self, event):
+        if isinstance(event, FileDeletedEvent):
+            with self.lock:
+                self.enqueued.discard(os.path.basename(event.src_path))
+
+
+def watch_queue(queue, queue_dir):
+    handler = NewFileHandler(queue)
+    observer = Observer()
+    observer.schedule(handler, str(queue_dir))
+    observer.start()
+    # Some files already exist, and others can arrive while the watcher starts.
+    # A file seen by both the scan and the watcher should reach the workers once.
+    for entry in queue_dir.iterdir():
+        if entry.is_file():
+            handler.enqueue(entry.name)
+    return observer
 
 
 def process_queue(queue):
@@ -183,9 +212,7 @@ def killStaleDaemonJobs():
 
 def main():
     """
-    Main runner function for the daemon process. It sets up our queue for incoming jobs
-    (processing any json files that were saved while the daemon wasn't running), and
-    then kicks off WatchDog to monitor for new files in the queue directory.
+    Recover interrupted jobs, then reconcile pending files with the active watchdog.
     """
     if pwd.getpwuid(os.getuid()).pw_name != DAEMON_USER:
         raise SystemExit("ERROR! This script must be run by the submitty daemon user!")
@@ -197,19 +224,12 @@ def main():
     os.chdir(str(QUEUE_DIR))
 
     queue = multiprocessing.Queue()
-    for entry in QUEUE_DIR.iterdir():
+    for entry in QUEUE_DIR.glob("PROCESSING_*"):
         if entry.is_file():
-            if entry.name.startswith("PROCESSING_"):
-                cleanup_job(entry.name)
-                name = entry.name.split("PROCESSING_")[1]
-            else:
-                name = entry.name
-            queue.put(name)
+            cleanup_job(entry.name)
 
+    observer = watch_queue(queue, QUEUE_DIR)
     logMessage(f"initial queue size {queue.qsize()}")
-    observer = Observer()
-    observer.schedule(NewFileHandler(queue), str(QUEUE_DIR))
-    observer.start()
 
     pool = multiprocessing.Pool(NUMBER_OF_DAEMON_JOBS_WORKERS, process_queue, (queue,))
     try:
