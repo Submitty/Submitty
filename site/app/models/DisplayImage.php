@@ -163,7 +163,7 @@ class DisplayImage extends AbstractModel {
      * @param string $tmp_file_path Path to the temporary location of the file to work with.  This may be the temporary
      *                              path in the $_FILES array or the location of a file after unzipping a zip archive
      * @param string $folder The folder to save to, for example 'system_images' or 'user_images'
-     * @throws BadArgumentException $folder is not a member of self::LEGAL_FOLDERS
+     * @throws BadArgumentException $folder is not a member of self::LEGAL_FOLDERS, $image_extension is not a member of FileUtils::ALLOWED_IMAGE_TYPES, or $tmp_file_path cannot be decoded as an image
      * @throws FileWriteException Unable to write to the image directory
      * @throws \ImagickException
      */
@@ -171,6 +171,12 @@ class DisplayImage extends AbstractModel {
         // Validate folder
         if (!in_array($folder, self::LEGAL_FOLDERS)) {
             throw new BadArgumentException('The $folder parameter must be a member of DisplayImage::LEGAL_FOLDERS.');
+        }
+
+        // Validate image extension
+        $image_extension = strtolower($image_extension);
+        if (!in_array($image_extension, FileUtils::ALLOWED_IMAGE_TYPES, true)) {
+            throw new BadArgumentException('The $image_extension parameter must be a member of FileUtils::ALLOWED_IMAGE_TYPES.');
         }
 
         // Generate the path to the folder where this image should be saved
@@ -194,7 +200,12 @@ class DisplayImage extends AbstractModel {
 
         // Decrease image size while maintaining form factor
         // If bigger image dimension is already smaller then IMG_MAX_DIMENSION don't do any resizing.
-        $imagick = new \Imagick($tmp_file_path);
+        try {
+            $imagick = new \Imagick($tmp_file_path);
+        }
+        catch (\ImagickException $e) {
+            throw new BadArgumentException('The $tmp_file_path parameter must be a valid image file.', 0, $e);
+        }
         self::resizeMaxDimension($imagick, self::IMG_MAX_DIMENSION);
 
         // Save file where the image name is the current time stamp

@@ -155,6 +155,37 @@ class DisplayImageTester extends BaseUnitTest {
         );
     }
 
+    public function testSaveUserImageBadExtension(): void {
+        $this->expectException(BadArgumentException::class);
+        $this->expectExceptionMessage('The $image_extension parameter must be a member of FileUtils::ALLOWED_IMAGE_TYPES.');
+        DisplayImage::saveUserImage(
+            $this->core,
+            self::TEST_USER_NAME,
+            'txt',
+            $this->test_image_path,
+            'system_images'
+        );
+    }
+
+    public function testSaveUserImageBadImage(): void {
+        $this->expectException(BadArgumentException::class);
+        $this->expectExceptionMessage('The $tmp_file_path parameter must be a valid image file.');
+        $bad_image_path = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString() . '.gif');
+        file_put_contents($bad_image_path, 'GIF89a');
+        try {
+            DisplayImage::saveUserImage(
+                $this->core,
+                self::TEST_USER_NAME,
+                'gif',
+                $bad_image_path,
+                'system_images'
+            );
+        }
+        finally {
+            unlink($bad_image_path);
+        }
+    }
+
     public static function saveUserImageProvider(): array {
         $meta = explode('.', self::TEST_IMAGE);
         $file_extension = $meta[1];

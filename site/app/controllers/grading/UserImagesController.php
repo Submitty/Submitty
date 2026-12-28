@@ -3,6 +3,7 @@
 namespace app\controllers\grading;
 
 use app\controllers\AbstractController;
+use app\exceptions\BadArgumentException;
 use app\libraries\FileUtils;
 use app\libraries\response\JsonResponse;
 use app\models\DisplayImage;
@@ -71,10 +72,14 @@ class UserImagesController extends AbstractController {
                     $file_size += FileUtils::getZipSize($uploaded_files[1]["tmp_name"][$j]);
                 }
                 else {
+                    $extension = strtolower(pathinfo($uploaded_files[1]["name"][$j], PATHINFO_EXTENSION));
                     if (FileUtils::isValidFileName($uploaded_files[1]["name"][$j]) === false) {
                         return $this->core->getOutput()->renderResultMessage("Error: You may not use quotes, backslashes or angle brackets in your file name " . $uploaded_files[1]["name"][$j] . ".", false);
                     }
                     elseif (!FileUtils::isValidImage($uploaded_files[1]["tmp_name"][$j])) {
+                        return $this->core->getOutput()->renderResultMessage("Error: " . $uploaded_files[1]['name'][$j] . " is not a valid image file.", false);
+                    }
+                    elseif (!in_array($extension, FileUtils::ALLOWED_IMAGE_TYPES, true)) {
                         return $this->core->getOutput()->renderResultMessage("Error: " . $uploaded_files[1]['name'][$j] . " is not a valid image file.", false);
                     }
                     $uploaded_files[1]["is_zip"][$j] = false;
@@ -104,26 +109,45 @@ class UserImagesController extends AbstractController {
                     $zip = new \ZipArchive();
                     $res = $zip->open($uploaded_files[1]["tmp_name"][$j]);
                     if ($res === true) {
-                        //make tmp folder to store class section images
-                        $upload_img_path_tmp = FileUtils::joinPaths($upload_img_path, "tmp");
-                        $zip->extractTo($upload_img_path_tmp);
+                        //make a unique tmp folder for this request to store class section images,
+                        //so concurrent ZIP uploads do not extract into the same directory
+                        $upload_img_path_tmp = FileUtils::joinPaths($upload_img_path, "tmp_" . Utils::generateRandomString());
+                        try {
+                            if (!$zip->extractTo($upload_img_path_tmp)) {
+                                return $this->core->getOutput()->renderResultMessage("Could not extract zip file.", false);
+                            }
 
-                        $files = FileUtils::getAllFilesTrimSearchPath($upload_img_path_tmp, 0);
+                            $files = FileUtils::getAllFilesTrimSearchPath($upload_img_path_tmp, 0);
 
-                        foreach ($files as $file) {
-                            $meta = pathinfo($file);
-                            $user_id = $meta['filename'];
-                            $extension = $meta['extension'];
+                            foreach ($files as $file) {
+                                $meta = pathinfo($file);
+                                $user_id = $meta['filename'];
+                                $extension = strtolower($meta['extension'] ?? '');
 
-                            // If user is a member of this course then go ahead and save
-                            if (in_array($user_id, $users)) {
-                                DisplayImage::saveUserImage($this->core, $user_id, $extension, $file, 'system_images');
+                                // If user is a member of this course, the file has an allowed
+                                // image extension, and its contents are a valid image, then save it.
+                                // Invalid, extensionless, or undecodable entries are skipped gracefully.
+                                if (
+                                    in_array($user_id, $users)
+                                    && in_array($extension, FileUtils::ALLOWED_IMAGE_TYPES, true)
+                                    && FileUtils::isValidImage($file)
+                                ) {
+                                    try {
+                                        new \Imagick($file);
+                                    }
+                                    catch (\ImagickException $e) {
+                                        // Skip entries that Imagick cannot decode.
+                                        continue;
+                                    }
+                                    DisplayImage::saveUserImage($this->core, $user_id, $extension, $file, 'system_images');
+                                }
                             }
                         }
-
-                        //delete tmp folder
-                        FileUtils::recursiveRmdir($upload_img_path_tmp);
-                        $zip->close();
+                        finally {
+                            //delete tmp folder
+                            FileUtils::recursiveRmdir($upload_img_path_tmp);
+                            $zip->close();
+                        }
                     }
                     else {
                         // If the zip is an invalid zip (say we remove the last character from the zip file
@@ -141,11 +165,16 @@ class UserImagesController extends AbstractController {
 
                         $meta = explode('.', $uploaded_files[1]['name'][$j]);
                         $user_id = $meta[0];
-                        $extension = $meta[1];
+                        $extension = strtolower(pathinfo($uploaded_files[1]['name'][$j], PATHINFO_EXTENSION));
 
                         // If user is a member of this course then go ahead and save
                         if (in_array($user_id, $users)) {
-                            DisplayImage::saveUserImage($this->core, $user_id, $extension, $tmp_path, 'system_images');
+                            try {
+                                DisplayImage::saveUserImage($this->core, $user_id, $extension, $tmp_path, 'system_images');
+                            }
+                            catch (BadArgumentException $e) {
+                                return $this->core->getOutput()->renderResultMessage("Error: " . $uploaded_files[1]['name'][$j] . " is not a valid image file.", false);
+                            }
                         }
                     }
                     else {
