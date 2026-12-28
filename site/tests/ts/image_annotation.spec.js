@@ -226,3 +226,270 @@ test('keeps the image aspect ratio when the panel is wider than the image', () =
     expect(markerView.style.width).toBe('200px');
     expect(markerView.style.height).toBe('100px');
 });
+
+function createMockMarkerArea(initialState = { width: 1000, height: 500, markers: [] }) {
+    let state = JSON.parse(JSON.stringify(initialState));
+    const listeners = new Map();
+    const area = {
+        listeners,
+        getState: jest.fn(() => JSON.parse(JSON.stringify(state))),
+        setState(nextState) {
+            state = JSON.parse(JSON.stringify(nextState));
+        },
+        createMarker: jest.fn(),
+        deleteMarker: jest.fn((markerEditor) => {
+            state.markers = state.markers.filter((m) => m.id !== markerEditor.marker.id);
+            area.dispatch('areastatechange', {});
+        }),
+        switchToSelectMode: jest.fn(),
+        setCurrentEditor: jest.fn(),
+        addEventListener: jest.fn((event, handler) => {
+            if (!listeners.has(event)) {
+                listeners.set(event, []);
+            }
+            listeners.get(event).push(handler);
+        }),
+        dispatch(event, detail) {
+            for (const handler of listeners.get(event) || []) {
+                handler({ detail });
+            }
+        },
+    };
+    return area;
+}
+
+let mockEditors = [];
+
+class MockAnnotationEditor extends HTMLElement {
+    constructor() {
+        super();
+        this.markerArea = createMockMarkerArea();
+        this.settings = { rendererSettings: {} };
+        this.theme = 'light';
+        this.targetImage = null;
+        this.restoreState = jest.fn((s) => {
+            this.markerArea.setState(s);
+        });
+        mockEditors.push(this);
+    }
+}
+
+class MockMarkerView extends HTMLElement {
+    constructor() {
+        super();
+        this.show = jest.fn();
+    }
+}
+
+customElements.define('mock-annotation-editor', MockAnnotationEditor);
+customElements.define('mock-marker-view', MockMarkerView);
+
+function setupAnnotationDOM() {
+    mockEditors = [];
+    const fileContent = document.getElementById('file-content');
+    const container = document.createElement('div');
+    container.className = 'image-annotation-container';
+    const toolbar = document.createElement('div');
+    toolbar.className = 'annotation-toolbar';
+    const eraserBtn = document.createElement('button');
+    eraserBtn.id = 'eraser-tool-btn';
+    eraserBtn.setAttribute('aria-pressed', 'false');
+    toolbar.appendChild(eraserBtn);
+    container.appendChild(toolbar);
+
+    const img = document.createElement('img');
+    img.id = 'annotatable-image';
+    Object.defineProperties(img, {
+        naturalWidth: { configurable: true, value: 1000 },
+        naturalHeight: { configurable: true, value: 500 },
+        complete: { configurable: true, value: true },
+    });
+    container.appendChild(img);
+    fileContent.replaceChildren(container);
+
+    window.markerjsUI = {
+        AnnotationEditor: MockAnnotationEditor,
+    };
+    window.markerjs3 = {
+        MarkerView: MockMarkerView,
+        Renderer: class {
+            rasterize() {
+                return Promise.resolve('data:image/png;base64,fake');
+            }
+        },
+    };
+
+    global.buildCourseUrl = (parts) => `/${parts.join('/')}`;
+    global.$.ajax = jest.fn((opts) => {
+        opts.success?.({ status: 'success' });
+    });
+    jest.spyOn(global.$.fn, 'ready').mockImplementation((fn) => {
+        fn();
+        return global.$(document);
+    });
+
+    return {
+        container,
+        img,
+        eraserBtn,
+        get editors() {
+            return mockEditors;
+        },
+    };
+}
+
+test('mounts annotation editor inline inside .image-annotation-container without covering rubric', () => {
+    const { container, img } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'student1', 'instructor', 'page1.png', '/tmp/page1.png', 'tok', false, {});
+    window.addAnnotations();
+
+    const wrapper = document.getElementById('global-annotation-editor-wrapper');
+    expect(wrapper).not.toBeNull();
+    expect(wrapper.parentElement).toBe(container);
+    expect(img.style.display).toBe('none');
+
+    window.cleanupAnnotationEditor();
+    expect(img.style.display).toBe('');
+});
+
+test('remembers open state across student navigation and auto-opens for graders only', () => {
+    const { editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'student1', 'instructor', 'page1.png', '/tmp/page1.png', 'tok', false, {});
+    window.addAnnotations();
+    expect(localStorage.getItem('ta-grading-image-annotation-open')).toBe('true');
+
+    // Simulating switching to the next student calls cleanupAnnotationEditor then initImageAnnotation
+    window.cleanupAnnotationEditor();
+    expect(localStorage.getItem('ta-grading-image-annotation-open')).toBe('true');
+
+    setupAnnotationDOM();
+    const prevCount = editors.length;
+    window.initImageAnnotation('hw1', 'student2', 'instructor', 'page1.png', '/tmp/page1.png', 'tok', false, {});
+    expect(document.getElementById('global-annotation-editor-wrapper')).not.toBeNull();
+    expect(prevCount).toBeGreaterThanOrEqual(1);
+
+    // Explicit OK/Close turns off auto-open
+    const editor = document.getElementById('global-annotation-editor');
+    editor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(localStorage.getItem('ta-grading-image-annotation-open')).toBe('false');
+
+    // Students never auto-open
+    localStorage.setItem('ta-grading-image-annotation-open', 'true');
+    setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'student2', 'student2', 'page1.png', '/tmp/page1.png', 'tok', true, {});
+    expect(document.getElementById('global-annotation-editor-wrapper')).toBeNull();
+});
+
+test('remembers last used tool and restores it when opening the editor', () => {
+    const { editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'student1', 'instructor', 'page1.png', '/tmp/page1.png', 'tok', false, {});
+    window.addAnnotations();
+    const firstEditor = editors[editors.length - 1];
+    firstEditor.markerArea.dispatch('markercreating', { markerEditor: { marker: { typeName: 'FreehandMarker' } } });
+    expect(localStorage.getItem('ta-grading-image-annotation-last-tool')).toBe('FreehandMarker');
+
+    // Ignores CustomImageMarker so broken stamps are not restored
+    firstEditor.markerArea.dispatch('markercreating', { markerEditor: { marker: { typeName: 'CustomImageMarker' } } });
+    expect(localStorage.getItem('ta-grading-image-annotation-last-tool')).toBe('FreehandMarker');
+
+    window.cleanupAnnotationEditor();
+    window.addAnnotations();
+    const secondEditor = editors[editors.length - 1];
+    expect(secondEditor.markerArea.createMarker).toHaveBeenCalledWith('FreehandMarker');
+});
+
+test('auto-saves on state change, saves immediately on OK, and discards session edits on Close', () => {
+    jest.useFakeTimers();
+    const initial = { width: 1000, height: 500, markers: [{ id: 'm1', typeName: 'FrameMarker' }] };
+    const { editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'student1', 'instructor', 'page1.png', '/tmp/page1.png', 'tok', false, {
+        instructor: JSON.stringify(initial),
+    });
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    // No save triggered by initial restoreState
+    jest.advanceTimersByTime(1000);
+    expect(global.$.ajax).not.toHaveBeenCalled();
+
+    // Drawing a marker triggers debounced auto-save
+    const updated = { width: 1000, height: 500, markers: [{ id: 'm1', typeName: 'FrameMarker' }, { id: 'm2', typeName: 'FreehandMarker' }] };
+    editor.markerArea.setState(updated);
+    editor.markerArea.dispatch('areastatechange', {});
+    expect(global.$.ajax).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(500);
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(global.$.ajax.mock.calls[0][0].data.annotations).markers).toHaveLength(2);
+
+    // Clicking Close (X) with changes prompts explicitly with Save / Don't save
+    editor.dispatchEvent(new CustomEvent('editorclose'));
+    const popup = document.getElementById('annotation-close-confirm-popup');
+    expect(popup).not.toBeNull();
+    expect(document.getElementById('annotation-confirm-save-btn').textContent).toBe('Save');
+    expect(document.getElementById('annotation-confirm-discard-btn').textContent).toBe('Don\'t save');
+
+    // Choosing "Don't save" discards session edits and reverts the auto-saved state on the server
+    document.getElementById('annotation-confirm-discard-btn').click();
+    expect(document.getElementById('annotation-close-confirm-popup')).toBeNull();
+    expect(global.$.ajax).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(global.$.ajax.mock.calls[1][0].data.annotations).markers).toHaveLength(1);
+    expect(document.getElementById('annotation-status').textContent).toBe('Changes discarded');
+
+    // Choosing "Save" from the prompt persists pending unsaved changes immediately
+    global.$.ajax.mockClear();
+    window.addAnnotations();
+    const saveViaPromptEditor = editors[editors.length - 1];
+    saveViaPromptEditor.markerArea.setState(updated);
+    saveViaPromptEditor.markerArea.dispatch('areastatechange', {});
+    saveViaPromptEditor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(document.getElementById('annotation-close-confirm-popup')).not.toBeNull();
+    document.getElementById('annotation-confirm-save-btn').click();
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(global.$.ajax.mock.calls[0][0].data.annotations).markers).toHaveLength(2);
+
+    // Closing with no edits skips the confirmation prompt
+    global.$.ajax.mockClear();
+    window.addAnnotations();
+    const cleanEditor = editors[editors.length - 1];
+    cleanEditor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(document.getElementById('annotation-close-confirm-popup')).toBeNull();
+    expect(global.$.ajax).not.toHaveBeenCalled();
+
+    // Clicking OK saves immediately
+    global.$.ajax.mockClear();
+    window.addAnnotations();
+    const okEditor = editors[editors.length - 1];
+    okEditor.dispatchEvent(new CustomEvent('editorsave', { detail: { state: updated, dataUrl: 'data:image/png;base64,abc' } }));
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(global.$.ajax.mock.calls[0][0].data.annotations).markers).toHaveLength(2);
+    jest.useRealTimers();
+});
+
+test('eraser tool deletes a single selected marker and turns off when selecting a drawing tool', () => {
+    const initial = {
+        width: 1000,
+        height: 500,
+        markers: [{ id: 'm1', typeName: 'FreehandMarker' }, { id: 'm2', typeName: 'FreehandMarker' }],
+    };
+    const { eraserBtn, editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'student1', 'instructor', 'page1.png', '/tmp/page1.png', 'tok', false, {
+        instructor: JSON.stringify(initial),
+    });
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    window.toggleEraserMode();
+    expect(eraserBtn.classList.contains('active')).toBe(true);
+    expect(eraserBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(editor.markerArea.switchToSelectMode).toHaveBeenCalled();
+
+    const targetMarker = { marker: { id: 'm1', typeName: 'FreehandMarker' } };
+    editor.markerArea.dispatch('markerselect', { markerEditor: targetMarker });
+    expect(editor.markerArea.deleteMarker).toHaveBeenCalledWith(targetMarker);
+    expect(editor.markerArea.getState().markers).toHaveLength(1);
+
+    // Selecting a drawing tool automatically turns off eraser mode
+    editor.markerArea.dispatch('markercreating', { markerEditor: { marker: { typeName: 'FreehandMarker' } } });
+    expect(eraserBtn.classList.contains('active')).toBe(false);
+    expect(eraserBtn.getAttribute('aria-pressed')).toBe('false');
+});

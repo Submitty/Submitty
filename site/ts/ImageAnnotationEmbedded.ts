@@ -9,6 +9,7 @@ declare global {
         addAnnotations(): void;
         saveAnnotations(): void;
         clearAnnotations(): void;
+        toggleEraserMode(): void;
         downloadImage(): void;
         cleanupAnnotationEditor(): void;
         quickDownload(gradeable_id: string, filename: string, path: string, anon_path: string): Promise<void>;
@@ -17,6 +18,57 @@ declare global {
         zoomImage(delta: number): boolean;
         initImageZoom(): void;
     }
+}
+
+const ANNOTATION_EDITOR_OPEN_KEY = 'ta-grading-image-annotation-open';
+const ANNOTATION_LAST_TOOL_KEY = 'ta-grading-image-annotation-last-tool';
+const AUTO_SAVE_DELAY_MS = 500;
+
+function getEditorOpenPreference(): boolean {
+    try {
+        return localStorage.getItem(ANNOTATION_EDITOR_OPEN_KEY) === 'true';
+    }
+    catch {
+        return false;
+    }
+}
+
+function setEditorOpenPreference(isOpen: boolean): void {
+    try {
+        localStorage.setItem(ANNOTATION_EDITOR_OPEN_KEY, isOpen ? 'true' : 'false');
+    }
+    catch {
+        // Ignore when browser storage is unavailable.
+    }
+}
+
+function getSavedLastTool(): string | null {
+    try {
+        const tool = localStorage.getItem(ANNOTATION_LAST_TOOL_KEY);
+        return tool && tool !== 'CustomImageMarker' ? tool : null;
+    }
+    catch {
+        return null;
+    }
+}
+
+function setSavedLastTool(toolName: string): void {
+    if (!toolName || toolName === 'CustomImageMarker') {
+        return;
+    }
+    try {
+        localStorage.setItem(ANNOTATION_LAST_TOOL_KEY, toolName);
+    }
+    catch {
+        // Ignore when browser storage is unavailable.
+    }
+}
+
+function cloneAnnotationState(state: AnnotationState | null): AnnotationState | null {
+    if (!state) {
+        return null;
+    }
+    return JSON.parse(JSON.stringify(state)) as AnnotationState;
 }
 
 // Interface for API response
@@ -39,6 +91,7 @@ interface AnnotationData {
 // TODO: Clean up what we store here, and evaluate if a global variable like this is even a good approach.
 class AnnotationManager {
     currentAnnotations: AnnotationState | null;
+    sessionStartAnnotations: AnnotationState | null;
     originalImg: HTMLImageElement | null;
     annotatedImageDataUrl: string | null;
     gradeableId: string;
@@ -49,9 +102,15 @@ class AnnotationManager {
     csrfToken: string;
     isStudent: boolean;
     globalAnnotationEditor: AnnotationEditor | null;
+    autoSaveTimer: ReturnType<typeof setTimeout> | null;
+    hasUnsavedChanges: boolean;
+    hasSessionSavedChanges: boolean;
+    isRestoringState: boolean;
+    eraserMode: boolean;
 
     constructor() {
         this.currentAnnotations = null;
+        this.sessionStartAnnotations = null;
         this.originalImg = null;
         this.annotatedImageDataUrl = null;
         this.gradeableId = '';
@@ -62,10 +121,19 @@ class AnnotationManager {
         this.csrfToken = '';
         this.isStudent = false;
         this.globalAnnotationEditor = null;
+        this.autoSaveTimer = null;
+        this.hasUnsavedChanges = false;
+        this.hasSessionSavedChanges = false;
+        this.isRestoringState = false;
+        this.eraserMode = false;
     }
 
     reset(): void {
+        if (this.autoSaveTimer !== null) {
+            clearTimeout(this.autoSaveTimer);
+        }
         this.currentAnnotations = null;
+        this.sessionStartAnnotations = null;
         this.originalImg = null;
         this.annotatedImageDataUrl = null;
         this.gradeableId = '';
@@ -76,6 +144,11 @@ class AnnotationManager {
         this.csrfToken = '';
         this.isStudent = false;
         this.globalAnnotationEditor = null;
+        this.autoSaveTimer = null;
+        this.hasUnsavedChanges = false;
+        this.hasSessionSavedChanges = false;
+        this.isRestoringState = false;
+        this.eraserMode = false;
     }
 }
 
@@ -88,14 +161,67 @@ const emptyState: AnnotationState = {
     markers: [],
 };
 
+function clearAutoSaveTimer(): void {
+    if (annotationManager.autoSaveTimer !== null) {
+        clearTimeout(annotationManager.autoSaveTimer);
+        annotationManager.autoSaveTimer = null;
+    }
+}
+
+function setEraserMode(enabled: boolean): void {
+    annotationManager.eraserMode = enabled;
+    const eraserBtn = document.getElementById('eraser-tool-btn');
+    if (eraserBtn) {
+        eraserBtn.classList.toggle('active', enabled);
+        eraserBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+    const wrapper = document.getElementById('global-annotation-editor-wrapper');
+    if (wrapper) {
+        wrapper.classList.toggle('eraser-mode-active', enabled);
+    }
+    if (enabled && annotationManager.globalAnnotationEditor?.markerArea) {
+        annotationManager.globalAnnotationEditor.markerArea.switchToSelectMode?.();
+        annotationManager.globalAnnotationEditor.markerArea.setCurrentEditor?.();
+        $('#annotation-status').text('Eraser active: click a mark to delete it').css('color', 'blue');
+    }
+}
+
+function toggleEraserMode(): void {
+    if (!annotationManager.globalAnnotationEditor) {
+        addAnnotations();
+        if (!annotationManager.globalAnnotationEditor) {
+            return;
+        }
+    }
+    const nextState = !annotationManager.eraserMode;
+    setEraserMode(nextState);
+    if (!nextState) {
+        $('#annotation-status').text('Eraser disabled').css('color', 'blue');
+    }
+}
+
+function setPreviewImageVisibility(visible: boolean): void {
+    const markerView = document.getElementById('annotation-marker-view');
+    if (markerView) {
+        markerView.style.display = visible ? '' : 'none';
+    }
+    const img = document.getElementById('annotatable-image');
+    if (img) {
+        img.style.display = visible ? '' : 'none';
+    }
+}
+
 function createEditorWrapper(): HTMLElement {
     const editorWrapper = document.createElement('div');
     editorWrapper.id = 'global-annotation-editor-wrapper';
     if (annotationManager.globalAnnotationEditor) {
         editorWrapper.appendChild(annotationManager.globalAnnotationEditor);
     }
-    document.body.appendChild(editorWrapper);
+    // Mount inline inside the image container so the rubric stays visible and interactive.
+    const container = document.querySelector('.image-annotation-container') ?? document.getElementById('image-viewer') ?? document.body;
+    container.appendChild(editorWrapper);
     editorWrapper.style.display = 'flex';
+    setPreviewImageVisibility(false);
     return editorWrapper;
 }
 
@@ -106,6 +232,32 @@ function hideEditorWrapper(also_remove: boolean = false): void {
         if (also_remove) {
             editorWrapper.remove();
         }
+    }
+    setPreviewImageVisibility(true);
+    setEraserMode(false);
+}
+
+function scheduleAutoSave(): void {
+    clearAutoSaveTimer();
+    $('#annotation-status').text('Saving annotations...').css('color', 'blue');
+    annotationManager.autoSaveTimer = setTimeout(() => {
+        annotationManager.autoSaveTimer = null;
+        if (annotationManager.hasUnsavedChanges) {
+            saveAnnotations();
+        }
+    }, AUTO_SAVE_DELAY_MS);
+}
+
+function restoreLastTool(): void {
+    const lastTool = getSavedLastTool();
+    if (!lastTool || !annotationManager.globalAnnotationEditor?.markerArea) {
+        return;
+    }
+    try {
+        annotationManager.globalAnnotationEditor.markerArea.createMarker(lastTool);
+    }
+    catch (error) {
+        console.warn(`Unable to restore last annotation tool "${lastTool}":`, error);
     }
 }
 
@@ -139,9 +291,15 @@ function addAnnotations(): void {
             existingWrapper.remove();
         }
 
-        // Create fresh annotation editor
+        // Snapshot annotations at session start so Close (X) can discard this session's edits
+        annotationManager.sessionStartAnnotations = cloneAnnotationState(annotationManager.currentAnnotations);
+        annotationManager.hasSessionSavedChanges = false;
+        annotationManager.hasUnsavedChanges = false;
+
+        // Create fresh annotation editor matching Submitty's active theme
         annotationManager.globalAnnotationEditor = new window.markerjsUI.AnnotationEditor();
         annotationManager.globalAnnotationEditor.id = 'global-annotation-editor';
+        annotationManager.globalAnnotationEditor.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 
         // Set up event listeners
         setupAnnotationEditor();
@@ -149,8 +307,14 @@ function addAnnotations(): void {
         // Configure editor for current image
         configureEditorForImage();
 
-        // Create and show wrapper
+        // Create and show inline wrapper
         createEditorWrapper();
+
+        // Remember that the editor is open so switching students auto-opens it
+        setEditorOpenPreference(true);
+
+        // Re-select the last tool the grader used (e.g., FreehandMarker)
+        restoreLastTool();
     }
     catch (error) {
         console.error('Error opening annotation editor:', error);
@@ -159,44 +323,121 @@ function addAnnotations(): void {
 }
 
 function setupAnnotationEditor(): void {
-    if (!annotationManager.globalAnnotationEditor) {
+    const editor = annotationManager.globalAnnotationEditor;
+    if (!editor) {
         console.error('setupAnnotationEditor: globalAnnotationEditor is null');
         return;
     }
 
-    // Set up event handlers for the annotation editor
-    annotationManager.globalAnnotationEditor.addEventListener('editorsave', (event) => {
+    // Checkmark / OK saves immediately and closes the editor
+    editor.addEventListener('editorsave', (event) => {
+        clearAutoSaveTimer();
         const detail = event.detail;
         if (detail.state && detail.dataUrl) {
             annotationManager.currentAnnotations = detail.state;
             annotationManager.annotatedImageDataUrl = detail.dataUrl;
         }
 
-        // Hide the annotation editor
+        setEditorOpenPreference(false);
         hideEditorWrapper();
-        $('#annotation-status').text('Annotations modified (not saved)').css('color', 'blue');
 
         // Render the annotations on the image
         renderAnnotationsOnImage();
+
+        // Persist immediately so the grader does not have to click a separate Save button
+        saveAnnotations();
     });
 
-    annotationManager.globalAnnotationEditor.addEventListener('editorclose', () => {
-        // Hide the annotation editor
-        hideEditorWrapper();
-        $('#annotation-status').text('Annotation editor closed').css('color', 'blue');
+    // Close (X) prompts with Save / Don't save if edits were made during this session
+    editor.addEventListener('editorclose', () => {
+        clearAutoSaveTimer();
+        const hadChanges = annotationManager.hasUnsavedChanges || annotationManager.hasSessionSavedChanges;
 
-        // Render the annotations on the image if any exist
-        if (annotationManager.currentAnnotations) {
-            renderAnnotationsOnImage();
+        const finishSaveAndClose = () => {
+            if (editor.markerArea) {
+                annotationManager.currentAnnotations = editor.markerArea.getState();
+            }
+            setEditorOpenPreference(false);
+            hideEditorWrapper();
+            restoreOriginalImage();
+            if (annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers.length > 0) {
+                renderAnnotationsOnImage();
+                void generateAnnotatedImageDataURL().catch(console.error);
+            }
+            saveAnnotations();
+        };
+
+        const finishDiscardAndClose = () => {
+            const shouldRevertServer = annotationManager.hasSessionSavedChanges;
+            setEditorOpenPreference(false);
+
+            annotationManager.currentAnnotations = cloneAnnotationState(annotationManager.sessionStartAnnotations);
+            annotationManager.annotatedImageDataUrl = null;
+            annotationManager.hasUnsavedChanges = false;
+            annotationManager.hasSessionSavedChanges = false;
+
+            hideEditorWrapper();
+            restoreOriginalImage();
+
+            // Render the annotations on the image if any existed before this session
+            if (annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers.length > 0) {
+                renderAnnotationsOnImage();
+                void generateAnnotatedImageDataURL().catch(console.error);
+            }
+
+            if (shouldRevertServer) {
+                saveAnnotations('Changes discarded');
+            }
+            else if (hadChanges) {
+                $('#annotation-status').text('Changes discarded').css('color', 'blue');
+            }
+            else {
+                $('#annotation-status').text('Annotation editor closed').css('color', 'blue');
+            }
+        };
+
+        if (hadChanges) {
+            promptSaveOrDiscard(finishSaveAndClose, finishDiscardAndClose);
+        }
+        else {
+            finishDiscardAndClose();
         }
     });
 
+    const markerArea = editor.markerArea;
+    if (markerArea) {
+        markerArea.addEventListener('markercreating', (event) => {
+            const typeName = event.detail?.markerEditor?.marker?.typeName;
+            if (typeName) {
+                setSavedLastTool(typeName);
+            }
+            if (annotationManager.eraserMode) {
+                setEraserMode(false);
+            }
+        });
+
+        markerArea.addEventListener('markerselect', (event) => {
+            if (annotationManager.eraserMode && event.detail?.markerEditor) {
+                markerArea.deleteMarker(event.detail.markerEditor);
+            }
+        });
+
+        markerArea.addEventListener('areastatechange', () => {
+            if (annotationManager.isRestoringState) {
+                return;
+            }
+            annotationManager.currentAnnotations = markerArea.getState();
+            annotationManager.hasUnsavedChanges = true;
+            scheduleAutoSave();
+        });
+    }
+
     // Configure editor settings. TODO: Are all of these settings needed?
-    annotationManager.globalAnnotationEditor.settings.renderOnSave = true;
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.naturalSize = true;
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.imageType = 'image/png';
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.imageQuality = 1;
-    annotationManager.globalAnnotationEditor.settings.rendererSettings.markersOnly = false;
+    editor.settings.renderOnSave = true;
+    editor.settings.rendererSettings.naturalSize = true;
+    editor.settings.rendererSettings.imageType = 'image/png';
+    editor.settings.rendererSettings.imageQuality = 1;
+    editor.settings.rendererSettings.markersOnly = false;
 }
 
 function configureEditorForImage(): void {
@@ -204,18 +445,26 @@ function configureEditorForImage(): void {
         return;
     }
 
-    // Clear editor state first
-    annotationManager.globalAnnotationEditor.restoreState(emptyState);
+    annotationManager.isRestoringState = true;
+    try {
+        // Clear editor state first
+        annotationManager.globalAnnotationEditor.restoreState(emptyState);
 
-    annotationManager.globalAnnotationEditor.targetImage = annotationManager.originalImg;
+        annotationManager.globalAnnotationEditor.targetImage = annotationManager.originalImg;
 
-    // Load existing annotations if available
-    if (annotationManager.currentAnnotations) {
-        annotationManager.globalAnnotationEditor.restoreState(annotationManager.currentAnnotations);
+        // Load existing annotations if available
+        if (annotationManager.currentAnnotations) {
+            annotationManager.globalAnnotationEditor.restoreState(annotationManager.currentAnnotations);
+        }
+    }
+    finally {
+        annotationManager.isRestoringState = false;
     }
 }
 
-function saveAnnotations(): void {
+function saveAnnotations(successMessage: string = 'Annotations saved successfully!'): void {
+    clearAutoSaveTimer();
+    const isEditorOpen = annotationManager.globalAnnotationEditor !== null;
     const annotationData: AnnotationData = {
         user_id: annotationManager.userId,
         grader_id: annotationManager.graderId,
@@ -232,7 +481,11 @@ function saveAnnotations(): void {
         dataType: 'json',
         success: function (response: ApiResponse) {
             if (response.status === 'success') {
-                $('#annotation-status').text('Annotations saved successfully!').css('color', 'green');
+                annotationManager.hasUnsavedChanges = false;
+                if (isEditorOpen) {
+                    annotationManager.hasSessionSavedChanges = true;
+                }
+                $('#annotation-status').text(successMessage).css('color', 'green');
             }
             else {
                 $('#annotation-status').text(`Error saving annotations: ${response.message || 'Unknown error'}`).css('color', 'red');
@@ -246,15 +499,20 @@ function saveAnnotations(): void {
 
 function clearAnnotations(): void {
     if (confirm('Are you sure you want to clear all annotations?')) {
+        clearAutoSaveTimer();
         annotationManager.currentAnnotations = null;
+        annotationManager.sessionStartAnnotations = null;
         annotationManager.annotatedImageDataUrl = null;
+        annotationManager.hasUnsavedChanges = false;
+        annotationManager.hasSessionSavedChanges = false;
 
         // Hide any open annotation editor instead of removing it
+        setEditorOpenPreference(false);
         hideEditorWrapper();
 
         restoreOriginalImage();
 
-        $('#annotation-status').text('Annotations cleared (not saved)').css('color', 'red');
+        saveAnnotations('Annotations cleared and saved');
     }
 }
 
@@ -278,8 +536,23 @@ function downloadImage(): void {
 
 // Todo: If we get rid of our global variable, we can also probably refactor this and move some of it to ta-grading.ts
 function cleanupAnnotationEditor(): void {
+    // Flush any pending auto-save before tearing down (e.g., when switching students)
+    if (annotationManager.hasUnsavedChanges && annotationManager.gradeableId) {
+        saveAnnotations();
+    }
+    clearAutoSaveTimer();
+    annotationManager.hasUnsavedChanges = false;
+    annotationManager.hasSessionSavedChanges = false;
+
     // Clear the global annotation editor reference
     annotationManager.globalAnnotationEditor = null;
+
+    // Remove any open Save / Don't save confirmation popup
+    const confirmPopup = document.getElementById('annotation-close-confirm-popup');
+    if (confirmPopup) {
+        confirmPopup.remove();
+        document.body.classList.remove('no-scroll');
+    }
 
     // Hide and remove any existing annotation editor wrapper to ensure fresh start
     hideEditorWrapper(true);
@@ -934,6 +1207,81 @@ function openDownloadChooser(views: AnnotatedView[], originalFilename: string): 
     (optionList.firstElementChild as HTMLElement | null)?.focus();
 }
 
+// Uses the same structure and classes as Popup.twig
+function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
+    const popupId = 'annotation-close-confirm-popup';
+    document.getElementById(popupId)?.remove();
+
+    const popupForm = document.createElement('div');
+    const popupBox = document.createElement('div');
+    const popupWindow = document.createElement('div');
+    const formTitle = document.createElement('div');
+    const heading = document.createElement('h1');
+    const formBody = document.createElement('div');
+    const message = document.createElement('p');
+    const formButtons = document.createElement('div');
+    const buttonContainer = document.createElement('div');
+    const saveButton = document.createElement('button');
+    const discardButton = document.createElement('button');
+
+    const closePopup = () => {
+        popupForm.remove();
+        document.removeEventListener('keydown', onKeydown);
+        document.body.classList.remove('no-scroll');
+    };
+    const onKeydown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+            closePopup();
+        }
+    };
+
+    popupForm.id = popupId;
+    popupForm.className = 'popup-form';
+    popupBox.className = 'popup-box';
+    popupBox.addEventListener('click', closePopup);
+    popupWindow.className = 'popup-window';
+    popupWindow.addEventListener('click', (event) => event.stopPropagation());
+    formTitle.className = 'form-title';
+    heading.textContent = 'Save Annotation Changes?';
+    formBody.className = 'form-body';
+    message.textContent = 'You have annotation changes from this editing session. Would you like to save them or discard them?';
+    formButtons.className = 'form-buttons';
+    buttonContainer.className = 'form-button-container';
+
+    saveButton.type = 'button';
+    saveButton.id = 'annotation-confirm-save-btn';
+    saveButton.className = 'btn btn-success';
+    saveButton.textContent = 'Save';
+    saveButton.addEventListener('click', () => {
+        closePopup();
+        onSave();
+    });
+
+    discardButton.type = 'button';
+    discardButton.id = 'annotation-confirm-discard-btn';
+    discardButton.className = 'btn btn-danger';
+    discardButton.textContent = 'Don\'t save';
+    discardButton.addEventListener('click', () => {
+        closePopup();
+        onDiscard();
+    });
+
+    formTitle.appendChild(heading);
+    buttonContainer.appendChild(discardButton);
+    buttonContainer.appendChild(saveButton);
+    formButtons.appendChild(buttonContainer);
+    formBody.appendChild(message);
+    formBody.appendChild(formButtons);
+    popupWindow.appendChild(formTitle);
+    popupWindow.appendChild(formBody);
+    popupBox.appendChild(popupWindow);
+    popupForm.appendChild(popupBox);
+    document.body.appendChild(popupForm);
+    document.body.classList.add('no-scroll');
+    document.addEventListener('keydown', onKeydown);
+    saveButton.focus();
+}
+
 function initImageAnnotation(gId: string, uId: string, grId: string, fname: string, fPath: string, token: string, isStud: boolean, allAnnotations?: Record<string, string>) {
     // Set variables from parameters
     annotationManager.gradeableId = gId;
@@ -966,24 +1314,27 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
         // Wait for image to load before rendering annotations
         // TODO: Clean this up, it works but I hate it.
         // The goal is to make sure that the image is loaded from our source before rendering, because otherwise it renders nothing.
-        if (annotationManager.originalImg && (annotationManager.originalImg.complete && annotationManager.originalImg.naturalHeight !== 0) && existingAnnotations) {
-            // Image is already loaded
+        const onImageReady = () => {
             renderAnnotationsOnImage();
             // Generate annotated image dataURL if annotations exist
             if (annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
                 void generateAnnotatedImageDataURL().catch(console.error);
             }
+            // Auto-open editor if grader had it open on the previous student
+            if (!isStud && getEditorOpenPreference()) {
+                addAnnotations();
+            }
+        };
+
+        if (annotationManager.originalImg && (annotationManager.originalImg.complete && annotationManager.originalImg.naturalHeight !== 0) && existingAnnotations) {
+            onImageReady();
         }
         else if (annotationManager.originalImg && existingAnnotations) {
             // Wait for image to load
             const imageLoadHandler = function () {
                 if (annotationManager.originalImg) {
                     annotationManager.originalImg.removeEventListener('load', imageLoadHandler);
-                    renderAnnotationsOnImage();
-                    // Generate annotated image dataURL if annotations exist
-                    if (annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
-                        void generateAnnotatedImageDataURL().catch(console.error);
-                    }
+                    onImageReady();
                 }
             };
             annotationManager.originalImg.addEventListener('load', imageLoadHandler);
@@ -996,6 +1347,7 @@ window.initImageAnnotation = initImageAnnotation;
 window.addAnnotations = addAnnotations;
 window.saveAnnotations = saveAnnotations;
 window.clearAnnotations = clearAnnotations;
+window.toggleEraserMode = toggleEraserMode;
 window.downloadImage = downloadImage;
 window.cleanupAnnotationEditor = cleanupAnnotationEditor;
 window.quickDownload = quickDownload;

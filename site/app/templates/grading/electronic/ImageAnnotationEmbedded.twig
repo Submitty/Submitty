@@ -26,8 +26,11 @@
                     <button id="save-annotations-btn" class="btn btn-success" title="Save annotations" onclick="if (typeof saveAnnotations === 'function') saveAnnotations();">
                         <i class="fas fa-save"></i>
                     </button>
-                    <button id="clear-annotations-btn" class="btn btn-warning" title="Clear annotations" onclick="if (typeof clearAnnotations === 'function') clearAnnotations();">
+                    <button id="eraser-tool-btn" class="btn btn-default" title="Eraser tool: click a mark to delete it" aria-pressed="false" onclick="if (typeof toggleEraserMode === 'function') toggleEraserMode();">
                         <i class="fas fa-eraser"></i>
+                    </button>
+                    <button id="clear-annotations-btn" class="btn btn-warning" title="Clear all annotations" onclick="if (typeof clearAnnotations === 'function') clearAnnotations();">
+                        <i class="fas fa-trash"></i>
                     </button>
                     
                     {% if can_download %}
