@@ -41,7 +41,7 @@ afterEach(() => {
     jest.restoreAllMocks();
 });
 
-test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', '0.9', '5.1'])('defaults to 100%% for saved preference %s', (saved) => {
+test.each([null, '', 'invalid', '1.3junk', 'NaN', 'Infinity', '-Infinity', '0', '0.2', '5.1'])('defaults to 100%% for saved preference %s', (saved) => {
     if (saved !== null) {
         localStorage.setItem('image-scale', saved);
     }
@@ -111,10 +111,10 @@ test('keeps the minimum, maximum, and ten percent button increments', () => {
     const img = addImage();
     window.initImageZoom();
     window.zoomImage(-0.1);
-    expect(img.dataset.zoom).toBe('1');
+    expect(img.dataset.zoom).toBe('0.9');
     window.zoomImage(0.1);
-    expect(img.dataset.zoom).toBe('1.1');
-    expect(parseFloat(img.style.width)).toBeCloseTo(220);
+    expect(img.dataset.zoom).toBe('1');
+    expect(parseFloat(img.style.width)).toBeCloseTo(200);
     for (let i = 0; i < 40; i++) {
         window.zoomImage(0.1);
     }
