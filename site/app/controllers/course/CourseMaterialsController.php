@@ -225,8 +225,8 @@ class CourseMaterialsController extends AbstractController {
                     ->findOneBy(['path' => $file_path]);
                 if ($course_material !== null) {
                     if (!$this->core->getUser()->accessGrading()) {
-                        // only add the file if the section of student is allowed and course material is released!
-                        if ($course_material->isSectionAllowed($this->core->getUser()->getRegistrationSection()) && $course_material->getReleaseDate() < $this->core->getDateTimeNow()) {
+                        // only add the file if it's not hidden, the section of student is allowed and course material is released!
+                        if (!$course_material->isHiddenFromStudents() && $course_material->isSectionAllowed($this->core->getUser()->getRegistrationSection()) && $course_material->getReleaseDate() < $this->core->getDateTimeNow()) {
                             $relativePath = substr($file_path, strlen($root_path) + 1);
                             $isFolderEmptyForMe = false;
                             $zip_stream->addFileFromPath($relativePath, $file_path);
