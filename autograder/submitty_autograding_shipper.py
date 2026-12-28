@@ -631,7 +631,7 @@ def unpack_job(
         # TODO: make packer_unpacker.unpack_grading_results_zip more robust
         # to partial grading/failures.
         could_unpack = packer_unpacker.unpack_grading_results_zip(
-            config, which_machine, which_untrusted, local_results_zip
+            config, which_machine, which_untrusted, local_results_zip, obj
         )
         # If we couldn't unpack the returned job, we consider it to be a failure.
         if not could_unpack:
@@ -1601,7 +1601,7 @@ def try_short_circuit(config: dict, queue_file: str) -> bool:
         results_zip_path = os.path.join(base_dir, "results.zip")
         autograding_utils.zip_my_directory(results_dir, results_zip_path)
         packer_unpacker.unpack_grading_results_zip(
-            config, "(short-circuit)", "(short-circuit)", results_zip_path
+            config, "(short-circuit)", "(short-circuit)", results_zip_path, queue_obj
         )
     except Exception:
         config.logger.log_message(
