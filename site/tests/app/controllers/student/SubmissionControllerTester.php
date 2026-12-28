@@ -1877,4 +1877,148 @@ class SubmissionControllerTester extends BaseUnitTest {
 
         $this->assertTrue($json['data']);
     }
+
+    public function testUploadSplitItemQueueFailurePreservesStagedFiles() {
+        $timestamp = '01-01-2025_12-00-00';
+        $split_dir = FileUtils::joinPaths($this->config['course_path'], "uploads", "split_pdf", "test", $timestamp);
+        $this->assertTrue(FileUtils::createDir($split_dir, true));
+        $this->assertTrue(FileUtils::createDir(FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue"), true));
+
+        $pdf_path = FileUtils::joinPaths($split_dir, "exam_1.pdf");
+        $cover_path = FileUtils::joinPaths($split_dir, "exam_1_cover.pdf");
+        $image_path = FileUtils::joinPaths($split_dir, "exam_1_1.png");
+        file_put_contents($pdf_path, "%PDF-1.4 test");
+        file_put_contents($cover_path, "%PDF-1.4 cover");
+        file_put_contents($image_path, "png");
+
+        $access = $this->createMock(\app\libraries\Access::class);
+        $access->method('canI')->willReturn(true);
+        $access_prop = new \ReflectionProperty(Core::class, 'access');
+        $access_prop->setValue($this->core, $access);
+
+        $this->core->getQueries()->expects($this->never())->method('insertVersionDetails');
+
+        $_POST['path'] = rawurlencode($timestamp . DIRECTORY_SEPARATOR . "exam_1.pdf");
+
+        $queue_dir = FileUtils::joinPaths($this->config['tmp_path'], "to_be_graded_queue");
+        $this->assertTrue(FileUtils::recursiveRmdir($queue_dir));
+        $this->assertTrue(FileUtils::createDir($queue_dir, false, 0444));
+
+        $controller = new SubmissionController($this->core);
+        $return = $controller->ajaxUploadSplitItem('test');
+
+        $this->assertEquals('fail', $return['status']);
+        $this->assertEquals("Failed to create file for grading queue.", $return['message']);
+        $this->assertFileExists($pdf_path);
+        $this->assertFileExists($cover_path);
+        $this->assertFileExists($image_path);
+        $this->assertDirectoryExists($split_dir);
+        $this->assertDirectoryDoesNotExist(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "1"));
+        $this->assertFileDoesNotExist(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "user_assignment_settings.json"));
+        $this->assertFileDoesNotExist(FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue", "generate_images_testUser_1.json"));
+    }
+
+    public function testUploadSplitItemImageJobFailureLeavesNoOrphans() {
+        $timestamp = '01-01-2025_12-00-00';
+        $split_dir = FileUtils::joinPaths($this->config['course_path'], "uploads", "split_pdf", "test", $timestamp);
+        $this->assertTrue(FileUtils::createDir($split_dir, true));
+        $daemon_queue_dir = FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue");
+        $this->assertTrue(FileUtils::createDir($daemon_queue_dir, true, 0444));
+
+        $pdf_path = FileUtils::joinPaths($split_dir, "exam_1.pdf");
+        $cover_path = FileUtils::joinPaths($split_dir, "exam_1_cover.pdf");
+        $image_path = FileUtils::joinPaths($split_dir, "exam_1_1.png");
+        file_put_contents($pdf_path, "%PDF-1.4 test");
+        file_put_contents($cover_path, "%PDF-1.4 cover");
+        file_put_contents($image_path, "png");
+
+        $access = $this->createMock(\app\libraries\Access::class);
+        $access->method('canI')->willReturn(true);
+        $access_prop = new \ReflectionProperty(Core::class, 'access');
+        $access_prop->setValue($this->core, $access);
+
+        $this->core->getQueries()->expects($this->never())->method('insertVersionDetails');
+
+        $_POST['path'] = rawurlencode($timestamp . DIRECTORY_SEPARATOR . "exam_1.pdf");
+
+        $controller = new SubmissionController($this->core);
+        $return = $controller->ajaxUploadSplitItem('test');
+
+        $this->assertEquals('fail', $return['status']);
+        $this->assertEquals("Failed to write GeneratePdfImages job", $return['message']);
+        $this->assertFileExists($pdf_path);
+        $this->assertFileExists($cover_path);
+        $this->assertFileExists($image_path);
+        $this->assertDirectoryExists($split_dir);
+        $this->assertDirectoryDoesNotExist(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "1"));
+        $this->assertFileDoesNotExist(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "user_assignment_settings.json"));
+        $this->assertFileDoesNotExist(FileUtils::joinPaths($this->config['tmp_path'], "to_be_graded_queue", "test__test__test__testUser__1"));
+    }
+
+    public function testUploadSplitItemUnreadableTimestampDirStillSucceeds() {
+        $timestamp = '01-01-2025_12-00-00';
+        $split_dir = FileUtils::joinPaths($this->config['course_path'], "uploads", "split_pdf", "test", $timestamp);
+        $this->assertTrue(FileUtils::createDir($split_dir, true));
+        $this->assertTrue(FileUtils::createDir(FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue"), true));
+
+        $pdf_path = FileUtils::joinPaths($split_dir, "exam_1.pdf");
+        $cover_path = FileUtils::joinPaths($split_dir, "exam_1_cover.pdf");
+        file_put_contents($pdf_path, "%PDF-1.4 test");
+        file_put_contents($cover_path, "%PDF-1.4 cover");
+        chmod($split_dir, 0300);
+
+        $access = $this->createMock(\app\libraries\Access::class);
+        $access->method('canI')->willReturn(true);
+        $access_prop = new \ReflectionProperty(Core::class, 'access');
+        $access_prop->setValue($this->core, $access);
+
+        $_POST['path'] = rawurlencode($timestamp . DIRECTORY_SEPARATOR . "exam_1.pdf");
+
+        try {
+            $controller = new SubmissionController($this->core);
+            $return = $controller->ajaxUploadSplitItem('test');
+        }
+        finally {
+            chmod($split_dir, 0700);
+        }
+
+        $this->assertEquals('success', $return['status']);
+        $this->assertFileExists(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "1", "upload.pdf"));
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], "to_be_graded_queue", "test__test__test__testUser__1"));
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue", "generate_images_testUser_1.json"));
+    }
+
+    public function testUploadSplitItemSuccessRemovesStagedFiles() {
+        $timestamp = '01-01-2025_12-00-00';
+        $split_dir = FileUtils::joinPaths($this->config['course_path'], "uploads", "split_pdf", "test", $timestamp);
+        $this->assertTrue(FileUtils::createDir($split_dir, true));
+        $this->assertTrue(FileUtils::createDir(FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue"), true));
+
+        $pdf_path = FileUtils::joinPaths($split_dir, "exam_1.pdf");
+        $cover_path = FileUtils::joinPaths($split_dir, "exam_1_cover.pdf");
+        $image_path = FileUtils::joinPaths($split_dir, "exam_1_1.png");
+        file_put_contents($pdf_path, "%PDF-1.4 test");
+        file_put_contents($cover_path, "%PDF-1.4 cover");
+        file_put_contents($image_path, "png");
+
+        $access = $this->createMock(\app\libraries\Access::class);
+        $access->method('canI')->willReturn(true);
+        $access_prop = new \ReflectionProperty(Core::class, 'access');
+        $access_prop->setValue($this->core, $access);
+
+        $_POST['path'] = rawurlencode($timestamp . DIRECTORY_SEPARATOR . "exam_1.pdf");
+
+        $controller = new SubmissionController($this->core);
+        $return = $controller->ajaxUploadSplitItem('test');
+
+        $this->assertEquals('success', $return['status']);
+        $this->assertFileDoesNotExist($pdf_path);
+        $this->assertFileDoesNotExist($cover_path);
+        $this->assertFileDoesNotExist($image_path);
+        $this->assertDirectoryDoesNotExist($split_dir);
+        $this->assertFileExists(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "1", "upload.pdf"));
+        $this->assertFileExists(FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser", "user_assignment_settings.json"));
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], "to_be_graded_queue", "test__test__test__testUser__1"));
+        $this->assertFileExists(FileUtils::joinPaths($this->config['tmp_path'], "daemon_job_queue", "generate_images_testUser_1.json"));
+    }
 }
