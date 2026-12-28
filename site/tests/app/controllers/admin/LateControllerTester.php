@@ -39,6 +39,7 @@ class LateControllerTester extends BaseUnitTest {
             unlink($this->csv_path);
         }
         $_FILES = [];
+        parent::tearDown();
     }
 
     public function testQueriesCalledinController() {
@@ -72,25 +73,28 @@ class LateControllerTester extends BaseUnitTest {
     }
 
     public static function invalidDaysProvider(): array {
+        $not_digit = 'must be an integer greater or equal to zero';
+        $out_of_range = 'must be within the range of integer values';
         return [
-            'letters' => ['abc'],
-            'decimal' => ['2.5'],
-            'empty' => [''],
-            'negative' => ['-3'],
-            'out of integer range' => ['2147483648'],
+            'letters' => ['abc', $not_digit],
+            'decimal' => ['2.5', $not_digit],
+            'empty' => ['', $not_digit],
+            'negative' => ['-3', $not_digit],
+            'out of integer range' => ['2147483648', $out_of_range],
         ];
     }
 
     /**
      * @dataProvider invalidDaysProvider
      */
-    public function testLateDaysCsvRejectsInvalidDays(string $days): void {
+    public function testLateDaysCsvRejectsInvalidDays(string $days, string $expected_error): void {
         $controller = $this->createCsvController();
         $this->uploadCsv("student,01/15/2026,{$days}\n");
 
         $response = $controller->updateLateDays();
 
         $this->assertSame('fail', $response->json_response->json['status']);
+        $this->assertStringContainsString($expected_error, $response->json_response->json['message']);
         $this->assertStringContainsString('row 1', $response->json_response->json['message']);
         $this->assertFalse($this->mocked_methods['updateLateDays']);
     }
@@ -98,20 +102,21 @@ class LateControllerTester extends BaseUnitTest {
     /**
      * @dataProvider invalidDaysProvider
      */
-    public function testExtensionsCsvRejectsInvalidDays(string $days): void {
+    public function testExtensionsCsvRejectsInvalidDays(string $days, string $expected_error): void {
         $controller = $this->createCsvController();
         $this->uploadCsv("student,hw1,{$days}\n");
 
         $response = $controller->updateExtension();
 
         $this->assertSame('fail', $response->json_response->json['status']);
+        $this->assertStringContainsString($expected_error, $response->json_response->json['message']);
         $this->assertStringContainsString('row 1', $response->json_response->json['message']);
         $this->assertFalse($this->mocked_methods['updateExtensions']);
     }
 
     public function testLateDaysCsvAcceptsValidDays(): void {
         $controller = $this->createCsvController();
-        $this->uploadCsv("student,01/15/2026,0\nstudent2,01/15/2026,3\n");
+        $this->uploadCsv("student,01/15/2026,0\nstudent2,01/15/2026,3\nstudent3,01/15/2026,2147483647\n");
 
         $response = $controller->updateLateDays();
 
@@ -121,11 +126,33 @@ class LateControllerTester extends BaseUnitTest {
 
     public function testExtensionsCsvAcceptsValidDays(): void {
         $controller = $this->createCsvController();
-        $this->uploadCsv("student,hw1,2\nstudent2,hw1,1,illness\n");
+        $this->uploadCsv("student,hw1,2\nstudent2,hw1,1,illness\nstudent3,hw1,2147483647\n");
 
         $response = $controller->updateExtension();
 
         $this->assertSame('success', $response->json_response->json['status']);
         $this->assertTrue($this->mocked_methods['updateExtensions']);
+    }
+
+    public function testLateDaysCsvRejectsInvalidSecondRow(): void {
+        $controller = $this->createCsvController();
+        $this->uploadCsv("student,01/15/2026,2\nstudent2,01/15/2026,abc\n");
+
+        $response = $controller->updateLateDays();
+
+        $this->assertSame('fail', $response->json_response->json['status']);
+        $this->assertStringContainsString('row 2', $response->json_response->json['message']);
+        $this->assertFalse($this->mocked_methods['updateLateDays']);
+    }
+
+    public function testExtensionsCsvRejectsInvalidSecondRow(): void {
+        $controller = $this->createCsvController();
+        $this->uploadCsv("student,hw1,2\nstudent2,hw1,abc\n");
+
+        $response = $controller->updateExtension();
+
+        $this->assertSame('fail', $response->json_response->json['status']);
+        $this->assertStringContainsString('row 2', $response->json_response->json['message']);
+        $this->assertFalse($this->mocked_methods['updateExtensions']);
     }
 }
