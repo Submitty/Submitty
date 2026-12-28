@@ -86,7 +86,7 @@ class AutogradingConfig extends AbstractModel {
     /* Properties if early submission incentive enabled */
     /** @prop
      * @var bool If there is an early submission incentive */
-    private $early_submission_incentive = false;
+    private bool $early_submission_incentive = false;
     /** @prop
      * @var string The message given to describe the early submission */
     protected $early_submission_message = '';
@@ -106,7 +106,7 @@ class AutogradingConfig extends AbstractModel {
     /* Property if load message alert is enabled */
     /** @prop
      * @var bool If there is a message to show on Gradeable load */
-    private $load_gradeable_message_enabled = false;
+    private bool $load_gradeable_message_enabled = false;
     /** @prop
      * @var string The message to show to the user before letting them go to the gradeable */
     protected $load_gradeable_message = '';

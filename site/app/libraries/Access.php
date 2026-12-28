@@ -110,14 +110,11 @@ class Access {
         User::LEVEL_SUPERUSER   => "Superuser"
     ];
 
-    /**
-     * @var Core
-     */
-    private $core;
+    private Core $core;
     /**
      * @var int[] $permissions
      */
-    private $permissions = [];
+    private array $permissions = [];
     /**
      * @var array[] $directories
      */

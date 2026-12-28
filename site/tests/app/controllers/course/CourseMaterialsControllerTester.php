@@ -16,8 +16,8 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
     use PHPMock;
 
     private $core;
-    private $config;
-    private $upload_path;
+    private ?array $config = null;
+    private ?string $upload_path = null;
     private $course_material;
 
     public function setUp(): void {

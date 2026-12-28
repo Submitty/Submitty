@@ -221,7 +221,7 @@ class User extends AbstractModel implements \JsonSerializable {
     protected $display_image_state;
 
     /** @var array A cache of [gradeable id] => [anon id] */
-    private $anon_id_by_gradeable = [];
+    private array $anon_id_by_gradeable = [];
 
     /** @prop
      * @var false|array<int, array{term: string, course: string}> List of courses where the user has instructor level access, or false if not loaded

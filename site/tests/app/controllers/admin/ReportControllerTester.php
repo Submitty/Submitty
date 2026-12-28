@@ -11,10 +11,10 @@ use app\libraries\FileUtils;
 class ReportControllerTester extends BaseUnitTest {
     use \phpmock\phpunit\PHPMock;
 
-    private $tmp_dir;
-    private $controller;
-    private $course_path;
-    private $rainbow_dir;
+    private ?string $tmp_dir = null;
+    private ?ReportController $controller = null;
+    private ?string $course_path = null;
+    private ?string $rainbow_dir = null;
     private $gradeables;
     private $core;
 

@@ -15,22 +15,19 @@ use Psr\Http\Message\RequestInterface;
 class Server implements MessageComponentInterface {
     // Holds the mapping between pages that have open socket clients and those clients
     /** @var array<string, \SplObjectStorage> */
-    private $clients = [];
+    private array $clients = [];
 
     // Holds the mapping between Connection Objects IDs (key) and user current course&page (value)
-    /** @var array */
-    private $pages = [];
+    private array $pages = [];
 
     // Holds the mapping between Connection Objects IDs (key) and User_ID (value)
-    /** @var array */
-    private $sessions = [];
+    private array $sessions = [];
 
     // Holds the set of PHPWebSocket clients that are currently connected
     /** @var array<int, bool> */
-    private $php_websocket_clients = [];
+    private array $php_websocket_clients = [];
 
-    /** @var Core */
-    private $core;
+    private Core $core;
 
     public function __construct(Core $core) {
         $this->core = $core;
