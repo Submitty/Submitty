@@ -409,7 +409,7 @@ class PollController extends AbstractController {
             }
             else {
                 $current_file_path = $poll->getImagePath();
-                if ($current_file_path !== null) {
+                if (PollUtils::isImageInCourse($current_file_path, $this->core->getConfig()->getCoursePath())) {
                     unlink($current_file_path);
                 }
                 $file_path = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "polls", "poll_image_" . $_POST["poll_id"] . "_" . $_FILES["image_file"]["name"]);
@@ -732,7 +732,7 @@ class PollController extends AbstractController {
             return JsonResponse::getFailResponse('Invalid Poll ID');
         }
 
-        if ($poll->getImagePath() !== null) {
+        if (PollUtils::isImageInCourse($poll->getImagePath(), $this->core->getConfig()->getCoursePath())) {
             unlink($poll->getImagePath());
         }
 

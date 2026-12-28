@@ -3,6 +3,7 @@
 namespace app\controllers\grading;
 
 use app\controllers\AbstractController;
+use app\exceptions\BadArgumentException;
 use app\libraries\FileUtils;
 use app\libraries\response\JsonResponse;
 use app\models\DisplayImage;
@@ -74,7 +75,10 @@ class UserImagesController extends AbstractController {
                     if (FileUtils::isValidFileName($uploaded_files[1]["name"][$j]) === false) {
                         return $this->core->getOutput()->renderResultMessage("Error: You may not use quotes, backslashes or angle brackets in your file name " . $uploaded_files[1]["name"][$j] . ".", false);
                     }
-                    elseif (!FileUtils::isValidImage($uploaded_files[1]["tmp_name"][$j])) {
+                    elseif (
+                        !FileUtils::isValidImage($uploaded_files[1]["tmp_name"][$j])
+                        || !in_array(strtolower(pathinfo($uploaded_files[1]["name"][$j], PATHINFO_EXTENSION)), FileUtils::ALLOWED_IMAGE_TYPES, true)
+                    ) {
                         return $this->core->getOutput()->renderResultMessage("Error: " . $uploaded_files[1]['name'][$j] . " is not a valid image file.", false);
                     }
                     $uploaded_files[1]["is_zip"][$j] = false;
@@ -110,15 +114,25 @@ class UserImagesController extends AbstractController {
 
                         $files = FileUtils::getAllFilesTrimSearchPath($upload_img_path_tmp, 0);
 
+                        $skipped_files = [];
                         foreach ($files as $file) {
                             $meta = pathinfo($file);
                             $user_id = $meta['filename'];
-                            $extension = $meta['extension'];
+                            $extension = $meta['extension'] ?? '';
 
                             // If user is a member of this course then go ahead and save
                             if (in_array($user_id, $users)) {
-                                DisplayImage::saveUserImage($this->core, $user_id, $extension, $file, 'system_images');
+                                try {
+                                    DisplayImage::saveUserImage($this->core, $user_id, $extension, $file, 'system_images');
+                                }
+                                catch (BadArgumentException | \ImagickException $e) {
+                                    $skipped_files[] = $meta['basename'];
+                                }
                             }
+                        }
+
+                        if (count($skipped_files) > 0) {
+                            $this->core->addErrorMessage("Could not save these files as jpg, png or gif images: " . implode(", ", $skipped_files));
                         }
 
                         //delete tmp folder
@@ -141,7 +155,7 @@ class UserImagesController extends AbstractController {
 
                         $meta = explode('.', $uploaded_files[1]['name'][$j]);
                         $user_id = $meta[0];
-                        $extension = $meta[1];
+                        $extension = pathinfo($uploaded_files[1]['name'][$j], PATHINFO_EXTENSION);
 
                         // If user is a member of this course then go ahead and save
                         if (in_array($user_id, $users)) {

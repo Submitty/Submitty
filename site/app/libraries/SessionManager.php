@@ -18,10 +18,7 @@ use DateTime;
 class SessionManager {
     const SESSION_EXPIRATION = "2 weeks";
 
-    /**
-     * @var Core
-     */
-    private $core;
+    private Core $core;
 
     /**
      * @var Session|null

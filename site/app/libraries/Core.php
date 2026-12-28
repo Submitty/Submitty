@@ -29,10 +29,7 @@ use BrowscapPHP\Browscap;
  * libraries (such as Database, Session, etc.) that the application relies on.
  */
 class Core {
-    /**
-     * @var \app\models\Config
-     */
-    private $config = null;
+    private ?Config $config = null;
 
     /** @var AbstractDatabase */
     private $submitty_db = null;
@@ -40,44 +37,32 @@ class Core {
     /** @var AbstractDatabase */
     private $course_db = null;
 
-    /** @var EntityManager */
-    private $submitty_entity_manager;
+    private ?EntityManager $submitty_entity_manager = null;
 
-    /** @var EntityManager */
-    private $course_entity_manager;
+    private EntityManager $course_entity_manager;
 
     /** @var AbstractAuthentication */
-    private $authentication;
+    private ?AbstractAuthentication $authentication = null;
 
-    /** @var SessionManager */
-    private $session_manager;
+    private ?SessionManager $session_manager = null;
 
-    /** @var DatabaseFactory */
-    private $database_factory;
+    private ?DatabaseFactory $database_factory = null;
 
-    /** @var DatabaseQueries */
-    private $database_queries;
+    private ?DatabaseQueries $database_queries = null;
 
-    /** @var User */
-    private $user = null;
+    private ?User $user = null;
 
 
-    /** @var Output */
-    private $output = null;
+    private Output $output;
 
-    /** @var GradingQueue */
-    private $grading_queue = null;
+    private ?GradingQueue $grading_queue = null;
 
-    /** @var Access $access */
-    private $access = null;
+    private ?Access $access = null;
 
-    /** @var NotificationFactory */
-    private $notification_factory;
-    /** @var bool */
-    private $redirect = true;
+    private ?NotificationFactory $notification_factory = null;
+    private bool $redirect = true;
 
-    /** @var bool */
-    private $testing = false;
+    private bool $testing = false;
 
 
     /**
@@ -135,7 +120,11 @@ class Core {
         if (!empty($semester) && !empty($course)) {
             $course_path = FileUtils::joinPaths($this->config->getSubmittyPath(), "courses", $semester, $course);
             $course_json_path = FileUtils::joinPaths($course_path, "config", "config.json");
-            if (file_exists($course_json_path) && is_readable($course_json_path)) {
+            // The term and course must be the names of folders, and not paths to a config file somewhere else
+            $is_folder_name = function (string $name): bool {
+                return !str_contains($name, "/") && $name !== "." && $name !== "..";
+            };
+            if ($is_folder_name($semester) && $is_folder_name($course) && file_exists($course_json_path) && is_readable($course_json_path)) {
                 $this->config->loadCourseJson($semester, $course, $course_json_path);
             }
             else {

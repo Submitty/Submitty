@@ -730,7 +730,8 @@ do
     mydir=`printf "/var/local/submitty/autograding_tmp/untrusted%02d" $i`
     mkdir "$mydir"
     chown "${DAEMON_USER}:$myuser" "$mydir"
-    chmod 770 "$mydir"
+    # the untrusted user needs to reach its job directory, but not list or change this one
+    chmod 710 "$mydir"
 done
 
 

@@ -3,14 +3,10 @@
 namespace app\libraries\plagiarism;
 
 class Interval {
-    /** @var int */
-    private $start;
-    /** @var int */
-    private $end;
-    /** @var string */
-    private $type;
-    /** @var array */
-    private $others = [];
+    private int $start;
+    private int $end;
+    private string $type;
+    private array $others = [];
 
     /**
      * Interval constructor.

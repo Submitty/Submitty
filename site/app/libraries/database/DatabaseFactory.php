@@ -21,7 +21,7 @@ use app\libraries\Core;
  * just be called mysql.
  */
 class DatabaseFactory {
-    private $driver;
+    private string $driver;
 
     /**
      * DatabaseFactory constructor.

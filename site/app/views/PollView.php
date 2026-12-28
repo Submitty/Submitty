@@ -63,7 +63,7 @@ class PollView extends AbstractView {
 
         $image_path = $poll->getImagePath();
         $file_data = null;
-        if ($image_path !== null) {
+        if (PollUtils::isImageInCourse($image_path, $this->core->getConfig()->getCoursePath())) {
             $file_data = base64_encode(file_get_contents($image_path));
             $file_data = 'data: ' . mime_content_type($image_path) . ';charset=utf-8;base64,' . $file_data;
         }
