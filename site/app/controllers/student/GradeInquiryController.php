@@ -318,7 +318,6 @@ class GradeInquiryController extends AbstractController {
     /**
      * Helper function to create notification/email content and aggregate recipients
      *
-     * @param GradedGradeable $graded_gradeable
      * @param string          $gradeable_id
      * @param string          $content
      * @param string          $type

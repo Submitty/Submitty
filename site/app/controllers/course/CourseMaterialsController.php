@@ -255,9 +255,6 @@ class CourseMaterialsController extends AbstractController {
         $zip_stream->finish();
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/course_materials/release_all", methods: ["POST"])]
     public function setReleaseAll(): JsonResponse {

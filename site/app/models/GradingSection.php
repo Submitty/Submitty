@@ -45,9 +45,6 @@ class GradingSection extends AbstractModel {
     protected $teams;
 
     /**
-     * @param Core $core
-     * @param bool $registration
-     * @param $name
      * @param array<User> $graders
      * @param array<User> $users
      * @param array<Team> $teams

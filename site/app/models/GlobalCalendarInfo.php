@@ -38,7 +38,6 @@ class GlobalCalendarInfo extends AbstractModel {
     /**
      * Loads global calendar items.
      *
-     * @param Core $core
      * @return GlobalCalendarInfo with item infos
      */
     public static function loadGlobalCalendarInfo(Core $core) {

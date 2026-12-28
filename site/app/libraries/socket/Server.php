@@ -68,8 +68,6 @@ class Server implements MessageComponentInterface {
 
     /**
      * This function checks if a given connection is the PHP WebSocket client
-     * @param ConnectionInterface $conn
-     * @return bool
      */
     private function isWebSocketClient(ConnectionInterface $conn): bool {
         $headers = $conn->httpRequest->getHeaders();
@@ -83,9 +81,6 @@ class Server implements MessageComponentInterface {
      * This function checks if a given connection object is authenticated and authorized to access the requested page
      * using the WebSocket authorization token provided in the cookie, which is managed by the web server, accounting
      * for current login status and authorized pages.
-     *
-     * @param ConnectionInterface $conn
-     * @return bool
      */
     private function checkAuth(ConnectionInterface $conn): bool {
         // The httpRequest property does exist on connections...
@@ -214,7 +209,6 @@ class Server implements MessageComponentInterface {
 
     /**
      * Function to run whenever the socket receives a new message from any client
-     * @param ConnectionInterface $from
      * @param string $msgString
      */
     public function onMessage(ConnectionInterface $from, $msgString): void {
