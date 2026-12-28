@@ -259,11 +259,13 @@ function createMockMarkerArea(initialState = { width: 1000, height: 500, markers
 }
 
 let mockEditors = [];
+let mockTargetImageLoaded = true;
 
 class MockAnnotationEditor extends HTMLElement {
     constructor() {
         super();
         this.markerArea = createMockMarkerArea();
+        this.markerArea._targetImageLoaded = mockTargetImageLoaded;
         this.settings = { rendererSettings: {} };
         this.theme = 'light';
         this.targetImage = null;
@@ -284,8 +286,9 @@ class MockMarkerView extends HTMLElement {
 customElements.define('mock-annotation-editor', MockAnnotationEditor);
 customElements.define('mock-marker-view', MockMarkerView);
 
-function setupAnnotationDOM() {
+function setupAnnotationDOM({ targetImageLoaded = true } = {}) {
     mockEditors = [];
+    mockTargetImageLoaded = targetImageLoaded;
     const fileContent = document.getElementById('file-content');
     const container = document.createElement('div');
     container.className = 'image-annotation-container';
@@ -492,4 +495,148 @@ test('eraser tool deletes a single selected marker and turns off when selecting 
     editor.markerArea.dispatch('markercreating', { markerEditor: { marker: { typeName: 'FreehandMarker' } } });
     expect(eraserBtn.classList.contains('active')).toBe(false);
     expect(eraserBtn.getAttribute('aria-pressed')).toBe('false');
+});
+
+test('does not clear dirty flag when a stale save acknowledgment arrives after a newer edit', () => {
+    jest.useFakeTimers();
+    const pendingAjax = [];
+    const { editors } = setupAnnotationDOM();
+    global.$.ajax = jest.fn((opts) => pendingAjax.push(opts));
+
+    window.initImageAnnotation('hw1', 'studentA', 'instructor', 'page1.png', '/tmp/a.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    const stateA = { width: 1000, height: 500, markers: [{ id: 'a1', typeName: 'FreehandMarker' }] };
+    editor.markerArea.setState(stateA);
+    editor.markerArea.dispatch('areastatechange', {});
+    jest.advanceTimersByTime(500);
+    expect(pendingAjax).toHaveLength(1);
+
+    // Edit to B while A is still in flight
+    const stateB = { width: 1000, height: 500, markers: [{ id: 'a1', typeName: 'FreehandMarker' }, { id: 'b2', typeName: 'FreehandMarker' }] };
+    editor.markerArea.setState(stateB);
+    editor.markerArea.dispatch('areastatechange', {});
+
+    // Acknowledge A; B must still be saved after debounce
+    pendingAjax[0].success({ status: 'success' });
+    jest.advanceTimersByTime(500);
+    expect(pendingAjax).toHaveLength(2);
+    expect(JSON.parse(pendingAjax[1].data.annotations).markers).toHaveLength(2);
+
+    pendingAjax[1].success({ status: 'success' });
+    jest.useRealTimers();
+});
+
+test('queues a rollback save when Don\'t save is chosen while an autosave is still in flight', () => {
+    jest.useFakeTimers();
+    const pendingAjax = [];
+    const { editors } = setupAnnotationDOM();
+    global.$.ajax = jest.fn((opts) => pendingAjax.push(opts));
+
+    window.initImageAnnotation('hw1', 'studentDiscard', 'instructor', 'page1.png', '/tmp/d.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    const edited = { width: 1000, height: 500, markers: [{ id: 'd1', typeName: 'FreehandMarker' }] };
+    editor.markerArea.setState(edited);
+    editor.markerArea.dispatch('areastatechange', {});
+    jest.advanceTimersByTime(500);
+    expect(pendingAjax).toHaveLength(1);
+    expect(pendingAjax[0].data.is_autosave).toBe('true');
+
+    // User clicks Close -> Don't save before the first autosave responds
+    editor.dispatchEvent(new CustomEvent('editorclose'));
+    document.getElementById('annotation-confirm-discard-btn').click();
+    // Serialized: rollback waits for the in-flight autosave to settle
+    expect(pendingAjax).toHaveLength(1);
+
+    pendingAjax[0].success({ status: 'success' });
+    expect(pendingAjax).toHaveLength(2);
+    expect(JSON.parse(pendingAjax[1].data.annotations)).toEqual({ width: 600, height: 800, markers: [] });
+
+    pendingAjax[1].success({ status: 'success' });
+    jest.useRealTimers();
+});
+
+test('retains failed save snapshot and recovers it when reopening the same image', () => {
+    const { editors } = setupAnnotationDOM();
+    global.$.ajax = jest.fn((opts) => opts.error?.({}, 'error', 'Network down'));
+
+    window.initImageAnnotation('hw1', 'studentRetry', 'instructor', 'page1.png', '/tmp/r.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    const unsaved = { width: 1000, height: 500, markers: [{ id: 'r1', typeName: 'FreehandMarker' }] };
+    editor.markerArea.setState(unsaved);
+    editor.markerArea.dispatch('areastatechange', {});
+    window.cleanupAnnotationEditor();
+
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+
+    // Reopen same image with empty server annotations; retained draft should be recovered
+    window.initImageAnnotation('hw1', 'studentRetry', 'instructor', 'page1.png', '/tmp/r.png', 'tok', false, {});
+    const reopened = editors[editors.length - 1];
+    expect(reopened.restoreState).toHaveBeenCalledWith(expect.objectContaining({ markers: unsaved.markers }));
+});
+
+test('reopens a hidden editor before enabling eraser mode', () => {
+    const { eraserBtn } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'studentEraser', 'instructor', 'page1.png', '/tmp/e.png', 'tok', false, {});
+    window.addAnnotations();
+    const firstEditor = document.getElementById('global-annotation-editor');
+    firstEditor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(document.getElementById('global-annotation-editor-wrapper').style.display).toBe('none');
+
+    window.toggleEraserMode();
+    expect(document.getElementById('global-annotation-editor-wrapper').style.display).toBe('flex');
+    expect(eraserBtn.classList.contains('active')).toBe(true);
+});
+
+test('waits for deferred restoreState before tracking changes or restoring last tool', () => {
+    jest.useFakeTimers();
+    localStorage.setItem('ta-grading-image-annotation-last-tool', 'FreehandMarker');
+    const initial = { width: 1000, height: 500, markers: [{ id: 'm1', typeName: 'FrameMarker' }] };
+    const { editors } = setupAnnotationDOM({ targetImageLoaded: false });
+
+    window.initImageAnnotation('hw1', 'studentDeferred', 'instructor', 'page1.png', '/tmp/def.png', 'tok', false, {
+        instructor: JSON.stringify(initial),
+    });
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    // Tool is not restored before deferred restoreState finishes
+    expect(editor.markerArea.createMarker).not.toHaveBeenCalled();
+
+    // Deferred restoration emits areastatechange: must NOT schedule autosave, and MUST restore tool now
+    editor.markerArea.dispatch('areastatechange', {});
+    jest.advanceTimersByTime(1000);
+    expect(global.$.ajax).not.toHaveBeenCalled();
+    expect(editor.markerArea.createMarker).toHaveBeenCalledWith('FreehandMarker');
+
+    // Subsequent real user edit triggers autosave normally
+    editor.markerArea.dispatch('areastatechange', {});
+    jest.advanceTimersByTime(500);
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+});
+
+test('removes confirmation popup keydown listener during cleanup', () => {
+    const { editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'studentLeak', 'instructor', 'page1.png', '/tmp/l.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    editor.markerArea.setState({ width: 1000, height: 500, markers: [{ id: 'l1', typeName: 'FreehandMarker' }] });
+    editor.markerArea.dispatch('areastatechange', {});
+    editor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(document.getElementById('annotation-close-confirm-popup')).not.toBeNull();
+
+    window.cleanupAnnotationEditor();
+    expect(document.getElementById('annotation-close-confirm-popup')).toBeNull();
+
+    // Simulate another modal setting body.no-scroll; stale Escape handler must not remove it
+    document.body.classList.add('no-scroll');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.body.classList.contains('no-scroll')).toBe(true);
 });

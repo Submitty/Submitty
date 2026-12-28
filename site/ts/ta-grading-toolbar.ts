@@ -16,6 +16,9 @@ export function gotoMainPage() {
     const window_location = $('#main-page')[0].dataset.href!;
 
     if (getGradeableId() !== '') {
+        if (typeof window.flushPendingAnnotations === 'function') {
+            void window.flushPendingAnnotations();
+        }
         closeAllComponents(true)
             .then(() => {
                 waitForAllAjaxToComplete(() => {
@@ -93,6 +96,9 @@ export function gotoPrevStudent() {
     }
 
     if (getGradeableId() !== '') {
+        if (typeof window.flushPendingAnnotations === 'function') {
+            void window.flushPendingAnnotations();
+        }
         closeAllComponents(true)
             .then(() => {
                 waitForAllAjaxToComplete(() => {
@@ -170,6 +176,9 @@ export function gotoNextStudent() {
     }
 
     if (getGradeableId() !== '') {
+        if (typeof window.flushPendingAnnotations === 'function') {
+            void window.flushPendingAnnotations();
+        }
         closeAllComponents(true)
             .then(() => {
                 waitForAllAjaxToComplete(() => {

@@ -191,6 +191,7 @@ class ImageController extends AbstractController {
         $filename = $_POST['filename'] ?? null;
         $file_path = $_POST['file_path'] ?? null;
         $annotations = $_POST['annotations'] ?? '[]';
+        $is_autosave = isset($_POST['is_autosave']) && ($_POST['is_autosave'] === 'true' || $_POST['is_autosave'] === '1');
 
         if ($user_id === null || $filename === null || $file_path === null) {
             return JsonResponse::getErrorResponse('Missing required parameters');
@@ -264,14 +265,17 @@ class ImageController extends AbstractController {
             return JsonResponse::getErrorResponse('Failed to save annotation file');
         }
 
-        // Annotation added or updated, and the student hasn't seen it yet
-        $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
-        $ta_graded_gradeable->resetUserViewedDate();
-        // save this change to the database
-        $this->core->getQueries()->saveTaGradedGradeable($ta_graded_gradeable);
-        $submitter = $ta_graded_gradeable->getGradedGradeable()->getSubmitter();
-        if ($submitter->isTeam()) {
-            $this->core->getQueries()->clearTeamViewedTime($submitter->getId());
+        // Annotation added or updated, and the student hasn't seen it yet.
+        // Skip resetting viewed state for unconfirmed draft autosaves.
+        if (!$is_autosave) {
+            $ta_graded_gradeable = $graded_gradeable->getOrCreateTaGradedGradeable();
+            $ta_graded_gradeable->resetUserViewedDate();
+            // save this change to the database
+            $this->core->getQueries()->saveTaGradedGradeable($ta_graded_gradeable);
+            $submitter = $ta_graded_gradeable->getGradedGradeable()->getSubmitter();
+            if ($submitter->isTeam()) {
+                $this->core->getQueries()->clearTeamViewedTime($submitter->getId());
+            }
         }
 
         return JsonResponse::getSuccessResponse('Image annotation saved successfully!');

@@ -8,9 +8,10 @@ declare global {
         initImageAnnotation(gId: string, uId: string, grId: string, fname: string, fPath: string, token: string, isStud: boolean, allAnnotations?: Record<string, AnnotationState | string>): void;
         addAnnotations(): void;
         saveAnnotations(): void;
+        flushPendingAnnotations(): Promise<boolean>;
         clearAnnotations(): void;
         toggleEraserMode(): void;
-        downloadImage(): void;
+        downloadImage(): Promise<void>;
         cleanupAnnotationEditor(): void;
         quickDownload(gradeable_id: string, filename: string, path: string, anon_path: string): Promise<void>;
         generateDataURL(gradeable_id: string, filename: string, path: string, anon_path: string): Promise<AnnotatedView[] | null>;
@@ -85,6 +86,55 @@ interface AnnotationData {
     file_path: string;
     annotations: string;
     csrf_token: string;
+    is_autosave?: string;
+}
+
+interface SaveRequest {
+    imageKey: string;
+    gradeableId: string;
+    sessionId: number;
+    editRevision: number;
+    data: AnnotationData;
+    annotationsSnapshot: AnnotationState | null;
+    successMessage: string;
+    isAutosave: boolean;
+    isRollback: boolean;
+}
+
+function buildImageKey(gradeableId: string, userId: string, graderId: string, filePath: string, filename: string): string {
+    return `${gradeableId}|${userId}|${graderId}|${filePath}|${filename}`;
+}
+
+// Track serialized single-flight saves and unacknowledged drafts across navigation
+const inFlightSaveByKey = new Map<string, SaveRequest>();
+const queuedSaveByKey = new Map<string, SaveRequest>();
+const failedSavesByKey = new Map<string, SaveRequest>();
+const pendingWaitersByKey = new Map<string, Array<(ok: boolean) => void>>();
+
+function hasPendingOrInFlightSave(imageKey: string): boolean {
+    return inFlightSaveByKey.has(imageKey) || queuedSaveByKey.has(imageKey);
+}
+
+function resolveWaiters(imageKey: string, ok: boolean): void {
+    const waiters = pendingWaitersByKey.get(imageKey);
+    if (!waiters || waiters.length === 0) {
+        return;
+    }
+    pendingWaitersByKey.delete(imageKey);
+    for (const resolve of waiters) {
+        resolve(ok);
+    }
+}
+
+function waitForImageSaves(imageKey: string): Promise<boolean> {
+    if (!hasPendingOrInFlightSave(imageKey)) {
+        return Promise.resolve(!failedSavesByKey.has(imageKey));
+    }
+    return new Promise((resolve) => {
+        const list = pendingWaitersByKey.get(imageKey) ?? [];
+        list.push(resolve);
+        pendingWaitersByKey.set(imageKey, list);
+    });
 }
 
 // Image annotation manager class to encapsulate all state
@@ -103,10 +153,14 @@ class AnnotationManager {
     isStudent: boolean;
     globalAnnotationEditor: AnnotationEditor | null;
     autoSaveTimer: ReturnType<typeof setTimeout> | null;
+    sessionId: number;
+    editRevision: number;
     hasUnsavedChanges: boolean;
     hasSessionSavedChanges: boolean;
     isRestoringState: boolean;
+    awaitingDeferredRestore: boolean;
     eraserMode: boolean;
+    activeConfirmPopupClose: (() => void) | null;
 
     constructor() {
         this.currentAnnotations = null;
@@ -122,10 +176,14 @@ class AnnotationManager {
         this.isStudent = false;
         this.globalAnnotationEditor = null;
         this.autoSaveTimer = null;
+        this.sessionId = 0;
+        this.editRevision = 0;
         this.hasUnsavedChanges = false;
         this.hasSessionSavedChanges = false;
         this.isRestoringState = false;
+        this.awaitingDeferredRestore = false;
         this.eraserMode = false;
+        this.activeConfirmPopupClose = null;
     }
 
     reset(): void {
@@ -145,10 +203,14 @@ class AnnotationManager {
         this.isStudent = false;
         this.globalAnnotationEditor = null;
         this.autoSaveTimer = null;
+        this.sessionId += 1;
+        this.editRevision = 0;
         this.hasUnsavedChanges = false;
         this.hasSessionSavedChanges = false;
         this.isRestoringState = false;
+        this.awaitingDeferredRestore = false;
         this.eraserMode = false;
+        this.activeConfirmPopupClose = null;
     }
 }
 
@@ -160,6 +222,16 @@ const emptyState: AnnotationState = {
     height: annotationManager.originalImg?.naturalHeight || 800,
     markers: [],
 };
+
+function getCurrentImageKey(): string {
+    return buildImageKey(
+        annotationManager.gradeableId,
+        annotationManager.userId,
+        annotationManager.graderId,
+        annotationManager.filePath,
+        annotationManager.filename,
+    );
+}
 
 function clearAutoSaveTimer(): void {
     if (annotationManager.autoSaveTimer !== null) {
@@ -186,10 +258,15 @@ function setEraserMode(enabled: boolean): void {
     }
 }
 
+function isEditorVisible(): boolean {
+    const wrapper = document.getElementById('global-annotation-editor-wrapper');
+    return Boolean(annotationManager.globalAnnotationEditor && wrapper && wrapper.style.display !== 'none');
+}
+
 function toggleEraserMode(): void {
-    if (!annotationManager.globalAnnotationEditor) {
+    if (!isEditorVisible()) {
         addAnnotations();
-        if (!annotationManager.globalAnnotationEditor) {
+        if (!isEditorVisible()) {
             return;
         }
     }
@@ -240,10 +317,16 @@ function hideEditorWrapper(also_remove: boolean = false): void {
 function scheduleAutoSave(): void {
     clearAutoSaveTimer();
     $('#annotation-status').text('Saving annotations...').css('color', 'blue');
+    const scheduledSessionId = annotationManager.sessionId;
+    const scheduledRevision = annotationManager.editRevision;
     annotationManager.autoSaveTimer = setTimeout(() => {
         annotationManager.autoSaveTimer = null;
-        if (annotationManager.hasUnsavedChanges) {
-            saveAnnotations();
+        if (
+            annotationManager.hasUnsavedChanges
+            && annotationManager.sessionId === scheduledSessionId
+            && annotationManager.editRevision === scheduledRevision
+        ) {
+            saveAnnotations('Annotations saved successfully!', { isAutosave: true });
         }
     }, AUTO_SAVE_DELAY_MS);
 }
@@ -291,17 +374,22 @@ function addAnnotations(): void {
             existingWrapper.remove();
         }
 
+        // Start a fresh editor session so stale acknowledgments cannot affect this session
+        annotationManager.sessionId += 1;
+        annotationManager.editRevision = 0;
+
         // Snapshot annotations at session start so Close (X) can discard this session's edits
         annotationManager.sessionStartAnnotations = cloneAnnotationState(annotationManager.currentAnnotations);
         annotationManager.hasSessionSavedChanges = false;
         annotationManager.hasUnsavedChanges = false;
+        annotationManager.awaitingDeferredRestore = false;
 
         // Create fresh annotation editor matching Submitty's active theme
         annotationManager.globalAnnotationEditor = new window.markerjsUI.AnnotationEditor();
         annotationManager.globalAnnotationEditor.id = 'global-annotation-editor';
         annotationManager.globalAnnotationEditor.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 
-        // Set up event listeners
+        // Set up event listeners before restoring state so deferred restores are caught
         setupAnnotationEditor();
 
         // Configure editor for current image
@@ -313,8 +401,10 @@ function addAnnotations(): void {
         // Remember that the editor is open so switching students auto-opens it
         setEditorOpenPreference(true);
 
-        // Re-select the last tool the grader used (e.g., FreehandMarker)
-        restoreLastTool();
+        // If no deferred restore is pending, select the last-used tool immediately
+        if (!annotationManager.awaitingDeferredRestore) {
+            restoreLastTool();
+        }
     }
     catch (error) {
         console.error('Error opening annotation editor:', error);
@@ -337,6 +427,8 @@ function setupAnnotationEditor(): void {
             annotationManager.currentAnnotations = detail.state;
             annotationManager.annotatedImageDataUrl = detail.dataUrl;
         }
+        annotationManager.editRevision += 1;
+        annotationManager.hasUnsavedChanges = true;
 
         setEditorOpenPreference(false);
         hideEditorWrapper();
@@ -344,19 +436,22 @@ function setupAnnotationEditor(): void {
         // Render the annotations on the image
         renderAnnotationsOnImage();
 
-        // Persist immediately so the grader does not have to click a separate Save button
-        saveAnnotations();
+        // Persist immediately as an explicit save so the grader does not have to click Save
+        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
     });
 
     // Close (X) prompts with Save / Don't save if edits were made during this session
     editor.addEventListener('editorclose', () => {
         clearAutoSaveTimer();
+        const imageKey = getCurrentImageKey();
         const hadChanges = annotationManager.hasUnsavedChanges || annotationManager.hasSessionSavedChanges;
 
         const finishSaveAndClose = () => {
             if (editor.markerArea) {
                 annotationManager.currentAnnotations = editor.markerArea.getState();
             }
+            annotationManager.editRevision += 1;
+            annotationManager.hasUnsavedChanges = true;
             setEditorOpenPreference(false);
             hideEditorWrapper();
             restoreOriginalImage();
@@ -364,15 +459,16 @@ function setupAnnotationEditor(): void {
                 renderAnnotationsOnImage();
                 void generateAnnotatedImageDataURL().catch(console.error);
             }
-            saveAnnotations();
+            saveAnnotations('Annotations saved successfully!', { isAutosave: false });
         };
 
         const finishDiscardAndClose = () => {
-            const shouldRevertServer = annotationManager.hasSessionSavedChanges;
+            const shouldRevertServer = annotationManager.hasSessionSavedChanges || hasPendingOrInFlightSave(imageKey);
             setEditorOpenPreference(false);
 
             annotationManager.currentAnnotations = cloneAnnotationState(annotationManager.sessionStartAnnotations);
             annotationManager.annotatedImageDataUrl = null;
+            annotationManager.editRevision += 1;
             annotationManager.hasUnsavedChanges = false;
             annotationManager.hasSessionSavedChanges = false;
 
@@ -386,9 +482,10 @@ function setupAnnotationEditor(): void {
             }
 
             if (shouldRevertServer) {
-                saveAnnotations('Changes discarded');
+                saveAnnotations('Changes discarded', { isAutosave: true, isRollback: true });
             }
             else if (hadChanges) {
+                failedSavesByKey.delete(imageKey);
                 $('#annotation-status').text('Changes discarded').css('color', 'blue');
             }
             else {
@@ -426,7 +523,13 @@ function setupAnnotationEditor(): void {
             if (annotationManager.isRestoringState) {
                 return;
             }
+            if (annotationManager.awaitingDeferredRestore) {
+                annotationManager.awaitingDeferredRestore = false;
+                restoreLastTool();
+                return;
+            }
             annotationManager.currentAnnotations = markerArea.getState();
+            annotationManager.editRevision += 1;
             annotationManager.hasUnsavedChanges = true;
             scheduleAutoSave();
         });
@@ -445,6 +548,12 @@ function configureEditorForImage(): void {
         return;
     }
 
+    const hasMarkersToRestore = Boolean(
+        annotationManager.currentAnnotations
+        && annotationManager.currentAnnotations.markers
+        && annotationManager.currentAnnotations.markers.length > 0,
+    );
+
     annotationManager.isRestoringState = true;
     try {
         // Clear editor state first
@@ -452,8 +561,13 @@ function configureEditorForImage(): void {
 
         annotationManager.globalAnnotationEditor.targetImage = annotationManager.originalImg;
 
-        // Load existing annotations if available
-        if (annotationManager.currentAnnotations) {
+        // Load existing annotations if available. marker.js 3 defers restoreState() until
+        // its internal image loads and emits areastatechange once restoration finishes.
+        if (hasMarkersToRestore && annotationManager.currentAnnotations) {
+            const internalArea = annotationManager.globalAnnotationEditor.markerArea as unknown as { _targetImageLoaded?: boolean } | undefined;
+            if (internalArea && internalArea._targetImageLoaded === false) {
+                annotationManager.awaitingDeferredRestore = true;
+            }
             annotationManager.globalAnnotationEditor.restoreState(annotationManager.currentAnnotations);
         }
     }
@@ -462,39 +576,117 @@ function configureEditorForImage(): void {
     }
 }
 
-function saveAnnotations(successMessage: string = 'Annotations saved successfully!'): void {
+function dispatchSaveRequest(request: SaveRequest): void {
+    inFlightSaveByKey.set(request.imageKey, request);
+
+    const finalize = (succeeded: boolean) => {
+        if (inFlightSaveByKey.get(request.imageKey) === request) {
+            inFlightSaveByKey.delete(request.imageKey);
+        }
+
+        const nextRequest = queuedSaveByKey.get(request.imageKey);
+        if (nextRequest) {
+            queuedSaveByKey.delete(request.imageKey);
+            dispatchSaveRequest(nextRequest);
+            return;
+        }
+
+        resolveWaiters(request.imageKey, succeeded);
+    };
+
+    $.ajax({
+        url: buildCourseUrl(['gradeable', request.gradeableId, 'img', 'annotations']),
+        type: 'POST',
+        data: request.data,
+        dataType: 'json',
+        success: function (response: ApiResponse) {
+            if (response.status === 'success') {
+                failedSavesByKey.delete(request.imageKey);
+                const isCurrentSession = getCurrentImageKey() === request.imageKey
+                    && annotationManager.sessionId === request.sessionId;
+                if (isCurrentSession) {
+                    if (annotationManager.editRevision === request.editRevision) {
+                        annotationManager.hasUnsavedChanges = false;
+                    }
+                    if (!request.isRollback) {
+                        annotationManager.hasSessionSavedChanges = true;
+                    }
+                    $('#annotation-status').text(request.successMessage).css('color', 'green');
+                }
+                finalize(true);
+            }
+            else {
+                if (!queuedSaveByKey.has(request.imageKey)) {
+                    failedSavesByKey.set(request.imageKey, request);
+                }
+                if (getCurrentImageKey() === request.imageKey) {
+                    $('#annotation-status').text(`Error saving annotations: ${response.message || 'Unknown error'}`).css('color', 'red');
+                }
+                finalize(false);
+            }
+        },
+        error: function (xhr: unknown, status: string, error: string) {
+            if (!queuedSaveByKey.has(request.imageKey)) {
+                failedSavesByKey.set(request.imageKey, request);
+            }
+            if (getCurrentImageKey() === request.imageKey) {
+                $('#annotation-status').text(`Error saving annotations: ${error}`).css('color', 'red');
+            }
+            finalize(false);
+        },
+    });
+}
+
+function saveAnnotations(
+    successMessage: string = 'Annotations saved successfully!',
+    options: { isAutosave?: boolean; isRollback?: boolean } = {},
+): void {
     clearAutoSaveTimer();
-    const isEditorOpen = annotationManager.globalAnnotationEditor !== null;
+    const imageKey = getCurrentImageKey();
+    const snapshot = cloneAnnotationState(annotationManager.currentAnnotations);
     const annotationData: AnnotationData = {
         user_id: annotationManager.userId,
         grader_id: annotationManager.graderId,
         filename: annotationManager.filename,
         file_path: annotationManager.filePath,
-        annotations: JSON.stringify(annotationManager.currentAnnotations),
+        annotations: JSON.stringify(snapshot),
         csrf_token: annotationManager.csrfToken,
     };
+    if (options.isAutosave) {
+        annotationData.is_autosave = 'true';
+    }
 
-    $.ajax({
-        url: buildCourseUrl(['gradeable', annotationManager.gradeableId, 'img', 'annotations']),
-        type: 'POST',
+    const request: SaveRequest = {
+        imageKey,
+        gradeableId: annotationManager.gradeableId,
+        sessionId: annotationManager.sessionId,
+        editRevision: annotationManager.editRevision,
         data: annotationData,
-        dataType: 'json',
-        success: function (response: ApiResponse) {
-            if (response.status === 'success') {
-                annotationManager.hasUnsavedChanges = false;
-                if (isEditorOpen) {
-                    annotationManager.hasSessionSavedChanges = true;
-                }
-                $('#annotation-status').text(successMessage).css('color', 'green');
-            }
-            else {
-                $('#annotation-status').text(`Error saving annotations: ${response.message || 'Unknown error'}`).css('color', 'red');
-            }
-        },
-        error: function (xhr: unknown, status: string, error: string) {
-            $('#annotation-status').text(`Error saving annotations: ${error}`).css('color', 'red');
-        },
-    });
+        annotationsSnapshot: snapshot,
+        successMessage,
+        isAutosave: Boolean(options.isAutosave),
+        isRollback: Boolean(options.isRollback),
+    };
+
+    if (inFlightSaveByKey.has(imageKey)) {
+        // Coalesce overlapping writes so only the newest snapshot is sent after the current POST finishes
+        queuedSaveByKey.set(imageKey, request);
+        return;
+    }
+
+    dispatchSaveRequest(request);
+}
+
+function flushPendingAnnotations(): Promise<boolean> {
+    clearAutoSaveTimer();
+    if (!annotationManager.gradeableId) {
+        return Promise.resolve(true);
+    }
+    const imageKey = getCurrentImageKey();
+    if (annotationManager.hasUnsavedChanges) {
+        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
+    }
+    return waitForImageSaves(imageKey);
 }
 
 function clearAnnotations(): void {
@@ -503,6 +695,7 @@ function clearAnnotations(): void {
         annotationManager.currentAnnotations = null;
         annotationManager.sessionStartAnnotations = null;
         annotationManager.annotatedImageDataUrl = null;
+        annotationManager.editRevision += 1;
         annotationManager.hasUnsavedChanges = false;
         annotationManager.hasSessionSavedChanges = false;
 
@@ -512,21 +705,31 @@ function clearAnnotations(): void {
 
         restoreOriginalImage();
 
-        saveAnnotations('Annotations cleared and saved');
+        saveAnnotations('Annotations cleared and saved', { isAutosave: false });
     }
 }
 
-function downloadImage(): void {
+async function downloadImage(): Promise<void> {
     if (!annotationManager.originalImg) {
         console.error('No image available for download');
         alert('Error: No image available for download');
         return;
     }
 
-    if (annotationManager.annotatedImageDataUrl && annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
-        // Download annotated version
-        const downloadFilename = generateAnnotatedFilename(annotationManager.filename);
-        triggerDownload(annotationManager.annotatedImageDataUrl, downloadFilename);
+    if (annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
+        try {
+            // Always rasterize from the latest in-memory marks so recent edits are included
+            await generateAnnotatedImageDataURL();
+            if (!annotationManager.annotatedImageDataUrl) {
+                throw new Error('Failed to generate annotated image');
+            }
+            const downloadFilename = generateAnnotatedFilename(annotationManager.filename);
+            triggerDownload(annotationManager.annotatedImageDataUrl, downloadFilename);
+        }
+        catch (error) {
+            console.error('Error generating annotated image for download:', error);
+            alert(`Error generating annotated image: ${(error as Error).message}`);
+        }
     }
     else {
         // No annotations, download original image
@@ -536,22 +739,21 @@ function downloadImage(): void {
 
 // Todo: If we get rid of our global variable, we can also probably refactor this and move some of it to ta-grading.ts
 function cleanupAnnotationEditor(): void {
-    // Flush any pending auto-save before tearing down (e.g., when switching students)
+    // Flush any pending edit into the serialized queue before tearing down
     if (annotationManager.hasUnsavedChanges && annotationManager.gradeableId) {
-        saveAnnotations();
+        saveAnnotations('Annotations saved successfully!', { isAutosave: true });
     }
     clearAutoSaveTimer();
     annotationManager.hasUnsavedChanges = false;
     annotationManager.hasSessionSavedChanges = false;
+    annotationManager.awaitingDeferredRestore = false;
 
     // Clear the global annotation editor reference
     annotationManager.globalAnnotationEditor = null;
 
-    // Remove any open Save / Don't save confirmation popup
-    const confirmPopup = document.getElementById('annotation-close-confirm-popup');
-    if (confirmPopup) {
-        confirmPopup.remove();
-        document.body.classList.remove('no-scroll');
+    // Close any open Save / Don't save confirmation popup and remove its keydown listener
+    if (annotationManager.activeConfirmPopupClose) {
+        annotationManager.activeConfirmPopupClose();
     }
 
     // Hide and remove any existing annotation editor wrapper to ensure fresh start
@@ -1209,6 +1411,11 @@ function openDownloadChooser(views: AnnotatedView[], originalFilename: string): 
 
 // Uses the same structure and classes as Popup.twig
 function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
+    // Ensure any previous popup and its document keydown listener are cleanly removed first
+    if (annotationManager.activeConfirmPopupClose) {
+        annotationManager.activeConfirmPopupClose();
+    }
+
     const popupId = 'annotation-close-confirm-popup';
     document.getElementById(popupId)?.remove();
 
@@ -1225,6 +1432,9 @@ function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
     const discardButton = document.createElement('button');
 
     const closePopup = () => {
+        if (annotationManager.activeConfirmPopupClose === closePopup) {
+            annotationManager.activeConfirmPopupClose = null;
+        }
         popupForm.remove();
         document.removeEventListener('keydown', onKeydown);
         document.body.classList.remove('no-scroll');
@@ -1234,6 +1444,7 @@ function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
             closePopup();
         }
     };
+    annotationManager.activeConfirmPopupClose = closePopup;
 
     popupForm.id = popupId;
     popupForm.className = 'popup-form';
@@ -1283,7 +1494,12 @@ function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
 }
 
 function initImageAnnotation(gId: string, uId: string, grId: string, fname: string, fPath: string, token: string, isStud: boolean, allAnnotations?: Record<string, string>) {
-    // Set variables from parameters
+    // Set variables from parameters and advance session ID so stale saves cannot affect this image
+    annotationManager.sessionId += 1;
+    annotationManager.editRevision = 0;
+    annotationManager.hasUnsavedChanges = false;
+    annotationManager.hasSessionSavedChanges = false;
+    annotationManager.awaitingDeferredRestore = false;
     annotationManager.gradeableId = gId;
     annotationManager.userId = uId;
     annotationManager.graderId = grId;
@@ -1294,8 +1510,12 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
 
     // Wait for DOM to be ready
     $(document).ready(() => {
-        // Get the original image element
-        const existingAnnotations = JSON.parse(allAnnotations?.[grId] || JSON.stringify(emptyState)) as AnnotationState;
+        const imageKey = getCurrentImageKey();
+        const serverAnnotations = JSON.parse(allAnnotations?.[grId] || JSON.stringify(emptyState)) as AnnotationState;
+        const retainedDraft = queuedSaveByKey.get(imageKey) ?? inFlightSaveByKey.get(imageKey) ?? failedSavesByKey.get(imageKey);
+        const existingAnnotations = retainedDraft
+            ? (cloneAnnotationState(retainedDraft.annotationsSnapshot) ?? serverAnnotations)
+            : serverAnnotations;
         annotationManager.originalImg = document.getElementById('annotatable-image') as HTMLImageElement;
 
         // Handle image load errors
@@ -1306,9 +1526,16 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
             };
         }
 
-        // Load existing annotations if available
+        // Load existing annotations (or retained unsaved draft) if available
         if (existingAnnotations && existingAnnotations.markers) {
             annotationManager.currentAnnotations = existingAnnotations;
+        }
+        else {
+            annotationManager.currentAnnotations = null;
+        }
+        if (retainedDraft && failedSavesByKey.has(imageKey)) {
+            annotationManager.hasUnsavedChanges = true;
+            $('#annotation-status').text('Recovered unsaved draft (click Save to retry)').css('color', 'red');
         }
 
         // Wait for image to load before rendering annotations
@@ -1346,6 +1573,7 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
 window.initImageAnnotation = initImageAnnotation;
 window.addAnnotations = addAnnotations;
 window.saveAnnotations = saveAnnotations;
+window.flushPendingAnnotations = flushPendingAnnotations;
 window.clearAnnotations = clearAnnotations;
 window.toggleEraserMode = toggleEraserMode;
 window.downloadImage = downloadImage;
