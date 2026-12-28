@@ -1652,6 +1652,11 @@ class SubmissionController extends AbstractController {
             }
         }
 
+        // Without this check, the path below could be built from an id that isn't a user in the course
+        if ($graded_gradeable === null) {
+            return $this->uploadResult("Failed to get graded gradeable for the user.", false);
+        }
+
         $user_path = FileUtils::joinPaths($gradeable_path, $who_id);
         $this->upload_details['user_path'] = $user_path;
         if (!FileUtils::createDir($user_path)) {
