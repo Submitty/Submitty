@@ -251,8 +251,14 @@ class BulkUpload(CourseJob):
     required_keys = CourseJob.required_keys + ["timestamp", "g_id", "filename", "is_qr"]
 
     def add_permissions(self, item, perms):
-        if os.getuid() == os.stat(item).st_uid:
-            os.chmod(item, os.stat(item).st_mode | perms)
+        try:
+            st = os.stat(item, follow_symlinks=False)
+            if stat.S_ISLNK(st.st_mode):
+                return
+            if os.getuid() == st.st_uid:
+                os.chmod(item, st.st_mode | perms)
+        except FileNotFoundError:
+            return
 
     def add_permissions_recursive(self, top_dir, root_perms, dir_perms, file_perms):
         for root, dirs, files in os.walk(top_dir):

@@ -1078,11 +1078,8 @@ class SubmissionController extends AbstractController {
             $gradeable->getId(),
             $timestamp
         );
-        $files = FileUtils::getAllFiles($timestamp_path);
-        if (count($files) == 0) {
-            if (!FileUtils::recursiveRmdir($timestamp_path)) {
-                return $this->uploadResult("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.", false);
-            }
+        if (!FileUtils::removeEmptyDir($timestamp_path)) {
+            return $this->uploadResult("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.", false);
         }
 
 
@@ -1249,11 +1246,8 @@ class SubmissionController extends AbstractController {
             $gradeable->getId(),
             $timestamp
         );
-        $files = FileUtils::getAllFiles($timestamp_path);
-        if (count($files) === 0) {
-            if (!FileUtils::recursiveRmdir($timestamp_path)) {
-                return $this->uploadResult("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.", false);
-            }
+        if (!FileUtils::removeEmptyDir($timestamp_path)) {
+            return $this->uploadResult("Failed to remove the empty timestamp directory {$timestamp} from the split_pdf directory.", false);
         }
 
         return $this->uploadResult("Successfully deleted this PDF.");
