@@ -294,7 +294,8 @@ HTML;
      * @param mixed $json
      */
     public function renderJson($json) {
-        $this->output_buffer = json_encode($json, JSON_PRETTY_PRINT);
+        // Responses are sent as text/html, so escape < and > in case a browser opens one as a page
+        $this->output_buffer = json_encode($json, JSON_PRETTY_PRINT | JSON_HEX_TAG);
         $this->useFooter(false);
         $this->useHeader(false);
     }
