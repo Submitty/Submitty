@@ -14,7 +14,7 @@
             <tr><td>
                 <table border=0 cellpadding=5 cellspacing=0>
                     <h3>{{ message_file_details.title }}</h3>
-                    <tr><td><a href="{{ message_file_details.filename }}" download="provided_files.zip">{{ message_file_details.description }}</a></td></tr>
+                    <tr><td><a href="{{ message_file_details.filename|safe_link }}" download="provided_files.zip">{{ message_file_details.description }}</a></td></tr>
                 </table>
             </td></tr>
         </table>
@@ -71,7 +71,7 @@
                             {{ g_info.name }}
                             {% if g_info.url|trim != "" %}
                                 <a class="external"
-                                   href="{{ g_info.url }}"
+                                   href="{{ g_info.url|safe_link }}"
                                    target="_blank"
                                    aria-label="Go to instructions for {{ g_info.name }}"
                                 >

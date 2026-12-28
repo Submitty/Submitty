@@ -155,6 +155,11 @@ HTML;
             return $plural;
         }, ["is_safe" => ["html"]]));
 
+        // For links that users set
+        $this->twig->addFilter(new \Twig\TwigFilter("safe_link", function (?string $url): string {
+            return Utils::isSafeLink($url ?? '') ? ($url ?? '') : '#';
+        }));
+
         $this->twig->addFunction(new \Twig\TwigFunction("add_twig_module_js", function ($name) {
             $this->addInternalModuleTwigJs($name);
         }));

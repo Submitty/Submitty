@@ -857,11 +857,11 @@ HTML;
 
         $empty_team_info = [];
         foreach ($empty_teams as $team) {
-            $user_assignment_setting_json = isset($row) ? json_encode($row->getSubmitter()->getTeam()->getAssignmentSettings($gradeable)) : '{}';
+            $user_assignment_setting_json = json_encode($team->getAssignmentSettings($gradeable));
             $reg_section = ($team->getRegistrationSection() === null) ? "NULL" : $team->getRegistrationSection();
             $rot_section = ($team->getRotatingSection() === null) ? "NULL" : $team->getRotatingSection();
             $lock_date = DateUtils::dateTimeToString($gradeable->getTeamLockDate(), false);
-            $team_name = isset($row) ? $row->getSubmitter()->getTeam()->getTeamName() : '';
+            $team_name = addslashes($team->getTeamName() ?? "");
 
             $empty_team_info[] = [
                 "team_edit_onclick" => "adminTeamForm(false, '{$team->getId()}', '{$reg_section}', '{$rot_section}', {$user_assignment_setting_json}, [], [], [], {$gradeable->getTeamSizeMax()},'{$lock_date}', '{$team_name}');"
