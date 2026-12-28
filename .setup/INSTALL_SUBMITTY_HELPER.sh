@@ -42,8 +42,8 @@ source <(cat <<'EOF'
 # FILE PRESERVATION FUNCTIONS
 
 PRESERVE_LIST_FILE="${SUBMITTY_CONFIG_DIR}/preserve_file_list.json"
-PRESERVE_TMP_DIR="/tmp/submitty_preserve_$$"
-PRESERVE_MANIFEST="${PRESERVE_TMP_DIR}/manifest.txt"
+PRESERVE_TMP_DIR=""
+PRESERVE_MANIFEST=""
 
 preserve_files_backup() {
     if [ ! -f "$PRESERVE_LIST_FILE" ]; then
@@ -52,7 +52,9 @@ preserve_files_backup() {
 
     echo -e "Backing up preserved files..."
 
-    mkdir -p "$PRESERVE_TMP_DIR"
+    # mktemp makes a new directory that only root can use, so nobody else can put files in it
+    PRESERVE_TMP_DIR="$(mktemp -d /tmp/submitty_preserve_XXXXXXXXXX)"
+    PRESERVE_MANIFEST="${PRESERVE_TMP_DIR}/manifest.txt"
 
     if ! jq empty "$PRESERVE_LIST_FILE" 2>/dev/null; then
         echo "Warning: preserve_file_list.json is not valid JSON, skipping file preservation"
@@ -79,7 +81,8 @@ preserve_files_backup() {
 
 # Function to restore files from backup
 preserve_files_restore() {
-    if [ ! -d "$PRESERVE_TMP_DIR" ] || [ ! -f "$PRESERVE_MANIFEST" ]; then
+    if [ ! -f "$PRESERVE_MANIFEST" ]; then
+        rm -rf "$PRESERVE_TMP_DIR"
         return 0
     fi
 
@@ -619,6 +622,8 @@ echo -e "Completed installation of the Submitty version ${most_recent_git_tag//\
 
 #restore files to be preserved
 preserve_files_restore
+# don't restore again on exit, because by then someone else could have made that directory
+trap - EXIT
 
 ################################################################################################################
 ################################################################################################################

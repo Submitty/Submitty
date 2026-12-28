@@ -370,21 +370,20 @@ python3 ${CURRENT_DIR}/set_config_permissions.py ${COMMAND}
 #################################################################
 # TCLAPP SETUP
 #################
-pushd /tmp > /dev/null
+TCLAP_TMP_DIR="$(mktemp -d)"
+pushd "${TCLAP_TMP_DIR}" > /dev/null
 
 echo "Getting TCLAPP"
 wget https://sourceforge.net/projects/tclap/files/tclap-1.2.2.tar.gz -o /dev/null > /dev/null 2>&1
 tar -xpzf tclap-1.2.2.tar.gz
-rm /tmp/tclap-1.2.2.tar.gz
 cd tclap-1.2.2/
 sed -i 's/SUBDIRS = include examples docs tests msc config/SUBDIRS = include docs msc config/' Makefile.in
 bash configure
 make
 make install
-cd /tmp
-rm -rf /tmp/tclap-1.2.2
 
 popd > /dev/null
+rm -rf "${TCLAP_TMP_DIR}"
 
 #################################################################
 # APACHE SETUP
@@ -395,9 +394,10 @@ if [ ${WORKER} == 0 ]; then
     PHP_VERSION=$(php -r 'print PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 
     # install composer which is needed for the website
-    curl -sS https://getcomposer.org/installer -o /tmp/composer-setup.php
-    php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
-    rm -f /tmp/composer-setup.php
+    COMPOSER_SETUP="$(mktemp)"
+    curl -sS https://getcomposer.org/installer -o "${COMPOSER_SETUP}"
+    php "${COMPOSER_SETUP}" --install-dir=/usr/local/bin --filename=composer
+    rm -f "${COMPOSER_SETUP}"
 
     a2enmod include actions cgi suexec authnz_external headers ssl proxy_fcgi rewrite proxy_http proxy_wstunnel
 
