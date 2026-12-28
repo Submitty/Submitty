@@ -2682,14 +2682,9 @@ class SubmissionController extends AbstractController {
             $this->core->buildCourseUrl(['gradeable', $gradeable_id])
         );
     }
-    #[Route("/api/{term}/{course}/gradeables", methods: ['GET'])]
-    public function viewUsersGradeableList(string $term, string $course): JsonResponse {
-        if (!$this->core->getQueries()->courseExists($term, $course)) {
-            return JsonResponse::getFailResponse("Course $course for term $term does not exist");
-        }
+    #[Route("/api/{_semester}/{_course}/gradeables", methods: ['GET'])]
+    public function viewUsersGradeableList(): JsonResponse {
         $user = $this->core->getUser();
-        $this->core->loadCourseConfig($term, $course);
-        $this->core->loadCourseDatabase();
         $gradeables = new GradeableList($this->core, $user);
         return JsonResponse::getSuccessResponse($gradeables->toJson());
     }
