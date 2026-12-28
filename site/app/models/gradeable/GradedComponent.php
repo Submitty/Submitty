@@ -234,7 +234,7 @@ class GradedComponent extends AbstractModel {
     /**
      * Sets the component reference for this data
      */
-    private function setComponent(Component $component) {
+    private function setComponent(Component $component): void {
         if ($component === null) {
             throw new \InvalidArgumentException('Component cannot be null');
         }

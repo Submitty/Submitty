@@ -595,11 +595,11 @@ class User extends AbstractModel implements \JsonSerializable {
         $this->setDisplayedFamilyName();
     }
 
-    private function setDisplayedGivenName() {
+    private function setDisplayedGivenName(): void {
         $this->displayed_given_name = (!empty($this->preferred_given_name)) ? $this->preferred_given_name : $this->legal_given_name;
     }
 
-    private function setDisplayedFamilyName() {
+    private function setDisplayedFamilyName(): void {
         $this->displayed_family_name = (!empty($this->preferred_family_name)) ? $this->preferred_family_name : $this->legal_family_name;
     }
 
