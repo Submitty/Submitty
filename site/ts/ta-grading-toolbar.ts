@@ -16,11 +16,14 @@ export function gotoMainPage() {
     const window_location = $('#main-page')[0].dataset.href!;
 
     if (getGradeableId() !== '') {
-        if (typeof window.flushPendingAnnotations === 'function') {
-            void window.flushPendingAnnotations();
-        }
-        closeAllComponents(true)
-            .then(() => {
+        const flushPromise = typeof window.flushPendingAnnotations === 'function'
+            ? window.flushPendingAnnotations()
+            : Promise.resolve(true);
+        Promise.all([closeAllComponents(true), flushPromise])
+            .then(([, annotationsSaved]) => {
+                if (!annotationsSaved && !confirm('Could not save image annotations, go to main page anyway?')) {
+                    return;
+                }
                 waitForAllAjaxToComplete(() => {
                     window.location.href = window_location;
                 });
@@ -96,11 +99,14 @@ export function gotoPrevStudent() {
     }
 
     if (getGradeableId() !== '') {
-        if (typeof window.flushPendingAnnotations === 'function') {
-            void window.flushPendingAnnotations();
-        }
-        closeAllComponents(true)
-            .then(() => {
+        const flushPromise = typeof window.flushPendingAnnotations === 'function'
+            ? window.flushPendingAnnotations()
+            : Promise.resolve(true);
+        Promise.all([closeAllComponents(true), flushPromise])
+            .then(([, annotationsSaved]) => {
+                if (!annotationsSaved && !confirm('Could not save image annotations, change student anyway?')) {
+                    return;
+                }
                 waitForAllAjaxToComplete(() => {
                     window.location.href = window_location;
                 });
@@ -176,11 +182,14 @@ export function gotoNextStudent() {
     }
 
     if (getGradeableId() !== '') {
-        if (typeof window.flushPendingAnnotations === 'function') {
-            void window.flushPendingAnnotations();
-        }
-        closeAllComponents(true)
-            .then(() => {
+        const flushPromise = typeof window.flushPendingAnnotations === 'function'
+            ? window.flushPendingAnnotations()
+            : Promise.resolve(true);
+        Promise.all([closeAllComponents(true), flushPromise])
+            .then(([, annotationsSaved]) => {
+                if (!annotationsSaved && !confirm('Could not save image annotations, change student anyway?')) {
+                    return;
+                }
                 waitForAllAjaxToComplete(() => {
                     window.location.href = window_location;
                 });

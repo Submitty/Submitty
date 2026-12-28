@@ -640,3 +640,106 @@ test('removes confirmation popup keydown listener during cleanup', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(document.body.classList.contains('no-scroll')).toBe(true);
 });
+
+test('waits for deferred empty-state restore before tracking edits', () => {
+    jest.useFakeTimers();
+    const { editors } = setupAnnotationDOM({ targetImageLoaded: false });
+
+    window.initImageAnnotation('hw1', 'studentEmptyDef', 'instructor', 'page1.png', '/tmp/edef.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    // Deferred emptyState restoration emits areastatechange: must NOT schedule autosave
+    editor.markerArea.dispatch('areastatechange', {});
+    jest.advanceTimersByTime(1000);
+    expect(global.$.ajax).not.toHaveBeenCalled();
+
+    // Closing afterward skips the Save/Don't save prompt
+    editor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(document.getElementById('annotation-close-confirm-popup')).toBeNull();
+    jest.useRealTimers();
+});
+
+test('preserves null snapshot from a retained Clear All operation when reopening the image', () => {
+    const serverState = { width: 1000, height: 500, markers: [{ id: 's1', typeName: 'FrameMarker' }] };
+    const { editors } = setupAnnotationDOM();
+    global.$.ajax = jest.fn(() => {});
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+
+    window.initImageAnnotation('hw1', 'studentClearRetain', 'instructor', 'page1.png', '/tmp/cr.png', 'tok', false, {
+        instructor: JSON.stringify(serverState),
+    });
+    window.addAnnotations();
+    window.clearAnnotations();
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    expect(global.$.ajax.mock.calls[0][0].data.annotations).toBe('null');
+
+    // Reopen while the clear request is still in flight; old server marks must NOT be restored
+    window.initImageAnnotation('hw1', 'studentClearRetain', 'instructor', 'page1.png', '/tmp/cr.png', 'tok', false, {
+        instructor: JSON.stringify(serverState),
+    });
+    window.addAnnotations();
+    const reopened = editors[editors.length - 1];
+    expect(reopened.restoreState).not.toHaveBeenCalledWith(expect.objectContaining({ markers: serverState.markers }));
+});
+
+test('resumes autosave when the Save / Don\'t save confirmation is dismissed with Escape', () => {
+    jest.useFakeTimers();
+    const { editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'studentEsc', 'instructor', 'page1.png', '/tmp/esc.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    editor.markerArea.setState({ width: 1000, height: 500, markers: [{ id: 'e1', typeName: 'FreehandMarker' }] });
+    editor.markerArea.dispatch('areastatechange', {});
+    editor.dispatchEvent(new CustomEvent('editorclose'));
+    expect(document.getElementById('annotation-close-confirm-popup')).not.toBeNull();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.getElementById('annotation-close-confirm-popup')).toBeNull();
+
+    jest.advanceTimersByTime(600);
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+});
+
+test('retries a retained failed clear/rollback save during flushPendingAnnotations', async () => {
+    const serverState = { width: 1000, height: 500, markers: [{ id: 'f1', typeName: 'FrameMarker' }] };
+    setupAnnotationDOM();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    global.$.ajax = jest.fn((opts) => opts.error?.({}, 'error', 'Offline'));
+
+    window.initImageAnnotation('hw1', 'studentFlushRetry', 'instructor', 'page1.png', '/tmp/fr.png', 'tok', false, {
+        instructor: JSON.stringify(serverState),
+    });
+    window.addAnnotations();
+    window.clearAnnotations();
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+
+    // Network recovers; flushPendingAnnotations must retry the retained failed clear
+    global.$.ajax = jest.fn((opts) => opts.success?.({ status: 'success' }));
+    const ok = await window.flushPendingAnnotations();
+    expect(ok).toBe(true);
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    expect(global.$.ajax.mock.calls[0][0].data.annotations).toBe('null');
+});
+
+test('finalizes an accepted draft autosave with an explicit save during flushPendingAnnotations', async () => {
+    jest.useFakeTimers();
+    const { editors } = setupAnnotationDOM();
+    window.initImageAnnotation('hw1', 'studentFinalize', 'instructor', 'page1.png', '/tmp/fin.png', 'tok', false, {});
+    window.addAnnotations();
+    const editor = editors[editors.length - 1];
+
+    editor.markerArea.setState({ width: 1000, height: 500, markers: [{ id: 'z1', typeName: 'FreehandMarker' }] });
+    editor.markerArea.dispatch('areastatechange', {});
+    jest.advanceTimersByTime(500);
+    expect(global.$.ajax).toHaveBeenCalledTimes(1);
+    expect(global.$.ajax.mock.calls[0][0].data.is_autosave).toBe('true');
+
+    const ok = await window.flushPendingAnnotations();
+    expect(ok).toBe(true);
+    expect(global.$.ajax).toHaveBeenCalledTimes(2);
+    expect(global.$.ajax.mock.calls[1][0].data.is_autosave).toBeUndefined();
+    jest.useRealTimers();
+});

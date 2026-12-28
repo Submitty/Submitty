@@ -157,6 +157,7 @@ class AnnotationManager {
     editRevision: number;
     hasUnsavedChanges: boolean;
     hasSessionSavedChanges: boolean;
+    hasUnconfirmedAutosave: boolean;
     isRestoringState: boolean;
     awaitingDeferredRestore: boolean;
     eraserMode: boolean;
@@ -180,6 +181,7 @@ class AnnotationManager {
         this.editRevision = 0;
         this.hasUnsavedChanges = false;
         this.hasSessionSavedChanges = false;
+        this.hasUnconfirmedAutosave = false;
         this.isRestoringState = false;
         this.awaitingDeferredRestore = false;
         this.eraserMode = false;
@@ -207,6 +209,7 @@ class AnnotationManager {
         this.editRevision = 0;
         this.hasUnsavedChanges = false;
         this.hasSessionSavedChanges = false;
+        this.hasUnconfirmedAutosave = false;
         this.isRestoringState = false;
         this.awaitingDeferredRestore = false;
         this.eraserMode = false;
@@ -494,7 +497,11 @@ function setupAnnotationEditor(): void {
         };
 
         if (hadChanges) {
-            promptSaveOrDiscard(finishSaveAndClose, finishDiscardAndClose);
+            promptSaveOrDiscard(finishSaveAndClose, finishDiscardAndClose, () => {
+                if (annotationManager.hasUnsavedChanges) {
+                    scheduleAutoSave();
+                }
+            });
         }
         else {
             finishDiscardAndClose();
@@ -561,13 +568,13 @@ function configureEditorForImage(): void {
 
         annotationManager.globalAnnotationEditor.targetImage = annotationManager.originalImg;
 
-        // Load existing annotations if available. marker.js 3 defers restoreState() until
-        // its internal image loads and emits areastatechange once restoration finishes.
+        // marker.js 3 defers restoreState() (including emptyState) until its internal image loads
+        // and emits areastatechange once restoration finishes.
+        const internalArea = annotationManager.globalAnnotationEditor.markerArea as unknown as { _targetImageLoaded?: boolean } | undefined;
+        annotationManager.awaitingDeferredRestore = Boolean(internalArea && internalArea._targetImageLoaded === false);
+
+        // Load existing annotations if available
         if (hasMarkersToRestore && annotationManager.currentAnnotations) {
-            const internalArea = annotationManager.globalAnnotationEditor.markerArea as unknown as { _targetImageLoaded?: boolean } | undefined;
-            if (internalArea && internalArea._targetImageLoaded === false) {
-                annotationManager.awaitingDeferredRestore = true;
-            }
             annotationManager.globalAnnotationEditor.restoreState(annotationManager.currentAnnotations);
         }
     }
@@ -607,6 +614,12 @@ function dispatchSaveRequest(request: SaveRequest): void {
                 if (isCurrentSession) {
                     if (annotationManager.editRevision === request.editRevision) {
                         annotationManager.hasUnsavedChanges = false;
+                        if (request.isRollback) {
+                            annotationManager.hasUnconfirmedAutosave = false;
+                        }
+                        else {
+                            annotationManager.hasUnconfirmedAutosave = request.isAutosave;
+                        }
                     }
                     if (!request.isRollback) {
                         annotationManager.hasSessionSavedChanges = true;
@@ -686,6 +699,15 @@ function flushPendingAnnotations(): Promise<boolean> {
     if (annotationManager.hasUnsavedChanges) {
         saveAnnotations('Annotations saved successfully!', { isAutosave: false });
     }
+    else if (failedSavesByKey.has(imageKey) && !hasPendingOrInFlightSave(imageKey)) {
+        const failedRequest = failedSavesByKey.get(imageKey)!;
+        failedSavesByKey.delete(imageKey);
+        dispatchSaveRequest(failedRequest);
+    }
+    else if (annotationManager.hasUnconfirmedAutosave) {
+        // Finalize accepted draft autosaves so viewed state is updated when leaving the image
+        saveAnnotations('Annotations saved successfully!', { isAutosave: false });
+    }
     return waitForImageSaves(imageKey);
 }
 
@@ -698,6 +720,7 @@ function clearAnnotations(): void {
         annotationManager.editRevision += 1;
         annotationManager.hasUnsavedChanges = false;
         annotationManager.hasSessionSavedChanges = false;
+        annotationManager.hasUnconfirmedAutosave = false;
 
         // Hide any open annotation editor instead of removing it
         setEditorOpenPreference(false);
@@ -716,15 +739,18 @@ async function downloadImage(): Promise<void> {
         return;
     }
 
+    const requestedFilename = annotationManager.filename;
+    const requestedImgSrc = annotationManager.originalImg.src;
+
     if (annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
         try {
-            // Always rasterize from the latest in-memory marks so recent edits are included
-            await generateAnnotatedImageDataURL();
-            if (!annotationManager.annotatedImageDataUrl) {
+            // Always rasterize from the latest in-memory marks and bind result to requested filename
+            const dataUrl = await generateAnnotatedImageDataURL();
+            if (!dataUrl) {
                 throw new Error('Failed to generate annotated image');
             }
-            const downloadFilename = generateAnnotatedFilename(annotationManager.filename);
-            triggerDownload(annotationManager.annotatedImageDataUrl, downloadFilename);
+            const downloadFilename = generateAnnotatedFilename(requestedFilename);
+            triggerDownload(dataUrl, downloadFilename);
         }
         catch (error) {
             console.error('Error generating annotated image for download:', error);
@@ -733,7 +759,7 @@ async function downloadImage(): Promise<void> {
     }
     else {
         // No annotations, download original image
-        triggerDownload(annotationManager.originalImg.src, annotationManager.filename);
+        triggerDownload(requestedImgSrc, requestedFilename);
     }
 }
 
@@ -1019,24 +1045,36 @@ function renderAnnotationsOnImage(): void {
     }
 }
 
-async function generateAnnotatedImageDataURL(): Promise<void> {
+async function generateAnnotatedImageDataURL(): Promise<string | null> {
     if (!annotationManager.originalImg || !annotationManager.currentAnnotations) {
-        return;
+        return null;
+    }
+
+    const expectedSessionId = annotationManager.sessionId;
+    const expectedImageKey = getCurrentImageKey();
+    const targetImg = annotationManager.originalImg;
+    const annotationsSnapshot = cloneAnnotationState(annotationManager.currentAnnotations);
+    if (!annotationsSnapshot) {
+        return null;
     }
 
     try {
         // Create a Renderer instance to generate the annotated image
         const renderer = new window.markerjs3.Renderer();
-        renderer.targetImage = annotationManager.originalImg;
+        renderer.targetImage = targetImg;
 
-        // Generate the annotated image dataURL using the current annotations
-        const dataUrl: string = await renderer.rasterize(annotationManager.currentAnnotations);
+        // Generate the annotated image dataURL using the captured annotations
+        const dataUrl: string = await renderer.rasterize(annotationsSnapshot);
 
-        // Store the annotated image data URL
-        annotationManager.annotatedImageDataUrl = dataUrl;
+        // Only update the shared cache if the same image session is still active
+        if (annotationManager.sessionId === expectedSessionId && getCurrentImageKey() === expectedImageKey) {
+            annotationManager.annotatedImageDataUrl = dataUrl;
+        }
+        return dataUrl;
     }
     catch (error) {
         console.error('Error generating annotated image dataURL:', error);
+        return null;
     }
 }
 // Utility function to generate annotated filename
@@ -1410,7 +1448,7 @@ function openDownloadChooser(views: AnnotatedView[], originalFilename: string): 
 }
 
 // Uses the same structure and classes as Popup.twig
-function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
+function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void, onDismiss?: () => void): void {
     // Ensure any previous popup and its document keydown listener are cleanly removed first
     if (annotationManager.activeConfirmPopupClose) {
         annotationManager.activeConfirmPopupClose();
@@ -1439,9 +1477,13 @@ function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
         document.removeEventListener('keydown', onKeydown);
         document.body.classList.remove('no-scroll');
     };
+    const dismissPopup = () => {
+        closePopup();
+        onDismiss?.();
+    };
     const onKeydown = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
-            closePopup();
+            dismissPopup();
         }
     };
     annotationManager.activeConfirmPopupClose = closePopup;
@@ -1449,7 +1491,7 @@ function promptSaveOrDiscard(onSave: () => void, onDiscard: () => void): void {
     popupForm.id = popupId;
     popupForm.className = 'popup-form';
     popupBox.className = 'popup-box';
-    popupBox.addEventListener('click', closePopup);
+    popupBox.addEventListener('click', dismissPopup);
     popupWindow.className = 'popup-window';
     popupWindow.addEventListener('click', (event) => event.stopPropagation());
     formTitle.className = 'form-title';
@@ -1499,6 +1541,7 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
     annotationManager.editRevision = 0;
     annotationManager.hasUnsavedChanges = false;
     annotationManager.hasSessionSavedChanges = false;
+    annotationManager.hasUnconfirmedAutosave = false;
     annotationManager.awaitingDeferredRestore = false;
     annotationManager.gradeableId = gId;
     annotationManager.userId = uId;
@@ -1511,23 +1554,29 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
     // Wait for DOM to be ready
     $(document).ready(() => {
         const imageKey = getCurrentImageKey();
+        const expectedSessionId = annotationManager.sessionId;
         const serverAnnotations = JSON.parse(allAnnotations?.[grId] || JSON.stringify(emptyState)) as AnnotationState;
         const retainedDraft = queuedSaveByKey.get(imageKey) ?? inFlightSaveByKey.get(imageKey) ?? failedSavesByKey.get(imageKey);
+        // Preserve null snapshots from retained Clear All operations instead of falling back to old server marks
         const existingAnnotations = retainedDraft
-            ? (cloneAnnotationState(retainedDraft.annotationsSnapshot) ?? serverAnnotations)
+            ? (cloneAnnotationState(retainedDraft.annotationsSnapshot) ?? emptyState)
             : serverAnnotations;
-        annotationManager.originalImg = document.getElementById('annotatable-image') as HTMLImageElement;
+        const targetImg = document.getElementById('annotatable-image') as HTMLImageElement | null;
+        annotationManager.originalImg = targetImg;
 
         // Handle image load errors
-        if (annotationManager.originalImg) {
-            annotationManager.originalImg.onerror = function () {
+        if (targetImg) {
+            targetImg.onerror = function () {
                 console.error('Failed to load image:', fPath);
                 $('#image-error-message').text(`Error loading image: ${fname}`).show();
             };
         }
 
-        // Load existing annotations (or retained unsaved draft) if available
-        if (existingAnnotations && existingAnnotations.markers) {
+        // Load existing annotations (or retained unsaved draft / clear) if available
+        if (retainedDraft && retainedDraft.annotationsSnapshot === null) {
+            annotationManager.currentAnnotations = null;
+        }
+        else if (existingAnnotations && existingAnnotations.markers) {
             annotationManager.currentAnnotations = existingAnnotations;
         }
         else {
@@ -1553,18 +1602,19 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
             }
         };
 
-        if (annotationManager.originalImg && (annotationManager.originalImg.complete && annotationManager.originalImg.naturalHeight !== 0) && existingAnnotations) {
+        if (targetImg && (targetImg.complete && targetImg.naturalHeight !== 0) && existingAnnotations) {
             onImageReady();
         }
-        else if (annotationManager.originalImg && existingAnnotations) {
-            // Wait for image to load
+        else if (targetImg && existingAnnotations) {
+            // Wait for this specific image element to load
             const imageLoadHandler = function () {
-                if (annotationManager.originalImg) {
-                    annotationManager.originalImg.removeEventListener('load', imageLoadHandler);
-                    onImageReady();
+                targetImg.removeEventListener('load', imageLoadHandler);
+                if (annotationManager.originalImg !== targetImg || annotationManager.sessionId !== expectedSessionId) {
+                    return;
                 }
+                onImageReady();
             };
-            annotationManager.originalImg.addEventListener('load', imageLoadHandler);
+            targetImg.addEventListener('load', imageLoadHandler);
         }
     });
 }
