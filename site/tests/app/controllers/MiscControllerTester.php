@@ -8,18 +8,27 @@ use app\entities\course\CourseMaterialSection;
 use app\libraries\Core;
 use app\libraries\database\DatabaseQueries;
 use app\libraries\DateUtils;
+use app\libraries\DiffViewer;
 use app\libraries\FileUtils;
+use app\libraries\response\MultiResponse;
+use app\libraries\response\RedirectResponse;
+use app\libraries\routers\WebRouter;
 use app\libraries\SessionManager;
 use app\libraries\Utils;
-use app\libraries\response\MultiResponse;
 use app\models\Config;
+use app\models\GradeableAutocheck;
 use app\models\gradeable\AutoGradedGradeable;
+use app\models\gradeable\AutoGradedTestcase;
+use app\models\gradeable\AutoGradedVersion;
+use app\models\gradeable\AutogradingTestcase;
 use app\models\gradeable\Gradeable;
 use app\models\gradeable\GradedGradeable;
 use app\models\gradeable\Submitter;
 use app\models\User;
 use Doctrine\ORM\EntityManager;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\MockObject\MockObject;
+use Symfony\Component\HttpFoundation\Request;
 use tests\BaseUnitTest;
 use tests\utils\NullOutput;
 
@@ -33,6 +42,7 @@ class MiscControllerTester extends BaseUnitTest {
             FileUtils::recursiveRmdir($this->tmp_dir);
         }
         $_POST = [];
+        $_SESSION = [];
     }
 
     public static function userDataProvider() {
@@ -410,5 +420,269 @@ class MiscControllerTester extends BaseUnitTest {
         $response = $this->encodeSubmissionPdf($path);
 
         $this->assertSame(['status' => 'fail', 'message' => 'Invalid file path'], $response->json_response->json);
+    }
+
+    /**
+     * Build a Core mock with URL building for downloadTestCaseResult tests.
+     *
+     * @param array<string, mixed> $queries
+     * @param array<int, string> $access
+     * @return Core&MockObject
+     */
+    private function createDownloadTestCaseCore(array $queries = [], array $access = []): Core {
+        /** @var Core&MockObject $core */
+        $core = $this->createMockCore(
+            ['semester' => 's19', 'course' => 'sample', 'logged_in' => true],
+            [],
+            $queries,
+            $access
+        );
+        $core->method('buildCourseUrl')->willReturnCallback(
+            static function (array $parts = []): string {
+                return 'http://localhost/courses/s19/sample' . (count($parts) > 0 ? '/' . implode('/', $parts) : '');
+            }
+        );
+        return $core;
+    }
+
+    /**
+     * Stub gradeable and graded-gradeable database queries on a mock Core.
+     */
+    private function stubTestCaseQueries(Core $core, ?GradedGradeable $graded_gradeable = null, bool $missing_gradeable = false): void {
+        /** @var DatabaseQueries&MockObject $queries */
+        $queries = $core->getQueries();
+        if ($missing_gradeable) {
+            $queries->method('getGradeableConfig')->willThrowException(new \InvalidArgumentException('Gradeable does not exist!'));
+            return;
+        }
+
+        $queries->method('getGradeableConfig')->willReturn($this->createMockModel(Gradeable::class));
+        $queries->method('getGradedGradeable')->willReturn($graded_gradeable);
+    }
+
+    /**
+     * Create a GradedGradeable with a real AutoGradedGradeable containing version 1 and a single testcase.
+     */
+    private function createTestCaseGradedGradeable(Core $core, bool $hidden = false, string $actual_filename = ''): GradedGradeable {
+        $diff_viewer = $this->createMock(DiffViewer::class);
+        $diff_viewer->method('getActualFilename')->willReturn($actual_filename);
+
+        /** @var GradeableAutocheck&MockObject $autocheck */
+        $autocheck = $this->createMockModel(GradeableAutocheck::class);
+        $autocheck->method('getDiffViewer')->willReturn($diff_viewer);
+
+        /** @var AutogradingTestcase&MockObject $testcase_config */
+        $testcase_config = $this->createMockModel(AutogradingTestcase::class);
+        $testcase_config->method('isHidden')->willReturn($hidden);
+
+        /** @var AutoGradedTestcase&MockObject $testcase */
+        $testcase = $this->createMockModel(AutoGradedTestcase::class);
+        $testcase->method('getTestcase')->willReturn($testcase_config);
+        $testcase->method('hasAutochecks')->willReturn(true);
+        $testcase->method('getAutochecks')->willReturn([$autocheck]);
+
+        /** @var AutoGradedVersion&MockObject $version */
+        $version = $this->createMockModel(AutoGradedVersion::class);
+        $version->method('getVersion')->willReturn(1);
+        $version->method('getTestcases')->willReturn([$testcase]);
+
+        /** @var GradedGradeable&MockObject $graded_gradeable */
+        $graded_gradeable = $this->createMockModel(GradedGradeable::class);
+        $auto_graded_gradeable = new AutoGradedGradeable($core, $graded_gradeable, ['active_version' => 1]);
+        $auto_graded_gradeable->setAutoGradedVersions([$version]);
+        $graded_gradeable->method('getAutoGradedGradeable')->willReturn($auto_graded_gradeable);
+
+        return $graded_gradeable;
+    }
+
+    public function testDownloadTestCaseResultUnknownGradeable(): void {
+        $core = $this->createDownloadTestCaseCore();
+        /** @var NullOutput&MockObject $output */
+        $output = $this->getMockBuilder(NullOutput::class)
+            ->setConstructorArgs([$core])
+            ->onlyMethods(['renderJsonFail', 'renderJsonError'])
+            ->getMock();
+        $output->expects(self::never())->method('renderJsonFail');
+        $output->expects(self::never())->method('renderJsonError');
+        $core->method('getOutput')->willReturn($output);
+        $this->stubTestCaseQueries($core, null, true);
+        $core->expects(self::once())->method('addErrorMessage')->with('Invalid gradeable!');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('missing_hw', '1', '1', 'out.txt', 'testUser');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample', $response->url);
+        self::assertSame('', $output->getOutput());
+    }
+
+    public function testDownloadTestCaseResultMissingGradedGradeable(): void {
+        $core = $this->createDownloadTestCaseCore();
+        $this->stubTestCaseQueries($core, null);
+        $core->expects(self::once())->method('addErrorMessage')->with('Invalid user or graded gradeable!');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', '1', 'out.txt', 'no_such_user');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+    }
+
+    public function testDownloadTestCaseResultDeniesOtherUserWithoutPermission(): void {
+        $core = $this->createDownloadTestCaseCore();
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+        $core->expects(self::once())->method('addErrorMessage')->with('You do not have permission to download this file!');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', '1', 'out.txt', 'otherUser');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function invalidVersionProvider(): array {
+        return [
+            'empty version' => [''],
+            'non-numeric version' => ['abc'],
+            'negative version' => ['-1'],
+            'decimal version' => ['1.5'],
+            'nonexistent version' => ['99'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidVersionProvider
+     */
+    public function testDownloadTestCaseResultInvalidOrNonexistentVersion(string $version): void {
+        $core = $this->createDownloadTestCaseCore();
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+        $core->expects(self::once())->method('addErrorMessage')->with('Invalid gradeable version!');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', $version, '1', 'out.txt', 'testUser');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function invalidTestCaseProvider(): array {
+        return [
+            'empty test case' => [''],
+            'non-numeric test case' => ['abc'],
+            'zero test case' => ['0'],
+            'negative test case' => ['-1'],
+            'out of range test case' => ['2'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidTestCaseProvider
+     */
+    public function testDownloadTestCaseResultInvalidOrOutOfRangeTestCase(string $test_case): void {
+        $core = $this->createDownloadTestCaseCore();
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+        $core->expects(self::once())->method('addErrorMessage')->with('Invalid test case!');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', $test_case, 'out.txt', 'testUser');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+    }
+
+    public function testDownloadTestCaseResultHidesHiddenTestcaseWithoutPermission(): void {
+        $this->tmp_dir = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
+        $path = $this->writeCourseFile('results/hw1/testUser/1/details/out.txt', 'secret output');
+        $core = $this->createDownloadTestCaseCore();
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core, true, $path);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+        $core->expects(self::once())->method('addErrorMessage')->with('That file does not seem to exist');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', '1', 'out.txt', 'testUser');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+    }
+
+    public function testDownloadTestCaseResultMissingFileOnDisk(): void {
+        $this->tmp_dir = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
+        $missing_path = FileUtils::joinPaths($this->tmp_dir, 'missing', 'out.txt');
+        $core = $this->createDownloadTestCaseCore();
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core, false, $missing_path);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+        $core->expects(self::once())->method('addErrorMessage')->with('That file does not seem to exist');
+
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', '1', 'out.txt', 'testUser');
+
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testDownloadTestCaseResultServesMatchingFile(): void {
+        $this->getFunctionMock('app\controllers', 'header')
+            ->expects(self::exactly(3));
+        $this->tmp_dir = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
+        $path = $this->writeCourseFile('results/hw1/testUser/1/details/out.txt', 'hello testcase');
+        $core = $this->createDownloadTestCaseCore();
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core, false, $path);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+
+        ob_start();
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', '1', 'out.txt', 'testUser');
+        $output = ob_get_clean();
+
+        self::assertNull($response);
+        self::assertSame('hello testcase', $output);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testDownloadTestCaseResultAllowsGraderOnHiddenTestcase(): void {
+        $this->getFunctionMock('app\controllers', 'header')
+            ->expects(self::exactly(3));
+        $this->tmp_dir = FileUtils::joinPaths(sys_get_temp_dir(), Utils::generateRandomString());
+        $path = $this->writeCourseFile('results/hw1/student1/1/details/hidden.txt', 'hidden output');
+        $core = $this->createDownloadTestCaseCore([], ['grading.electronic.grade_autograding']);
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core, true, $path);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+
+        ob_start();
+        $response = (new MiscController($core))->downloadTestCaseResult('hw1', '1', '1', 'hidden.txt', 'student1');
+        $output = ob_get_clean();
+
+        self::assertNull($response);
+        self::assertSame('hidden output', $output);
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testDownloadTestCaseResultRouterHandlesNonNumericAndMissingQueryParams(): void {
+        $core = $this->createDownloadTestCaseCore([], ['course.view']);
+        $graded_gradeable = $this->createTestCaseGradedGradeable($core);
+        $this->stubTestCaseQueries($core, $graded_gradeable);
+
+        $bad_type_request = Request::create(
+            '/courses/s19/sample/gradeable/hw1/downloadTestCaseResult?version=abc&test_case=xyz&file_name=out.txt&user_id=testUser'
+        );
+        $response = WebRouter::getWebResponse($bad_type_request, $core);
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
+
+        $missing_params_request = Request::create('/courses/s19/sample/gradeable/hw1/downloadTestCaseResult');
+        $response = WebRouter::getWebResponse($missing_params_request, $core);
+        self::assertInstanceOf(RedirectResponse::class, $response);
+        self::assertSame('http://localhost/courses/s19/sample/gradeable/hw1', $response->url);
     }
 }
