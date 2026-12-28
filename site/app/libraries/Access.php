@@ -560,6 +560,18 @@ class Access {
                 $grading_checks = false;
             }
 
+            // Limited access graders can't open the original upload.pdf when components are assigned PDF pages or
+            // limited access grading is blind
+            if (
+                $grading_checks
+                && isset($args['path'])
+                && basename($args['path']) === 'upload.pdf'
+                && $group === User::GROUP_LIMITED_ACCESS_GRADER
+                && ($gradeable->isPdfUpload() || $gradeable->getLimitedAccessBlind() === Gradeable::SINGLE_BLIND_GRADING)
+            ) {
+                $grading_checks = false;
+            }
+
             //Sometimes they're allowed to view their own even if the other checks fail
             if (!$grading_checks && self::checkBits($checks, self::ALLOW_SELF_GRADEABLE) && $this->isGradedGradeableByUser($graded_gradeable, $user)) {
                 $grading_checks = true;
