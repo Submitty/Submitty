@@ -19,11 +19,11 @@
 #
 # To use a base box you built locally with .setup/vagrant/base-box/build-base-box.sh (VirtualBox only):
 #
-# LOCAL_BOX=1 vagrant up
+# LOCAL_BOX=22 vagrant up    (or LOCAL_BOX=24)
 #
-# To use the SubmittyBot boxes for another Ubuntu release (default 22.04):
+# To use the SubmittyBot boxes for another Ubuntu release (default 22):
 #
-# SUBMITTY_BOX_VERSION=24.04 vagrant up
+# SUBMITTY_BOX_VERSION=24 vagrant up
 #
 #
 # If you want to install extra packages (such as rpi or matlab), you need to have the environment
@@ -44,7 +44,6 @@ $stdout.sync = true
 $stderr.sync = true
 
 require 'json'
-require 'vagrant_helper'
 
 ON_CI = !ENV.fetch('CI', '').empty?
 
@@ -93,7 +92,7 @@ end
 
 base_boxes = Hash[]
 # SubmittyBot boxes are hosted on R2; each box name has its own metadata.json catalog (see push-to-r2.sh)
-BOX_HOST = "https://pub-94c17b86ab5f476dada8358ae6d22279.r2.dev"
+BOX_HOST = "https://pub-902d189eb6274637b843d1673f7a4b4e.r2.dev"
 
 def box_url(box)
   box.start_with?("SubmittyBot/") ? "#{BOX_HOST}/#{box}/metadata.json" : nil
@@ -162,7 +161,8 @@ Vagrant.configure(2) do |config|
   end
   submitty_box = "SubmittyBot/ubuntu#{submitty_box_version}"
   config.vm.box = ENV.fetch('VAGRANT_BOX', "#{submitty_box}-dev")
-  local_box_version = local_box_env.match?(/\A\d{2}\.04\z/) ? local_box_env : '22.04'
+  # LOCAL_BOX is the Ubuntu major release, e.g. 24; any other value (such as 1) means 22.
+  local_box_version = local_box_env.match?(/\A\d{2}\z/) ? local_box_env : '22'
   local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
                              "ubuntu-#{local_box_version}-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
   if use_local_box && !File.file?(local_box_file)

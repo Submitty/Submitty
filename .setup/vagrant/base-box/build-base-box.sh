@@ -6,7 +6,7 @@ set -euo pipefail
 usage() {
   cat >&2 <<EOF
 Usage: $0 [-u UBUNTU_VERSION] [-k] [-a] [-p VERSION]
-  -u  Ubuntu LTS release to install (default: 22.04), e.g. 24.04
+  -u  Ubuntu LTS major release to install (default: 22), e.g. 24
   -k  On failure, leave the VM running for debugging instead of deleting it
   -a  Add the finished box to Vagrant as ubuntu-<UBUNTU_VERSION>-local
   -p  Publish the box to Cloudflare R2 with push-to-r2.sh under this version, e.g. 2026.10.061530
@@ -15,16 +15,16 @@ EOF
 }
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-UBUNTU_VERSION=22.04; ON_ERROR=cleanup; ADD_BOX=false; PUBLISH_VERSION=""
+UBUNTU_VERSION=22; ON_ERROR=cleanup; ADD_BOX=false; PUBLISH_VERSION=""
 while getopts "u:kap:h" opt; do
   case $opt in
     u) UBUNTU_VERSION=$OPTARG ;; k) ON_ERROR=abort ;; a) ADD_BOX=true ;; p) PUBLISH_VERSION=$OPTARG ;;
     *) usage ;;
   esac
 done
-[[ $UBUNTU_VERSION =~ ^[0-9]{2}\.04$ ]] || { echo "Error: -u must be an LTS release such as 22.04 or 24.04" >&2; exit 1; }
-# Each release is published under its own name, e.g. SubmittyBot/ubuntu24-base for 24.04.
-BOX_NAME=${BOX_NAME:-SubmittyBot/ubuntu${UBUNTU_VERSION%%.*}-base}
+[[ $UBUNTU_VERSION =~ ^[0-9]{2}$ ]] || { echo "Error: -u must be an LTS major release such as 22 or 24" >&2; exit 1; }
+# Each release is published under its own name, e.g. SubmittyBot/ubuntu24-base.
+BOX_NAME=${BOX_NAME:-SubmittyBot/ubuntu${UBUNTU_VERSION}-base}
 LOCAL_BOX_NAME=ubuntu-$UBUNTU_VERSION-local
 
 # VirtualBox only runs guests of the host's architecture, so build for this machine's.
@@ -56,15 +56,16 @@ native_path() {
   if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi
 }
 
-# The ISO's name changes with each point release (e.g. 22.04.5), and only the newest stays on the
+# Ubuntu's download site names LTS releases by their full number, so add the month for it.
+# The ISO's name changes with each point release, and only the newest stays on the
 # release page, so find it in that page's checksum list.
 if [[ $ARCH == amd64 ]]; then
-  ISO_BASE=https://releases.ubuntu.com/$UBUNTU_VERSION
+  ISO_BASE=https://releases.ubuntu.com/$UBUNTU_VERSION.04
 else
-  ISO_BASE=https://cdimage.ubuntu.com/releases/$UBUNTU_VERSION/release
+  ISO_BASE=https://cdimage.ubuntu.com/releases/$UBUNTU_VERSION.04/release
 fi
 ISO_FILE=$(curl -fsSL "$ISO_BASE/SHA256SUMS" \
-  | grep -oE "ubuntu-${UBUNTU_VERSION//./\\.}(\.[0-9]+)?-live-server-$ARCH\.iso" | sort -V | tail -n1) || true
+  | grep -oE "ubuntu-${UBUNTU_VERSION}\.04(\.[0-9]+)?-live-server-$ARCH\.iso" | sort -V | tail -n1) || true
 [[ -n $ISO_FILE ]] || { echo "Error: no $ARCH live-server ISO for Ubuntu $UBUNTU_VERSION at $ISO_BASE" >&2; exit 1; }
 
 BOX_FILE=$SCRIPT_DIR/output/ubuntu-$UBUNTU_VERSION-$ARCH-virtualbox.box

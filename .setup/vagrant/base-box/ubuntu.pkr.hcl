@@ -21,17 +21,17 @@ variable "arch" {
   }
 }
 
-# The Ubuntu LTS release to install, e.g. 22.04 or 24.04.
+# The Ubuntu LTS major release to install, e.g. 22 or 24.
 variable "ubuntu_version" {
   type    = string
-  default = "22.04"
+  default = "22"
   validation {
-    condition     = can(regex("^[0-9]{2}\\.04$", var.ubuntu_version))
-    error_message = "The ubuntu_version variable must be an LTS release such as 22.04 or 24.04."
+    condition     = can(regex("^[0-9]{2}$", var.ubuntu_version))
+    error_message = "The ubuntu_version variable must be an LTS major release such as 22 or 24."
   }
 }
 
-# The live-server ISO's file name, e.g. ubuntu-22.04.5-live-server-amd64.iso. It changes with each
+# The live-server ISO's file name, e.g. ubuntu-<release>.5-live-server-amd64.iso. It changes with each
 # point release, so build-base-box.sh looks up the current one and passes it in.
 variable "iso_file" {
   type = string
@@ -79,9 +79,10 @@ variable "headless" {
 }
 
 locals {
+  # Ubuntu's download site names LTS releases by their full number, so add the month for it.
   iso_base = {
-    amd64 = "https://releases.ubuntu.com/${var.ubuntu_version}"
-    arm64 = "https://cdimage.ubuntu.com/releases/${var.ubuntu_version}/release"
+    amd64 = "https://releases.ubuntu.com/${var.ubuntu_version}.04"
+    arm64 = "https://cdimage.ubuntu.com/releases/${var.ubuntu_version}.04/release"
   }
   platform = {
     # VirtualBox on an Intel/AMD host.
