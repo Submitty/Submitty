@@ -10,11 +10,8 @@ use app\models\Notification;
 use app\models\User;
 
 class NotificationTester extends \PHPUnit\Framework\TestCase {
-    /**
-     * @var Core
-     */
-    private $core;
-    private $notify_details;
+    private Core $core;
+    private ?array $notify_details = null;
 
     public function setUp(): void {
         $this->core = new Core();

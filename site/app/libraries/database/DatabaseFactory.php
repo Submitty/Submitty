@@ -21,7 +21,7 @@ use app\libraries\Core;
  * just be called mysql.
  */
 class DatabaseFactory {
-    private $driver;
+    private string $driver;
 
     /**
      * DatabaseFactory constructor.
@@ -61,8 +61,6 @@ class DatabaseFactory {
      * Get the DatabaseQueries class to use for the given driver. By default, any driver should be
      * able to use the DatabaseQueries class, but for some we have provider specific implementations
      * that we can use.
-     *
-     * @param \app\libraries\Core $core
      *
      * @return DatabaseQueries
      */

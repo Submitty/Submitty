@@ -11,9 +11,6 @@ class EmailRepository extends EntityRepository {
     /**
      * Fetches a specific page of email entities, grouped by subject and created date, ordered from newest to oldest.
      *
-     * @param int $page
-     * @param string|null $semester
-     * @param string|null $course
      * @return array<int, iterable<int, mixed>>
      */
     public function getEmailsByPage(int $page, ?string $semester, ?string $course): array {
@@ -45,8 +42,6 @@ class EmailRepository extends EntityRepository {
      * Helper method to fetch all ordered emails for pagination, which contain their subject,
      * created date, and count.
      *
-     * @param string|null $semester
-     * @param string|null $course
      * @return iterable<array<string, mixed>>
      */
     private function fetchEmails(?string $semester, ?string $course): iterable {
@@ -66,10 +61,6 @@ class EmailRepository extends EntityRepository {
 
     /**
      * Gets the total number of email pages for pagination.
-     *
-     * @param string|null $semester
-     * @param string|null $course
-     * @return int
      */
     public function getPageNum(?string $semester, ?string $course): int {
         $emails = $this->fetchEmails($semester, $course);
@@ -100,9 +91,6 @@ class EmailRepository extends EntityRepository {
      * Helper method to fetch the emails for a specific page for pagination, containing their subject, created date,
      * and count.
      *
-     * @param int $page
-     * @param string|null $semester
-     * @param string|null $course
      * @return array<int, array<string, mixed>>
      */
     private function getPageSubjects(int $page, ?string $semester, ?string $course): array {

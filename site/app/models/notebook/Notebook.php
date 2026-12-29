@@ -60,6 +60,17 @@ class Notebook extends AbstractModel {
             $notebook_cell = $details[$i];
             $do_add = true;
 
+            // These values are appended to a submission or test_input folder path, so reject any with a ".."
+            // segment, which would point outside that folder
+            foreach (['filename', 'image', 'directory'] as $path_key) {
+                if (
+                    isset($notebook_cell[$path_key])
+                    && (!is_string($notebook_cell[$path_key]) || in_array('..', explode('/', $notebook_cell[$path_key]), true))
+                ) {
+                    throw new \InvalidArgumentException("Invalid notebook {$path_key}: " . json_encode($notebook_cell[$path_key]));
+                }
+            }
+
             // If cell is of markdown type then figure out if it is markdown_string or markdown_file and pass this
             // markdown forward as 'data' as opposed to 'string' or 'file'
             if (
@@ -161,7 +172,6 @@ class Notebook extends AbstractModel {
     * @param int $version which version to get notebook submission values from
     * @param string $student_id which student's notebook to pull data from
     * @param ?int $display_version selected version (may not be active version)
-    * @param string $gradeable_id
     */
     public function getMostRecentNotebookSubmissions(int $version, array $new_notebook, string $student_id, ?int $display_version, string $gradeable_id): array {
         foreach ($new_notebook as $notebookKey => $notebookVal) {

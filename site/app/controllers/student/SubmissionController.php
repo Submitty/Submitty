@@ -28,7 +28,8 @@ use app\models\notebook\SubmissionMultipleChoice;
 use app\models\gradeable\AutoGradedTestcase;
 
 class SubmissionController extends AbstractController {
-    private $upload_details = [
+    /** @var array{version: int, version_path: string|null, user_path: string|null, assignment_settings: bool} */
+    private array $upload_details = [
         'version' => -1,
         'version_path' => null,
         'user_path' => null,
@@ -266,6 +267,7 @@ class SubmissionController extends AbstractController {
      * If failure, also returns message explaining what happened.
      * If success, also returns highest version of the student gradeable.
      */
+    #[AccessControl(role: "FULL_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/verify", methods: ["POST"])]
     public function ajaxValidGradeable($gradeable_id) {
 
@@ -898,7 +900,14 @@ class SubmissionController extends AbstractController {
             $user_id = $user_obj->getId();
         }
 
-        $path = $_POST['path'];
+        $path = rawurldecode(htmlspecialchars_decode($_POST['path']));
+
+        $uploaded_file = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "split_pdf", $gradeable->getId(), $path);
+        $uploaded_file = rawurldecode(htmlspecialchars_decode($uploaded_file));
+
+        if (!$this->core->getAccess()->canI("path.write", ["path" => $uploaded_file, "dir" => "split_pdf"])) {
+            return $this->uploadResult("Invalid path", false);
+        }
 
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable($gradeable, $user_id, null);
 
@@ -998,10 +1007,6 @@ class SubmissionController extends AbstractController {
         $current_time = $this->core->getDateTimeNow()->format("Y-m-d H:i:sO");
         $current_time_string_tz = $current_time . " " . $this->core->getConfig()->getTimezone()->getName();
 
-        $path = rawurldecode(htmlspecialchars_decode($path));
-
-        $uploaded_file = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "split_pdf", $gradeable->getId(), $path);
-        $uploaded_file = rawurldecode(htmlspecialchars_decode($uploaded_file));
         $uploaded_file_base_name = "upload.pdf";
 
         //get any and all images associated with this PDF if they exist.
@@ -1256,7 +1261,6 @@ class SubmissionController extends AbstractController {
     }
     /**
      * function for counting the number of submissions to be regraded
-     * @return JsonResponse
      */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/regrade/count", methods: ["POST"])]
@@ -1286,7 +1290,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Function for regrading submissions
-     * @return array
      */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/regrade", methods: ["POST"])]
@@ -1415,10 +1418,6 @@ class SubmissionController extends AbstractController {
         return $this->core->getOutput()->renderResultMessage($msg, true);
     }
 
-    /**
-     * @return JsonResponse
-     * @param string $gradeable_id
-     */
     #[Route('/api/{_semester}/{_course}/gradeable/{gradeable_id}/values', methods: ['GET'])]
     public function ajaxGetGradeableValues(string $gradeable_id): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -1433,6 +1432,20 @@ class SubmissionController extends AbstractController {
             return JsonResponse::getFailResponse('Gradeable does not exist');
         }
 
+        // Students get the same access as on the gradeable page
+        $is_student = !$this->core->getUser()->accessGrading();
+        if (
+            $is_student
+            && (
+                !$gradeable->isSubmissionOpen()
+                || !$gradeable->isStudentView()
+                || $gradeable->isStudentViewAfterGrades()
+                && !$gradeable->isTaGradeReleased()
+            )
+        ) {
+            return JsonResponse::getFailResponse('Gradeable does not exist');
+        }
+
         $graded_gradeable = $this->core->getQueries()->getGradedGradeable(
             $gradeable,
             $user_id,
@@ -1442,25 +1455,44 @@ class SubmissionController extends AbstractController {
             return JsonResponse::getFailResponse('Graded gradeable for user with id ' . $user_id . ' does not exist');
         }
 
+        // Students see hidden testcases only once grades for this version are released
+        $show_hidden = !$is_student || (
+            $gradeable->isTaGradeReleased()
+            && (
+                !$gradeable->isTaGrading()
+                || $graded_gradeable->getAutoGradedGradeable()->getActiveVersion() === $graded_gradeable->getOrCreateTaGradedGradeable()->getGradedVersion(false)
+            )
+        );
+
         $graded_gradeable = $graded_gradeable->getAutoGradedGradeable();
 
         $testcase_array = [];
+        $total_points = null;
+        $total_percent = null;
         if ($graded_gradeable->hasActiveVersion()) {
             $gradeable_version = $graded_gradeable->getAutoGradedVersions()[$graded_gradeable->getActiveVersion()] ?? null;
             if ($gradeable_version !== null) {
+                $total_points = $show_hidden ? $gradeable_version->getTotalPoints() : $gradeable_version->getNonHiddenPoints();
+                $total_percent = $show_hidden ? $gradeable_version->getTotalPercent() : $gradeable_version->getNonHiddenPercent();
+                // NAN (no points possible) can't be encoded as JSON
+                $total_percent = is_nan($total_percent) ? null : $total_percent;
+
                 // Gets arrays, and cleans empty arrays
-                $testcase_array = array_filter(array_map(function (AutoGradedTestcase $testcase) {
+                $testcase_array = array_values(array_filter(array_map(function (AutoGradedTestcase $testcase) use ($is_student, $show_hidden) {
                     $testcase_config = $testcase->getTestcase();
-                    if ($testcase->canView()) {
+                    if ($testcase->canView() && (!$testcase_config->isHidden() || $show_hidden)) {
                         $autochecks = [];
-                        foreach ($testcase->getAutochecks() as $autocheck) {
-                            $autochecks[] = [
-                                'description' => $autocheck->getDescription(),
-                                'messages' => $autocheck->getMessages(),
-                                'diff_viewer' => $autocheck->getDiffViewer(),
-                                'expected' => $autocheck->getDiffViewer()->getDisplayExpected(),
-                                'actual' => $autocheck->getDiffViewer()->getDisplayActual()
-                            ];
+                        // Students see a hidden testcase's details only if it releases them
+                        if (!$is_student || !$testcase_config->isHidden() || $testcase_config->isReleaseHiddenDetails()) {
+                            foreach ($testcase->getAutochecks() as $autocheck) {
+                                $autochecks[] = [
+                                    'description' => $autocheck->getDescription(),
+                                    'messages' => $autocheck->getMessages(),
+                                    'diff_viewer' => $autocheck->getDiffViewer(),
+                                    'expected' => $autocheck->getDiffViewer()->getDisplayExpected(),
+                                    'actual' => $autocheck->getDiffViewer()->getDisplayActual()
+                                ];
+                            }
                         }
                         return [
                             'name' => $testcase_config->getName(),
@@ -1476,7 +1508,7 @@ class SubmissionController extends AbstractController {
                     else {
                         return [];
                     }
-                }, $gradeable_version->getTestcases()));
+                }, $gradeable_version->getTestcases())));
             }
         }
 
@@ -1488,8 +1520,8 @@ class SubmissionController extends AbstractController {
             'autograding_complete' => $graded_gradeable->isAutoGradingComplete(),
             'has_active_version' => $graded_gradeable->hasActiveVersion(),
             'highest_version' => $graded_gradeable->getHighestVersion(),
-            'total_points' => ($graded_gradeable->hasActiveVersion() ? $graded_gradeable->getTotalPoints() : null),
-            'total_percent' => ($graded_gradeable->hasActiveVersion() ? $graded_gradeable->getTotalPercent() : null),
+            'total_points' => $total_points,
+            'total_percent' => $total_percent,
             'test_cases' => $testcase_array
         ]);
     }
@@ -1619,6 +1651,11 @@ class SubmissionController extends AbstractController {
             else {
                 return $this->uploadResult("Must be on a team to access submission.", false);
             }
+        }
+
+        // Without this check, the path below could be built from an id that isn't a user in the course
+        if ($graded_gradeable === null) {
+            return $this->uploadResult("Failed to get graded gradeable for the user.", false);
         }
 
         $user_path = FileUtils::joinPaths($gradeable_path, $who_id);
@@ -1830,8 +1867,10 @@ class SubmissionController extends AbstractController {
                             $current_files_base_set = array_map(fn($name) => pathinfo($name, PATHINFO_FILENAME), $uploaded_files[$i]["name"]);
                             $previous_files_src[$i] = [];
                             $previous_files_dst[$i] = [];
-                            $to_search = FileUtils::joinPaths($previous_part_path[$i], "*");
-                            $filenames = glob($to_search);
+                            // scandir instead of glob, since a notebook's folder name comes from its config and glob would
+                            // treat characters like * or [ in it as wildcards. Hidden files are skipped, as glob's * did.
+                            $names = scandir($previous_part_path[$i]);
+                            $filenames = $names === false ? [] : array_filter($names, fn($name) => !str_starts_with($name, "."));
                             $j = 0;
                             foreach ($filenames as $filename) {
                                 $file_base_name = basename($filename);
@@ -2471,8 +2510,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Check if the unbuilt gradeable has been built yet
-     * @param string $gradeable_id
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/check_refresh")]
     public function checkBuildRefresh(string $gradeable_id): JsonResponse {
@@ -2651,14 +2688,9 @@ class SubmissionController extends AbstractController {
             $this->core->buildCourseUrl(['gradeable', $gradeable_id])
         );
     }
-    #[Route("/api/{term}/{course}/gradeables", methods: ['GET'])]
-    public function viewUsersGradeableList(string $term, string $course): JsonResponse {
-        if (!$this->core->getQueries()->courseExists($term, $course)) {
-            return JsonResponse::getFailResponse("Course $course for term $term does not exist");
-        }
+    #[Route("/api/{_semester}/{_course}/gradeables", methods: ['GET'])]
+    public function viewUsersGradeableList(): JsonResponse {
         $user = $this->core->getUser();
-        $this->core->loadCourseConfig($term, $course);
-        $this->core->loadCourseDatabase();
         $gradeables = new GradeableList($this->core, $user);
         return JsonResponse::getSuccessResponse($gradeables->toJson());
     }

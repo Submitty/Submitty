@@ -8,6 +8,7 @@
 import argparse
 import json
 import os
+import shlex
 import stat
 import sys
 import getpass
@@ -36,6 +37,7 @@ def main():
     semester = dirs[len(dirs)-4]
     course = dirs[len(dirs)-3]
 
+    # the build script runs ASSIGNMENTS.txt with the shell, so every value is quoted
     with open(args.assignment_path, 'w') as outfile:
 
         #####################################
@@ -47,7 +49,7 @@ def main():
             if not os.path.isfile(test_form_path):
                 # deletion of the form .json indicates that we should cleanup the build for that gradeable
                 print ("Gradeable form file "+test_form_path+" no longer exists.  Cleanup deleted gradeable!")
-                outfile.write("clean_homework  "                 +semester+"  "+course+"  "+build_dir+"\n")
+                outfile.write("clean_homework  "+shlex.quote(semester)+"  "+shlex.quote(course)+"  "+shlex.quote(build_dir)+"\n")
 
         #####################################
         # OPEN ALL FILES IN THE FORMS DIRECTORIES
@@ -74,10 +76,15 @@ def main():
 
                 if len(args.gradeables) == 0 or g_id in args.gradeables:
                     config_path = obj["config_path"]
+                    # build_homework copies this folder with rsync, so it must be an absolute path
+                    if not isinstance(config_path, str) or not config_path.startswith("/"):
+                        print("ERROR: the config path for " + g_id + " is not an absolute path, so it was not built")
+                        processed.append(g_id)
+                        continue
                     if args.clean:
-                        outfile.write("clean_homework  "                 +semester+"  "+course+"  "+g_id+"\n")
+                        outfile.write("clean_homework  "+shlex.quote(semester)+"  "+shlex.quote(course)+"  "+shlex.quote(g_id)+"\n")
                     if not args.no_build:
-                        outfile.write("build_homework  "+config_path+"  "+semester+"  "+course+"  "+g_id+"\n")
+                        outfile.write("build_homework  "+shlex.quote(config_path)+"  "+shlex.quote(semester)+"  "+shlex.quote(course)+"  "+shlex.quote(g_id)+"\n")
                     processed.append(g_id)
                     # make sure the command line build exits on the first failure
                     # FIXME -- GITHUB CI INCLUDES FAILURES THAT NEED TO BE DEBUGGED

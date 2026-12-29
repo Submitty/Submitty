@@ -110,14 +110,11 @@ class Access {
         User::LEVEL_SUPERUSER   => "Superuser"
     ];
 
-    /**
-     * @var Core
-     */
-    private $core;
+    private Core $core;
     /**
      * @var int[] $permissions
      */
-    private $permissions = [];
+    private array $permissions = [];
     /**
      * @var array[] $directories
      */
@@ -200,12 +197,12 @@ class Access {
         $this->permissions["path.read.course_materials"] = self::ALLOW_MIN_STUDENT;
         //TODO: Check deleted posts
         $this->permissions["path.read.forum_attachments"] = self::ALLOW_MIN_STUDENT;
-        $this->permissions["path.read.results"] = self::ALLOW_MIN_LIMITED_ACCESS_GRADER | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_HAS_SUBMISSION;
+        $this->permissions["path.read.results"] = self::ALLOW_MIN_LIMITED_ACCESS_GRADER | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_PEER_ASSIGNMENT_STUDENT | self::CHECK_HAS_SUBMISSION;
         $this->permissions["path.read.results_public"] = self::ALLOW_MIN_STUDENT | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_PEER_ASSIGNMENT_STUDENT | self::ALLOW_SELF_GRADEABLE | self::CHECK_HAS_SUBMISSION | self::CHECK_STUDENT_VIEW | self::CHECK_STUDENT_SUBMIT;
         $this->permissions["path.read.submissions"] = self::ALLOW_MIN_STUDENT | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_PEER_ASSIGNMENT_STUDENT | self::ALLOW_SELF_GRADEABLE | self::CHECK_HAS_SUBMISSION | self::CHECK_STUDENT_VIEW | self::CHECK_STUDENT_DOWNLOAD | self::ALLOW_ANNOTATED_FILE_OWNER;
         $this->permissions["path.read.attachments"] = self::ALLOW_MIN_STUDENT | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_PEER_ASSIGNMENT_STUDENT | self::ALLOW_SELF_GRADEABLE | self::CHECK_HAS_SUBMISSION | self::CHECK_STUDENT_VIEW;
         $this->permissions["path.read.rainbow_grades"] = self::ALLOW_INSTRUCTOR | self::CHECK_FILE_DIRECTORY | self::CHECK_FILE_EXISTS;
-        $this->permissions["path.read.submission_versions"] = self::ALLOW_MIN_LIMITED_ACCESS_GRADER | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_HAS_SUBMISSION;
+        $this->permissions["path.read.submission_versions"] = self::ALLOW_MIN_LIMITED_ACCESS_GRADER | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_PEER_ASSIGNMENT_STUDENT | self::CHECK_HAS_SUBMISSION;
 
         $this->permissions["path.write.submissions"] = self::ALLOW_MIN_STUDENT | self::ALLOW_ONLY_SELF_GRADEABLE | self::CHECK_CSRF;
         $this->permissions["path.write.attachments"] = self::CHECK_CSRF | self::ALLOW_MIN_STUDENT | self::CHECK_GRADEABLE_MIN_GROUP | self::CHECK_GRADING_SECTION_GRADER | self::CHECK_PEER_ASSIGNMENT_STUDENT | self::CHECK_HAS_SUBMISSION;
@@ -240,7 +237,7 @@ class Access {
      * Load directory access paths
      * Needs to be later because the constructor is called before the config is loaded
      */
-    private function loadDirectories() {
+    private function loadDirectories(): void {
         $this->directories["annotations"] = [
             //Base directory on disk where files are located. If you try to access anything via this directory
             // the path needs to start with this base.
@@ -546,6 +543,32 @@ class Access {
                 }
             }
 
+            // Peer graders and blind limited access graders can't open metadata files that can record who submitted
+            if (
+                $grading_checks
+                && isset($args['path'])
+                && in_array(basename($args['path']), FileUtils::BLIND_GRADER_HIDDEN_FILES, true)
+                && (
+                    $group === User::GROUP_STUDENT
+                    || $peer_only_staff_grader
+                    || ($group === User::GROUP_LIMITED_ACCESS_GRADER && $gradeable->getLimitedAccessBlind() === Gradeable::SINGLE_BLIND_GRADING)
+                )
+            ) {
+                $grading_checks = false;
+            }
+
+            // Limited access graders can't open the original upload.pdf when components are assigned PDF pages or
+            // limited access grading is blind
+            if (
+                $grading_checks
+                && isset($args['path'])
+                && basename($args['path']) === 'upload.pdf'
+                && $group === User::GROUP_LIMITED_ACCESS_GRADER
+                && ($gradeable->isPdfUpload() || $gradeable->getLimitedAccessBlind() === Gradeable::SINGLE_BLIND_GRADING)
+            ) {
+                $grading_checks = false;
+            }
+
             //Sometimes they're allowed to view their own even if the other checks fail
             if (!$grading_checks && self::checkBits($checks, self::ALLOW_SELF_GRADEABLE) && $this->isGradedGradeableByUser($graded_gradeable, $user)) {
                 $grading_checks = true;
@@ -709,7 +732,6 @@ class Access {
     /**
      * Check if a Graded Gradeable's submitter is in a user's grading sections
      * @param GradedGradeable $graded_gradeable
-     * @param User $user
      * @return bool If they are
      */
     public function isGradedGradeableInGradingSections($graded_gradeable, User $user) {
@@ -743,7 +765,6 @@ class Access {
      * Check if a section (by name) is one of the user's grading sections for a gradeable
      * @param Gradeable $gradeable
      * @param string $section Section name
-     * @param User $user
      * @return bool
      */
     public function isSectionInGradingSections($gradeable, string $section, User $user) {
@@ -801,14 +822,17 @@ class Access {
                 }
                 return false;
             }
+            // Peer assignments outlive enrollment, so don't allow access to withdrawn or dropped students
+            $submitter_user = $submitter->getUser();
+            if ($submitter_user->getRegistrationType() === 'withdrawn' || $submitter_user->getRegistrationSection() === null) {
+                return false;
+            }
             return in_array($graded_gradeable->getSubmitter()->getId(), $user_ids_to_grade);
         }
     }
 
     /**
      * Check that a user group has privilege at least equal to minimum
-     * @param int $check
-     * @param int $minimum
      * @return bool
      */
     public function checkGroupPrivilege(int $check, int $minimum) {
@@ -902,8 +926,16 @@ class Access {
         //To array of [type, value]
         $subparts = array_combine($subpart_types, $subpart_values);
 
-        if (is_link($path)) {
-            return false;
+        //Refuse a symlink at any level below the base: a linked folder could lead outside it or to another submitter's files
+        $current = $info["base"];
+        foreach (explode("/", $relative_path) as $part) {
+            if ($part === "") {
+                continue;
+            }
+            $current .= "/" . $part;
+            if (is_link($current)) {
+                return false;
+            }
         }
 
         //So we can extract parameters from the path
@@ -990,7 +1022,6 @@ class Access {
     /**
      * Resolve relative (and absolute) file paths for a directory
      * @param string $dir Directory name
-     * @param string $path
      * @return bool|string Absolute path of the file in that directory or false if unsafe
      */
     public function resolveDirPath(string $dir, string $path) {

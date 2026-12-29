@@ -46,9 +46,6 @@ class Email extends AbstractModel {
     /**
      * Email constructor.
      * details must contain a subject, a body, and a user id or email address to send to.
-     *
-     * @param Core  $core
-     * @param array $details
      */
     public function __construct(Core $core, array $details = []) {
         parent::__construct($core);

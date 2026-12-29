@@ -381,13 +381,25 @@ def prepare_autograding_and_submission_zip(
 
 # ==================================================================================
 # ==================================================================================
-def unpack_grading_results_zip(config, which_machine, which_untrusted, my_results_zip_file):
+def unpack_grading_results_zip(
+    config, which_machine, which_untrusted, my_results_zip_file, sent_queue_obj
+):
     os.chdir(config.submitty["submitty_data_dir"])
 
     queue_obj = unzip_queue_file(my_results_zip_file)
 
     if queue_obj is None:
         return False
+
+    # The worker wrote this queue file, and it decides which directories are deleted and
+    # written below. So make sure that it is for the job that we sent.
+    for field in ("term", "semester", "course", "gradeable", "who", "version", "generate_output"):
+        if (field in queue_obj) != (field in sent_queue_obj) or (
+            str(queue_obj.get(field)) != str(sent_queue_obj.get(field))
+        ):
+            raise RuntimeError(
+                f"ERROR: the results are for a different job ({field} doesn't match)"
+            )
 
     # REMOVE THIS After a few patches as this ensures backwards compatibility
     term_or_semester = None
@@ -450,10 +462,10 @@ def unpack_grading_results_zip(config, which_machine, which_untrusted, my_result
                 queue_obj[term_or_semester],
                 queue_obj["course"],
                 queue_obj["gradeable"],
-                queue_obj["user"],
-                queue_obj["team"],
+                sent_queue_obj["user"],
+                sent_queue_obj["team"],
                 queue_obj["who"],
-                True if queue_obj["is_team"] else False,
+                True if sent_queue_obj["is_team"] else False,
                 str(queue_obj["version"]),
             )
         except Exception:

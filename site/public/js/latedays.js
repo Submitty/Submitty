@@ -111,6 +111,10 @@ function updateCacheBuildStatus(url, confirm_message, status) {
 
         $.ajax({
             url: url,
+            type: 'POST',
+            data: {
+                csrf_token: csrfToken,
+            },
             success: function () {
                 window.location.reload();
             },

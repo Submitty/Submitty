@@ -29,17 +29,21 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Install PHP
-# PHP 8.2 manually installed since it's not avb in default Ubuntu 22.04 packages
-RUN add-apt-repository ppa:ondrej/php -y \
+# PHP 8.3 manually installed since it's not avb in default Ubuntu 22.04 packages,
+# from packages.sury.org with its keyring package, see https://packages.sury.org/php/README.txt
+RUN curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb \
+    && dpkg -i /tmp/debsuryorg-archive-keyring.deb \
+    && rm /tmp/debsuryorg-archive-keyring.deb \
+    && echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(. /etc/os-release && echo "$VERSION_CODENAME") main" > /etc/apt/sources.list.d/php.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends php8.2-cli \
-    php8.2-xml \
-    php8.2-mbstring \
-    php8.2-curl \
-    php8.2-zip \
-    php8.2-ldap \
-    php8.2-sqlite3 \
-    php8.2-imagick \
+    && apt-get install -y --no-install-recommends php8.3-cli \
+    php8.3-xml \
+    php8.3-mbstring \
+    php8.3-curl \
+    php8.3-zip \
+    php8.3-ldap \
+    php8.3-sqlite3 \
+    php8.3-imagick \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

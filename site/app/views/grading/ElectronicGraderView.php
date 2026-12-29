@@ -21,27 +21,17 @@ use app\libraries\NumberUtils;
 use app\libraries\CodeMirrorUtils;
 
 class ElectronicGraderView extends AbstractView {
-    private $user_id_to_User_cache = [];
+    /** @var array<string, User|Team> */
+    private array $user_id_to_User_cache = [];
 
     /**
-     * @param Gradeable $gradeable
      * @param array[] $sections
      * @param SimpleStat[] $component_averages
      * @param SimpleStat[] $testcase_averages
      * @param SimpleStat|null $manual_average
      * @param SimpleStat|null $autograded_average
      * @param SimpleStat|null $overall_average
-     * @param int $total_submissions
-     * @param int $registered_but_not_rotating
-     * @param int $rotating_but_not_registered
-     * @param int $viewed_grade
-     * @param string $section_type
-     * @param int $grade_inquiries
      * @param array<string, int> $graders_of_inquiries
-     * @param bool $show_warnings
-     * @param int $submissions_in_queue
-     * @param int $override_count_with_submission
-     * @param int $override_count_without_submission
      * @return string
      */
     public function statusPage(
@@ -499,24 +489,12 @@ HTML;
 
 
     /**
-     * @param Gradeable $gradeable
      * @param GradedGradeable[] $graded_gradeables
      * @param User[] $teamless_users
-     * @param array $graders
      * @param Team[] $empty_teams
-     * @param bool $show_all_sections_button
-     * @param bool $show_import_teams_button
-     * @param bool $show_export_teams_button
-     * @param bool $show_edit_teams
-     * @param string $past_grade_start_date
-     * @param bool $view_all
-     * @param string $sort
-     * @param string $direction
-     * @param bool $anon_mode
      * @param array<int, string> $overrides
      * @param array<string, array{marks: int|float|string, comment: string}> $override_data
      * @param array<string, string> $anon_ids
-     * @param bool $inquiry_status
      * @param array<string,bool> $grading_details_columns
      * @param array<string,array<number,array{
      *      gc_id: number,
@@ -525,9 +503,7 @@ HTML;
      *      ag_user_id: ?string,
      *      ag_team_id: ?string,
      * }>> $active_graders
-     * @param bool $is_group_by_clusters
      * @param array<string, string> $algorithms
-     * @param ?string $current_algorithm
      * @param array<string, string> $cluster_map
      * @return string
      */
@@ -1111,7 +1087,7 @@ HTML;
         // if this is a withdrawn student, we should display it first
         if (!$gradeable->isTeamAssignment() && $graded_gradeable->getSubmitter()->getUser()->getRegistrationType() === "withdrawn") {
             $error_message = [
-                "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                "color" => "var(--standard-red-orange)",
                 "message" => "Withdrawn Student"
             ];
         }
@@ -1123,20 +1099,20 @@ HTML;
                 $overridden_message .= " (Reason: " . $overridden_comment . ")";
             }
             $error_message = [
-                "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                "color" => "var(--standard-tangerine-yellow)",
                 "message" => $overridden_message
             ];
         }
         elseif ($graded_gradeable->getAutoGradedGradeable()->getActiveVersion() === LateDayInfo::STATUS_NO_ACTIVE_VERSION) {
             if ($graded_gradeable->getAutoGradedGradeable()->hasSubmission()) {
                 $error_message = [
-                    "color" => "var(--standard-creamsicle-orange)", // mango orange
+                    "color" => "var(--standard-red-orange)",
                     "message" => "Cancelled Submission"
                 ];
             }
             else {
                 $error_message = [
-                    "color" => "var(--standard-light-pink)", // lipstick pink (purple)
+                    "color" => "var(--standard-red-orange)",
                     "message" => "No Submission"
                 ];
             }
@@ -1156,14 +1132,14 @@ HTML;
             }
             else {
                 $error_message = [
-                    "color" => "var(--standard-red-orange)", // fire engine red
+                    "color" => "var(--standard-red-orange)",
                     "message" => "Bad Submission (No valid submission available)"
                 ];
             }
         }
         elseif ($late_status === LateDayInfo::STATUS_LATE) {
             $error_message = [
-                "color" => "var(--standard-medium-orange)", // fire engine red
+                "color" => "var(--standard-tangerine-yellow)",
                 "message" => "Late Submission (Using one or more late days)"
             ];
         }
@@ -1178,7 +1154,7 @@ HTML;
             // This would be more dynamic if $display_version_instance included an expected number, requires more database changes
             if ($pattern_match_flag === true) {
                 $error_message = [
-                    "color" => "var(--standard-vibrant-yellow)", // canary yellow
+                    "color" => "var(--standard-tangerine-yellow)",
                     "message" => "Multiple files within submissions"
                 ];
             }
@@ -1354,9 +1330,6 @@ HTML;
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
-     * @param float $progress
-     * @param bool $peer
      * @param string $sort
      * @param string $direction
      * @return string
@@ -1429,9 +1402,6 @@ HTML;
 
     /**
      * Render the Autograding Testcases panel
-     * @param AutoGradedVersion|null $version_instance
-     * @param bool $show_hidden_cases
-     * @param GradedGradeable $graded_gradeable
      * @return string
      */
 
@@ -1479,8 +1449,6 @@ HTML;
     /**
      * Render the discussion forum panel
      * @param int[] $threadIds
-     * @param Submitter $submitter
-     * @param bool $isTeam
      */
     public function renderDiscussionForum(array $threadIds, Submitter $submitter, bool $isTeam = false) {
         $posts_view = <<<HTML
@@ -1553,8 +1521,6 @@ HTML;
 
     /**
      * Render the Submissions and Results Browser panel
-     * @param GradedGradeable $graded_gradeable
-     * @param int $display_version
      * @return string by reference
      */
     public function renderSubmissionPanel(GradedGradeable $graded_gradeable, int $display_version, bool $blind_grader, bool $anon_mode) {
@@ -1581,6 +1547,11 @@ HTML;
                     $is_limited_access_grader = $this->core->getUser()->getGroup() === User::GROUP_LIMITED_ACCESS_GRADER;
                     $is_pdf = $graded_gradeable->getGradeable()->isPdfUpload();
                     $is_blind = $graded_gradeable->getGradeable()->getLimitedAccessBlind() === 2;
+
+                    // Peer graders and blind limited access graders don't get metadata files that can record who submitted
+                    if (($is_restricted_peer_grader || ($is_limited_access_grader && $is_blind)) && in_array($file['name'], FileUtils::BLIND_GRADER_HIDDEN_FILES, true)) {
+                        continue;
+                    }
 
                     if (!$skipping && !($is_limited_access_grader && ($is_pdf || $is_blind) && $file['name'] === 'upload.pdf')) {
                         if ($start_dir_name === "submissions") {
@@ -1676,7 +1647,6 @@ HTML;
     }
 
     /**
-     * @param GradedGradeable $graded_gradeable
      * @param AutoGradedVersion|null $display_version_instance
      * @return string
      */
@@ -1750,11 +1720,6 @@ HTML;
 
     /**
      * Render the Grading Rubric panel
-     * @param GradedGradeable $graded_gradeable
-     * @param int $display_version
-     * @param bool $can_verify
-     * @param bool $show_verify_all
-     * @param bool $show_silent_edit
      * @return string
      */
     public function renderRubricPanel(GradedGradeable $graded_gradeable, int $display_version, bool $can_verify, bool $show_verify_all, bool $show_silent_edit, bool $is_peer_grader, bool $ta_grading_cluster_mode = false, bool $is_clustered = false, int $cluster_student_count = 0) {
@@ -1879,8 +1844,6 @@ HTML;
 
     /**
      * Render the Grading Rubric panel
-     * @param GradedGradeable $graded_gradeable
-     * @param int $display_version
      * @return string
      */
     public function renderPeerPanel(GradedGradeable $graded_gradeable, int $display_version) {
@@ -1930,7 +1893,6 @@ HTML;
     /**
      * Render the peer component editing panel
      *
-     * @param GradedGradeable $graded_gradeable
      * @return string
      */
     public function renderPeerEditMarksPanel(GradedGradeable $graded_gradeable) {
@@ -2014,9 +1976,7 @@ HTML;
     /**
      * Render the Peer Participation panel
      *
-     * @param GradedGradeable $graded_gradeable
      * @param bool $anonymize Show anonymous IDs instead of real user IDs
-     * @return string
      */
     public function renderPeerParticipationPanel(GradedGradeable $graded_gradeable, bool $anonymize = false): string {
         $submitter = $graded_gradeable->getSubmitter();
@@ -2098,8 +2058,6 @@ HTML;
 
     /**
      * Render the Grade Inquiry panel
-     * @param GradedGradeable $graded_gradeable
-     * @param bool $can_inquiry
      * @return string
      */
     public function renderGradeInquiryPanel(GradedGradeable $graded_gradeable, bool $can_inquiry) {

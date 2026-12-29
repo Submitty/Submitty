@@ -21,7 +21,7 @@ use app\libraries\NumberUtils;
  */
 class Mark extends AbstractModel {
     /** @var Component Reference to the component this belongs to */
-    private $component = null;
+    private ?Component $component = null;
     /** @prop
      * @var int The course-wide unique numeric id of this mark */
     protected $id = -1;
@@ -44,8 +44,6 @@ class Mark extends AbstractModel {
 
     /**
      * Mark constructor.
-     * @param Core $core
-     * @param Component $component
      * @param array $details
      * @throws \InvalidArgumentException if any of the details were not found or invalid, or if the component is null
      */
@@ -83,7 +81,7 @@ class Mark extends AbstractModel {
      * Sets the mark's component
      * @param Component $component A non-null component
      */
-    private function setComponent(Component $component) {
+    private function setComponent(Component $component): void {
         if ($component === null) {
             throw new \InvalidArgumentException('Component Cannot be null!');
         }
@@ -94,7 +92,7 @@ class Mark extends AbstractModel {
      * Sets the mark id
      * @param int $id Must be a non-negative integer
      */
-    private function setIdInternal($id) {
+    private function setIdInternal($id): void {
         if ((is_int($id) || ctype_digit($id)) && intval($id) >= 0) {
             $this->id = intval($id);
         }

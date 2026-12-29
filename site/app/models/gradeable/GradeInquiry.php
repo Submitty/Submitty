@@ -19,7 +19,7 @@ class GradeInquiry extends AbstractModel {
     const STATUS_ACTIVE = -1;
 
     /** @var int The unique Id of this grade inquiry */
-    private $id = 0;
+    private int $id = 0;
     /** @prop
      * @var \DateTime The timestamp (readonly) of most recent update to $status */
     protected $timestamp = null;
@@ -44,9 +44,8 @@ class GradeInquiry extends AbstractModel {
 
     /**
      * Internal method to set and sanity check the grade inquiry id
-     * @param int $id
      */
-    private function setId(int $id) {
+    private function setId(int $id): void {
         if ($id < 1) {
             throw new \InvalidArgumentException('Grade inquiry ids must be > 0');
         }
@@ -63,7 +62,6 @@ class GradeInquiry extends AbstractModel {
 
     /**
      * Sets the status of the grade inquiry
-     * @param int $status
      */
     public function setStatus(int $status) {
         if (!in_array($status, [self::STATUS_RESOLVED, self::STATUS_ACTIVE])) {

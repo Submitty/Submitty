@@ -176,7 +176,6 @@ class Thread {
 
     /**
      * @param Collection<Category> $categories
-     * @return void
      */
     public function setCategories(Collection $categories): void {
         $this->categories = $categories;

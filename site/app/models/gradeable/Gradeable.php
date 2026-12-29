@@ -83,7 +83,7 @@ class Gradeable extends AbstractModel {
     protected $any_manual_grades = null;
     /** @prop
      * @var ?bool If any submissions exist */
-    private $any_submissions = null;
+    private ?bool $any_submissions = null;
     /** @prop
      * @var ?bool If any errors occurred in the build output */
     private $any_build_errors = null;
@@ -94,8 +94,8 @@ class Gradeable extends AbstractModel {
      * @var ?array<string,int[]> Which graders are assigned to which rotating sections (empty if $grade_by_registration is true)
      *                          Array (indexed by grader id) of arrays of rotating section numbers
      */
-    private $rotating_grader_sections = null;
-    private $rotating_grader_sections_modified = false;
+    private ?array $rotating_grader_sections = null;
+    private bool $rotating_grader_sections_modified = false;
     /** @prop
      * @var ?AutogradingConfig The object that contains the autograding config data */
     private $autograding_config = null;
@@ -287,8 +287,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gradeable constructor.
-     * @param Core $core
-     * @param array $details
      * @throws \InvalidArgumentException if any of the details were not found or invalid
      * @throws ValidationException If any of the dates are incompatible or invalid
      */
@@ -742,7 +740,6 @@ class Gradeable extends AbstractModel {
      * @param int $version which version of the gradeable is this file in?
      * @param string $file_path the path of the file that client is trying to download
      * @param string $root_path the root path of the gradeable files
-     * @return bool
      */
     public function canStudentDownloadFile(int $version, string $file_path, string $root_path): bool {
         if (!$this->student_download) {
@@ -879,7 +876,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets the number of active grade inquiries
-     * @param int $count
      * @internal
      */
     public function setActiveGradeInquiriesCount(int $count) {
@@ -890,7 +886,7 @@ class Gradeable extends AbstractModel {
      * Sets the gradeable Id.  Must match the regular expression:  ^[a-zA-Z0-9_-]*$
      * @param string $id The gradeable id to set
      */
-    private function setIdInternal($id) {
+    private function setIdInternal($id): void {
         preg_match('/^[a-zA-Z0-9_-]*$/', $id, $matches, PREG_OFFSET_CAPTURE);
         if (count($matches) === 0) {
             throw new \InvalidArgumentException('Gradeable id must be alphanumeric/hyphen/underscore only');
@@ -919,7 +915,7 @@ class Gradeable extends AbstractModel {
      * Sets the gradeable type
      * @param int $type Must be a valid GradeableType
      */
-    private function setTypeInternal($type) {
+    private function setTypeInternal($type): void {
         // Call this to make an exception if the type is invalid
         GradeableType::typeToString($type);
         $this->type = $type;
@@ -969,7 +965,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets the precision for grading
-     * @param float $precision
      */
     public function setPrecision(float $precision) {
         $this->precision = $precision;
@@ -1029,15 +1024,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Adds a new component to this gradeable with the provided properties
-     * @param string $title
-     * @param string $ta_comment
-     * @param string $student_comment
-     * @param float $lower_clamp
-     * @param float $default
-     * @param float $max_value
-     * @param float $upper_clamp
-     * @param bool $text
-     * @param bool $peer
      * @param int $pdf_page set to Component::PDF_PAGE_NONE if not a pdf assignment
      * @return Component the created component
      */
@@ -1051,7 +1037,8 @@ class Gradeable extends AbstractModel {
         float $upper_clamp,
         bool $text,
         bool $peer,
-        int $pdf_page
+        int $pdf_page,
+        bool $is_itempool_linked
     ) {
         $component = new Component($this->core, $this, [
             'title' => $title,
@@ -1065,7 +1052,8 @@ class Gradeable extends AbstractModel {
             'peer_component' => $peer,
             'page' => $pdf_page,
             'id' => 0,
-            'order' => count($this->components)
+            'order' => count($this->components),
+            'is_itempool_linked' => $is_itempool_linked
         ]);
         $this->components[] = $component;
 
@@ -1074,7 +1062,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Adds a new component to this gradeable with the provided properties in array form
-     * @param array $details
      * @return Component the created component
      */
     public function importComponent(array $details) {
@@ -1088,12 +1075,11 @@ class Gradeable extends AbstractModel {
     /**
      * Base method for deleting components.  This isn't exposed as public so
      *  its make very clear that a delete component operation is being forceful.
-     * @param Component $component
      * @param bool $force true to delete the component if it has grades
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or
      *          $force is false and the component has grades
      */
-    private function deleteComponentInner(Component $component, bool $force = false) {
+    private function deleteComponentInner(Component $component, bool $force = false): void {
         // Don't delete if the component has grades (and we aren't forcing)
         if ($component->anyGrades() && !$force) {
             throw new \InvalidArgumentException('Attempt to delete a component with grades!');
@@ -1113,7 +1099,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Deletes a component from this gradeable
-     * @param Component $component
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or if the component has grades
      */
     public function deleteComponent(Component $component) {
@@ -1123,7 +1108,6 @@ class Gradeable extends AbstractModel {
     /**
      * Deletes a component from this gradeable without checking if grades exist for it yet.
      * DANGER: THIS CAN BE A VERY DESTRUCTIVE ACTION -- USE ONLY WHEN EXPLICITLY REQUESTED
-     * @param Component $component
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component
      */
     public function forceDeleteComponent(Component $component) {
@@ -1151,12 +1135,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Given a file or directory it will validate if it can be read for autograding
-     *
-     * @param string $path
-     * @param array $group_map
-     * @param array $user_map
-     * @param bool $dir
-     * @return bool
      */
     private function checkValidPerms(string $path, array &$group_map, array &$user_map, bool $dir = false): bool {
         $perms = @fileperms($path);
@@ -1222,10 +1200,13 @@ class Gradeable extends AbstractModel {
      * Returns true if the path and all subdirectories/files are valid
      * Returns a string if there was an error found
      *
-     * @param string $path
      * @return bool | string
      */
     private function checkPath(string $path) {
+        // the checks below compare path prefixes, so the path can't climb out of a folder
+        if (!str_starts_with($path, '/') || in_array('..', explode('/', $path), true)) {
+            return "Path provided must be absolute and must not contain \"..\".";
+        }
         if (!is_readable($path)) {
             return "Cannot read provided path.";
         }
@@ -1251,7 +1232,7 @@ class Gradeable extends AbstractModel {
                 // Instructor users can upload configs to this directory through the web UI
                 // and they can select and use these configs to autograding their assignments.
                 $config_upload_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "config_upload");
-                $is_in_config_upload_dir = str_starts_with($cur_path, $config_upload_dir);
+                $is_in_config_upload_dir = FileUtils::isInDirectory($cur_path, $config_upload_dir);
 
                 if (
                     !$is_in_config_upload_dir
@@ -1313,7 +1294,7 @@ class Gradeable extends AbstractModel {
      * Sets whether the gradeable is a team gradeable
      * @param bool $use_teams
      */
-    private function setTeamAssignmentInternal($use_teams) {
+    private function setTeamAssignmentInternal($use_teams): void {
         $this->team_assignment = $use_teams === true;
     }
 
@@ -1355,7 +1336,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Sets whether grade inquiries are allowed for this gradeable
-     * @param bool $grade_inquiry_allowed
      * @throws ValidationException If date validation fails in this new grade inquiry configuration
      */
     public function setGradeInquiryAllowed(bool $grade_inquiry_allowed) {
@@ -1380,16 +1360,14 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * @param bool $grade_inquiry_allowed
      * @internal
      */
-    private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed) {
+    private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed): void {
         $this->grade_inquiry_allowed = $grade_inquiry_allowed;
     }
 
     /**
      * Sets whether this gradeable will use ta grading
-     * @param bool $ta_grading
      * @throws ValidationException If date validation fails in this new TA grading configuration
      */
     public function setTaGrading(bool $ta_grading) {
@@ -1410,10 +1388,9 @@ class Gradeable extends AbstractModel {
     }
 
     /**
-     * @param bool $ta_grading
      * @internal
      */
-    private function setTaGradingInternal(bool $ta_grading) {
+    private function setTaGradingInternal(bool $ta_grading): void {
         $this->ta_grading = $ta_grading;
     }
 
@@ -1621,11 +1598,6 @@ class Gradeable extends AbstractModel {
 
      /**
       * Gets the percent of grading complete for the provided user for this gradeable
-      * @param User $grader
-      * @param bool $include_bad_submissions
-      * @param bool $include_null_section
-      * @param bool $include_withdrawn_students
-      * @param bool $include_grade_override
       * @return float The percentage (0 to 1) of grading completed or NAN if none required
       */
     public function getTaGradingProgress(User $grader, bool $include_bad_submissions, bool $include_null_section, bool $include_withdrawn_students, bool $include_grade_override = true) {
@@ -1764,7 +1736,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if students can make submissions at this time
-     * @return bool
      */
     public function canStudentSubmit(): bool {
         return $this->isStudentSubmit() && $this->isSubmissionOpen() &&
@@ -1823,7 +1794,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Get a list of all grading sections assigned to a given user
-     * @param User $user
      * @return GradingSection[]
      */
     public function getGradingSectionsForUser(User $user) {
@@ -2107,7 +2077,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if a user or team has a submission for this gradeable
-     * @param Submitter $submitter
      * @return bool
      */
     public function hasSubmission(Submitter $submitter) {
@@ -2126,7 +2095,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Gets if a user has a overridden grades for this gradeable
-     * @param Submitter $submitter
      * @return bool
      */
     public function hasOverriddenGrades(Submitter $submitter) {
@@ -2240,7 +2208,7 @@ class Gradeable extends AbstractModel {
             'config_upload'
         );
 
-        return !(strpos($this->getAutogradingConfigPath(), $config_upload_path) === false);
+        return FileUtils::isInDirectory($this->getAutogradingConfigPath(), $config_upload_path);
     }
 
     /**
@@ -2277,8 +2245,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Setup the allowed time overrides array
-     *
-     * @return void
      */
     public function setAllowedMinutesOverrides(array $overrides): void {
         foreach ($overrides as $override) {
@@ -2288,9 +2254,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Determines if gradeable is locked for user
-     *
-     * @param string $user_id
-     * @return bool
      */
     public function isLocked(string $user_id): bool {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
@@ -2313,8 +2276,6 @@ class Gradeable extends AbstractModel {
     }
     /**
      * Returns prerequisite for a gradeable
-     *
-     * @return string
      */
     public function getPrerequisite(): string {
         if ($this->depends_on !== null && $this->depends_on_points !== null) {
@@ -2337,8 +2298,6 @@ class Gradeable extends AbstractModel {
 
     /**
      * Returns if a gradeable has a leaderboard associated with it
-     *
-     * @return bool
      */
     public function hasLeaderboard(): bool {
         $autograding_config = $this->loadAutogradingConfig();

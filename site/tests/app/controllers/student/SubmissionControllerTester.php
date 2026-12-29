@@ -33,14 +33,10 @@ use tests\utils\NumParts;
 class SubmissionControllerTester extends BaseUnitTest {
     use \phpmock\phpunit\PHPMock;
 
-    private static $annotations = [];
+    private static array $annotations = [];
 
-    /**
-     * @var array
-     */
-    private $config = [];
-    /** @var Core */
-    private $core;
+    private array $config = [];
+    private ?Core $core = null;
 
     public function setUp(): void {
         // set up variables that logger needs
@@ -219,7 +215,6 @@ class SubmissionControllerTester extends BaseUnitTest {
     /**
      * Helper method to generate a graded gradeable.
      *
-     * @param int    $highest_version
      * @return \PHPUnit\Framework\MockObject\MockObject
      */
     private function createMockGradedGradeable($gradeable, int $highest_version = 0) {
@@ -272,7 +267,7 @@ class SubmissionControllerTester extends BaseUnitTest {
      * @param string $content
      * @param int    $part
      */
-    private function addUploadFile($filename, $content = "", $part = 1) {
+    private function addUploadFile($filename, $content = "", $part = 1): void {
         FileUtils::createDir(FileUtils::joinPaths($this->config['tmp_path'], 'files', 'part' . $part), true, 0777);
         $filepath = FileUtils::joinPaths($this->config['tmp_path'], 'files', 'part' . $part, $filename);
         if (file_put_contents($filepath, $content) === false) {
@@ -294,7 +289,7 @@ class SubmissionControllerTester extends BaseUnitTest {
      * @param array  $files
      * @param int    $part
      */
-    private function addUploadZip($zip_name, $files, $part = 1) {
+    private function addUploadZip($zip_name, $files, $part = 1): void {
         $part_path = FileUtils::joinPaths($this->config['tmp_path'], 'files', 'part' . $part);
         $root_path = FileUtils::joinPaths($part_path, $zip_name);
         FileUtils::createDir($root_path, true, 0777);
@@ -323,7 +318,7 @@ class SubmissionControllerTester extends BaseUnitTest {
      * @param string      $dir
      * @param string|null $root_dir
      */
-    private function createZip($files, $zip, $dir, $root_dir = null) {
+    private function createZip($files, $zip, $dir, $root_dir = null): void {
         if ($root_dir === null) {
             $root_dir = $dir;
         }
@@ -1394,7 +1389,7 @@ class SubmissionControllerTester extends BaseUnitTest {
         $return = $controller->ajaxUploadSubmission('test');
 
         $this->assertTrue($return['status'] == 'fail');
-        $this->assertEquals("The tmp file 'broken.zip' was not properly uploaded.", $return['message']);
+        $this->assertEquals("Corrupted ZIP file for broken.zip.", $return['message']);
         $this->assertFalse($return['status'] == 'success');
     }
 

@@ -1,4 +1,4 @@
-/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializeStudentSocketClient */
+/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializePollCountdowns initializeStudentSocketClient */
 /* global csrfToken displaySuccessMessage displayErrorMessage Plotly WebSocketClient */
 
 $(document).ready(() => {
@@ -52,11 +52,13 @@ function updatePollAcceptingAnswers(pollid, base_url) {
     const fd = new FormData();
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
+    let stopping = false;
     if ($(accepting_answers_checkbox).is(':checked')) {
         $(visible_checkbox).prop('checked', true);
         url += '/setOpen';
     }
     else {
+        stopping = true;
         url += '/setEnded';
     }
     $.ajax({
@@ -66,6 +68,11 @@ function updatePollAcceptingAnswers(pollid, base_url) {
         processData: false,
         cache: false,
         contentType: false,
+        success: function () {
+            if (stopping) {
+                $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
+            }
+        },
         error: function (err) {
             console.error(err);
             window.alert('Something went wrong. Please try again.');
@@ -80,8 +87,10 @@ function updatePollVisible(pollid, base_url) {
     const fd = new FormData();
     fd.append('csrf_token', csrfToken);
     fd.append('poll_id', pollid);
+    let closing = false;
     if (!$(visible_checkbox).is(':checked')) {
         $(accepting_answers_checkbox).prop('checked', false);
+        closing = true;
         url += '/setClosed';
     }
     else {
@@ -94,6 +103,11 @@ function updatePollVisible(pollid, base_url) {
         processData: false,
         cache: false,
         contentType: false,
+        success: function () {
+            if (closing) {
+                $(accepting_answers_checkbox).closest('tr').find('.poll-countdown').remove();
+            }
+        },
         error: function (err) {
             console.error(err);
             window.alert('Something went wrong. Please try again.');
@@ -247,6 +261,36 @@ function updateTimer(endDate) {
     const timerId = setInterval(tick, 500);
 }
 
+function initializePollCountdowns() {
+    const countdowns = $('.poll-countdown');
+
+    function tick() {
+        const now = new Date();
+        let anyRunning = false;
+
+        countdowns.each(function () {
+            const timeRemaining = new Date($(this).attr('data-end-time')) - now;
+            if (timeRemaining <= 0) {
+                $(this).text('Poll Ended');
+                return;
+            }
+            anyRunning = true;
+
+            const seconds = Math.floor((timeRemaining / 1000) % 60);
+            const minutes = Math.floor((timeRemaining / (1000 * 60)) % 60);
+            const hours = Math.floor(timeRemaining / (1000 * 60 * 60));
+            $(this).text(`${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`);
+        });
+
+        if (!anyRunning) {
+            clearInterval(timerId);
+        }
+    }
+
+    const timerId = setInterval(tick, 500);
+    tick();
+}
+
 function toggle_section(section_id) {
     $(`#${section_id}`).toggle('fast');
 }
@@ -288,7 +332,8 @@ function updateHistogram(updates) {
     }
 
     // Re-render the histogram based on the current layout
-    Plotly.newPlot(container, data, layout);
+    // Keep the Plotly Cloud upload button disabled, as in ViewPoll.twig
+    Plotly.newPlot(container, data, layout, { showSendToCloud: false });
 }
 
 function initializeInstructorSocketClient(poll_id) {

@@ -699,6 +699,10 @@ function ajaxRebuildGradeableButton() {
     const gradeable_id = $('#g_id').val();
     $.ajax({
         url: buildCourseUrl(['gradeable', gradeable_id, 'rebuild']),
+        type: 'POST',
+        data: {
+            csrf_token: csrfToken,
+        },
         success: function () {
             rebuild_triggered = true;
             ajaxCheckBuildStatus();

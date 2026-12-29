@@ -35,7 +35,7 @@ class CourseRegistrationController extends AbstractController {
         $this->core->getNotificationFactory()->sendEmails($emails);
     }
 
-    #[Route("/courses/{term}/{course}/register", name: "course_register")]
+    #[Route("/courses/{term}/{course}/register", name: "course_register", methods: ["POST"])]
     public function selfRegister(string $term, string $course): RedirectResponse {
         $this->core->loadCourseConfig($term, $course);
         $this->core->loadCourseDatabase();
@@ -54,7 +54,7 @@ class CourseRegistrationController extends AbstractController {
         }
     }
 
-    #[Route("/courses/{term}/{course}/unregister", name: "course_unregister")]
+    #[Route("/courses/{term}/{course}/unregister", name: "course_unregister", methods: ["POST"])]
     public function selfUnregister(string $term, string $course): RedirectResponse {
         $this->core->loadCourseConfig($term, $course);
         $this->core->loadCourseDatabase();

@@ -16,7 +16,7 @@ use app\models\AbstractModel;
 class AutoGradedGradeable extends AbstractModel {
     /** @prop
      * @var GradedGradeable A reference to the graded gradeable this auto grade belongs to */
-    private $graded_gradeable = null;
+    private ?GradedGradeable $graded_gradeable = null;
     /** @prop
      * @var int The active submission version for electronic gradeables */
     protected $active_version = 0;
@@ -26,9 +26,6 @@ class AutoGradedGradeable extends AbstractModel {
 
     /**
      * AutoGradedGradeable constructor.
-     * @param Core $core
-     * @param GradedGradeable $graded_gradeable
-     * @param array $details
      * @throws \InvalidArgumentException if any of the details are invalid or the graded gradeable is null
      */
     public function __construct(Core $core, GradedGradeable $graded_gradeable, array $details) {

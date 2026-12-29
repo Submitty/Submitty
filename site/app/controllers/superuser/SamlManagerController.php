@@ -25,9 +25,6 @@ class SamlManagerController extends AbstractController {
         return false;
     }
 
-    /**
-     * @return WebResponse
-     */
     #[Route("/superuser/saml")]
     public function showPage(): WebResponse {
         if ($this->checkSamlEnabled() === false) {
@@ -41,9 +38,6 @@ class SamlManagerController extends AbstractController {
         return new WebResponse(SamlManagerView::class, 'renderPage', $proxy_mapped_users);
     }
 
-    /**
-     * @return RedirectResponse
-     */
     #[Route("/superuser/saml/new_user", methods: ["POST"])]
     public function newProxyUser(): RedirectResponse {
         $return_url = $this->core->buildUrl(['superuser', 'saml']);
@@ -110,9 +104,6 @@ class SamlManagerController extends AbstractController {
         return new RedirectResponse($return_url);
     }
 
-    /**
-     * @return RedirectResponse
-     */
     #[Route("/superuser/saml/assign", methods: ["POST"])]
     public function assignProxyMapping(): RedirectResponse {
         $return_url = $this->core->buildUrl(['superuser', 'saml']);
@@ -137,9 +128,6 @@ class SamlManagerController extends AbstractController {
         return new RedirectResponse($return_url);
     }
 
-    /**
-     * @return RedirectResponse
-     */
     #[Route("/superuser/saml/update_active", methods: ["POST"])]
     public function updateActiveSaml(): RedirectResponse {
         $return_url = $this->core->buildUrl(['superuser', 'saml']);
@@ -163,9 +151,6 @@ class SamlManagerController extends AbstractController {
         return new RedirectResponse($return_url);
     }
 
-    /**
-     * @return RedirectResponse
-     */
     #[Route("/superuser/saml/delete", methods: ["POST"])]
     public function deleteSamlMapping(): RedirectResponse {
         $return_url = $this->core->buildUrl(['superuser', 'saml']);
@@ -187,9 +172,6 @@ class SamlManagerController extends AbstractController {
         return new RedirectResponse($return_url);
     }
 
-    /**
-     * @return WebResponse
-     */
     #[Route("/superuser/saml/validate")]
     public function validate(): WebResponse {
         if ($this->checkSamlEnabled() === false) {

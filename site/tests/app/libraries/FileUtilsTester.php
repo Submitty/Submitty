@@ -411,6 +411,50 @@ STRING;
         $this->assertSame($expected, FileUtils::isInSubmitterDirectory($full_path, $course_path, $gradeable_id, $submitter_id));
     }
 
+    public static function inDirectoryProvider(): array {
+        return [
+            'file' => ['config/config.json', true],
+            'nested file' => ['config/test_input/input.txt', true],
+            'new file' => ['config/new.txt', true],
+            'new file in a missing folder' => ['config/missing/new.txt', false],
+            'dot segments resolving inside' => ['config/test_input/../config.json', true],
+            'directory itself' => ['config', false],
+            'directory sharing a prefix' => ['config2/config.json', false],
+            'traversal out of the directory' => ['config/../secret.txt', false],
+            'symlink out of the directory' => ['config/link_secret', false],
+            'symlink to a missing file outside' => ['config/link_missing', false],
+            'new file under a symlinked folder' => ['config/link_dir/new.txt', false],
+            'parent segment after a file' => ['config/test_input/input.txt/..', false],
+            'empty path' => ['', false]
+        ];
+    }
+
+    /**
+     * @dataProvider inDirectoryProvider
+     */
+    public function testIsInDirectory(string $path, bool $expected) {
+        foreach (['config/config.json', 'config/test_input/input.txt', 'config2/config.json', 'secret.txt'] as $file) {
+            $file = FileUtils::joinPaths($this->path, $file);
+            FileUtils::createDir(dirname($file), true);
+            file_put_contents($file, 'contents');
+        }
+        $config_dir = FileUtils::joinPaths($this->path, 'config');
+        symlink(FileUtils::joinPaths($this->path, 'secret.txt'), FileUtils::joinPaths($config_dir, 'link_secret'));
+        symlink(FileUtils::joinPaths($this->path, 'missing.txt'), FileUtils::joinPaths($config_dir, 'link_missing'));
+        symlink(FileUtils::joinPaths($this->path, 'config2'), FileUtils::joinPaths($config_dir, 'link_dir'));
+
+        $full_path = $path === '' ? '' : FileUtils::joinPaths($this->path, $path);
+        $result = FileUtils::isInDirectory($full_path, $config_dir);
+        // recursiveRmdir() in tearDown() would follow the folder symlink
+        unlink(FileUtils::joinPaths($config_dir, 'link_dir'));
+        $this->assertSame($expected, $result);
+    }
+
+    public function testIsInDirectoryMissingDirectory() {
+        FileUtils::createDir($this->path);
+        $this->assertFalse(FileUtils::isInDirectory(FileUtils::joinPaths($this->path, 'missing', 'file.txt'), FileUtils::joinPaths($this->path, 'missing')));
+    }
+
     public static function validImageProvider() {
         return [
             [FileUtils::joinPaths(__TEST_DATA__, 'images', 'test_image.gif'), true],
@@ -539,7 +583,7 @@ STRING;
     }
 
     //Creates a tmp file and adds it to a file array in the $_FILES variables
-    private function buildFakeFile($filename, $part = 1, $err = 0, $size = 100) {
+    private function buildFakeFile($filename, $part = 1, $err = 0, $size = 100): void {
         $file_path = FileUtils::joinpaths($this->path, $filename);
 
         //zip files will already exist
@@ -560,7 +604,7 @@ STRING;
     }
 
     //Create a tmp file and sets $_FILES to it
-    private function buildSingleFakeFile($filename, $err = 0, $size = 100) {
+    private function buildSingleFakeFile($filename, $err = 0, $size = 100): void {
         $_FILES = [];
         $file_path = FileUtils::joinpaths($this->path, $filename);
 
@@ -727,7 +771,7 @@ STRING;
         $this->assertEquals(
             $stat[0],
             ['name' => 'big.txt',
-             'type' => 'application/octet-stream',
+             'type' => 'text/plain',
              'error' => 'File "big.txt" too large got (2.0000953674316MB)',
              'size' => 100 + Utils::returnBytes(ini_get('upload_max_filesize')),
              'is_zip' => false,
@@ -742,7 +786,7 @@ STRING;
         $this->assertEquals(
             $stat[1],
             ['name' => 'just_big_enough.txt',
-             'type' => 'application/octet-stream',
+             'type' => 'text/plain',
              'error' => 'No error.',
              'size' =>  Utils::returnBytes(ini_get('upload_max_filesize')),
              'is_zip' => false,

@@ -80,7 +80,7 @@
                                 </td>
                                 {% if active_grader_columns[5] %}
                                      <td class="align-left td-demote-grader">
-                                        <a href="javascript:demoteGraderForm('{{ grader.getId() }}', '{{ grader.getDisplayedGivenName() }}', '{{ grader.getDisplayedFamilyName() }}');"
+                                        <a href="javascript:demoteGraderForm('{{ grader.getId()|e('js') }}', '{{ grader.getDisplayedGivenName()|e('js') }}', '{{ grader.getDisplayedFamilyName()|e('js') }}');"
                                             aria-label="">
                                             <i class="fas fa-user-xmark" title="Demote Grader"></i>
                                         </a>
