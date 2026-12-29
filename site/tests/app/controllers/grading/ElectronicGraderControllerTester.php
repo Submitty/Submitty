@@ -140,7 +140,13 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
                 true, [2, 1], [2, 1], [false, false], 1, []
             ],
             'member active version changed after cluster lookup' => [
-                true, [2, 3], [2, 3], [false, false], 2, [], [2, 4]
+                true, [2, 3], [2, 3], [false, false], 2, [], [2, 4], ['student-a' => 2, 'student-b' => 4]
+            ],
+            'locked version differs from loaded version' => [
+                true, [2, 3], [2, 3], [false, false], 2, [], null, ['student-a' => 2, 'student-b' => 4]
+            ],
+            'eligible member has no row to lock' => [
+                true, [2, 3], [2, 3], [false, false], 2, [], null, ['student-a' => 2]
             ]
         ];
     }
@@ -155,7 +161,8 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         array $conflicts,
         int $display_version,
         array $expected_saved_versions,
-        ?array $loaded_active_versions = null
+        ?array $loaded_active_versions = null,
+        ?array $locked_active_versions = null
     ): void {
         $component = $this->createMockModel(Component::class);
         $gradeable = $this->createMockModel(Gradeable::class);
@@ -213,6 +220,17 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
 
         $db = $this->createMock(AbstractDatabase::class);
         $transaction_events = [];
+        $core->getQueries()->expects($cluster_mode ? $this->once() : $this->never())
+            ->method('getActiveVersionsForUpdate')
+            ->willReturnCallback(function ($gradeable, $ids) use ($active_versions, $cluster_versions, $locked_active_versions, &$transaction_events) {
+                $this->assertSame(['beginTransaction'], $transaction_events);
+                $expected_ids = $cluster_versions[0] !== $active_versions[0] || $cluster_versions[1] !== $active_versions[1]
+                    ? ['student-a']
+                    : ['student-a', 'student-b'];
+                $this->assertSame($expected_ids, $ids);
+                $transaction_events[] = 'lockActiveVersions';
+                return $locked_active_versions ?? array_combine(['student-a', 'student-b'], $active_versions);
+            });
         foreach (['beginTransaction', 'commit', 'rollback'] as $method) {
             $db->method($method)->willReturnCallback(function () use ($method, &$transaction_events) {
                 $transaction_events[] = $method;
@@ -220,7 +238,7 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         }
         $db->method('inTransaction')->willReturnCallback(
             function () use (&$transaction_events) {
-                return $transaction_events === ['beginTransaction'];
+                return in_array('beginTransaction', $transaction_events, true) && !in_array('commit', $transaction_events, true) && !in_array('rollback', $transaction_events, true);
             }
         );
         $core->method('getCourseDB')->willReturn($db);
@@ -231,7 +249,10 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
             ->onlyMethods(['saveGradedComponent'])
             ->getMock();
         $controller->method('saveGradedComponent')->willReturnCallback(
-            function ($ta_grade, $graded_component, $grader, $points, $message, $marks, $version) use (&$saved_versions) {
+            function ($ta_grade, $graded_component, $grader, $points, $message, $marks, $version) use (&$saved_versions, &$transaction_events, $cluster_mode) {
+                if ($cluster_mode) {
+                    $this->assertSame(['beginTransaction', 'lockActiveVersions'], $transaction_events);
+                }
                 $saved_versions[] = $version;
             }
         );
@@ -267,7 +288,7 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         $this->assertSame(array_slice(['student-a', 'student-b'], 0, count($expected_saved_versions)), $prepared_submitters);
         $this->assertSame($expected_saved_versions === [] ? 'fail' : 'success', $response['status']);
         $this->assertSame(
-            $cluster_mode ? ['beginTransaction', $expected_saved_versions === [] ? 'rollback' : 'commit'] : [],
+            $cluster_mode ? ['beginTransaction', 'lockActiveVersions', $expected_saved_versions === [] ? 'rollback' : 'commit'] : [],
             $transaction_events
         );
         if ($expected_saved_versions === []) {

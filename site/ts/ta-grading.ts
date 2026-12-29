@@ -1150,6 +1150,21 @@ async function toggleComponent(component_id: number, saveChanges: boolean, edit_
     );
 }
 
+// Keyboard navigation must stop if saving the previous component fails.
+async function navigateToComponent(componentId: number, closeComponentId?: number): Promise<void> {
+    try {
+        if (closeComponentId !== undefined) {
+            await closeComponent(closeComponentId, true);
+        }
+        await toggleComponent(componentId, true, false);
+        scrollToComponent(componentId);
+    }
+    catch (err) {
+        console.error(err);
+        alert(`Error opening/closing component! ${(err as Error).message}`);
+    }
+}
+
 $(() => {
     // Navigate to the prev / next student buttons
     registerKeyHandler({ name: 'Previous Student', code: 'ArrowLeft' }, () => {
@@ -1215,25 +1230,16 @@ $(() => {
         if (openComponentId === NO_COMPONENT_ID) {
         // No component is open, so open the first one
             const componentId = getComponentIdByOrder(0);
-            void toggleComponent(componentId, true, false).then(() => {
-                scrollToComponent(componentId);
-            });
+            void navigateToComponent(componentId);
         }
         else if (openComponentId === getComponentIdByOrder(numComponents - 1)) {
         // Last component is open, close it and then open and scroll to first component
-            void closeComponent(openComponentId, true).then(() => {
-                const componentId = getComponentIdByOrder(0);
-                void toggleComponent(componentId, true, false).then(() => {
-                    scrollToComponent(componentId);
-                });
-            });
+            void navigateToComponent(getComponentIdByOrder(0), openComponentId);
         }
         else {
         // Any other case, open the next one
             const nextComponentId = getNextComponentId(openComponentId);
-            void toggleComponent(nextComponentId, true, false).then(() => {
-                scrollToComponent(nextComponentId);
-            });
+            void navigateToComponent(nextComponentId);
         }
         e.preventDefault();
     });
@@ -1256,19 +1262,12 @@ $(() => {
             }
             else if (openComponentId === getComponentIdByOrder(0)) {
             // First component is open, close it and then open and scroll to the last one
-                void closeComponent(openComponentId, true).then(() => {
-                    const componentId = getComponentIdByOrder(numComponents - 1);
-                    void toggleComponent(componentId, true, false).then(() => {
-                        scrollToComponent(componentId);
-                    });
-                });
+                void navigateToComponent(getComponentIdByOrder(numComponents - 1), openComponentId);
             }
             else {
             // Any other case, open the previous one
                 const prevComponentId = getPrevComponentId(openComponentId);
-                void toggleComponent(prevComponentId, true, false).then(() => {
-                    scrollToComponent(prevComponentId);
-                });
+                void navigateToComponent(prevComponentId);
             }
             e.preventDefault();
         },

@@ -2637,6 +2637,9 @@ class ElectronicGraderController extends AbstractController {
                 // Validate all eligible members before modifying any grades.
                 // Wrap in a transaction so either all cluster members are graded or none are
                 $this->core->getCourseDB()->beginTransaction();
+                // Lock the candidate submitters' active versions before loading their grades.
+                // Keep the locks until commit so submissions cannot change during the save.
+                $locked_versions = $this->core->getQueries()->getActiveVersionsForUpdate($gradeable, $submitters_to_grade);
                 $cluster_grades = [];
                 foreach ($submitters_to_grade as $s_id) {
                     $gg = $this->tryGetGradedGradeable($gradeable, $s_id);
@@ -2660,7 +2663,12 @@ class ElectronicGraderController extends AbstractController {
                     }
 
                     $active_version = $gg->getAutoGradedGradeable()->getActiveVersion();
-                    if ($member_version !== $active_version || ($s_id === $submitter_id && $component_version !== $active_version)) {
+                    if (
+                        !array_key_exists($s_id, $locked_versions)
+                        || $locked_versions[$s_id] !== $active_version
+                        || $member_version !== $active_version
+                        || ($s_id === $submitter_id && $component_version !== $active_version)
+                    ) {
                         throw new \InvalidArgumentException('Submission version changed. Refresh the page before saving in cluster grading mode.');
                     }
 

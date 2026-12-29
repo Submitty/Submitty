@@ -3288,23 +3288,24 @@ export async function closeComponent(component_id: number, saveChanges = true, e
     const gradeable_id = getGradeableId();
     const anon_id = getAnonId();
     // Achieve polymorphism in the interface using this `isInstructorEditEnabled` flag
-    if (isInstructorEditEnabled()) {
-        await closeComponentInstructorEdit(component_id, saveChanges);
-        setComponentInProgress(component_id, false);
-        if (!edit_mode) {
-            await updateTotals(gradeable_id, anon_id);
+    const instructorEdit = isInstructorEditEnabled();
+    try {
+        if (instructorEdit) {
+            await closeComponentInstructorEdit(component_id, saveChanges);
+        }
+        else {
+            await closeComponentGrading(component_id, saveChanges);
         }
     }
-    else {
-        await closeComponentGrading(component_id, saveChanges);
+    finally {
         setComponentInProgress(component_id, false);
-        if (!edit_mode) {
-            if (GRADED_GRADEABLE && !GRADED_GRADEABLE.peer_gradeable) {
-                await refreshTotalScoreBox();
-            }
-            else {
-                await updateTotals(gradeable_id, anon_id);
-            }
+    }
+    if (!edit_mode) {
+        if (!instructorEdit && GRADED_GRADEABLE && !GRADED_GRADEABLE.peer_gradeable) {
+            await refreshTotalScoreBox();
+        }
+        else {
+            await updateTotals(gradeable_id, anon_id);
         }
     }
 }
