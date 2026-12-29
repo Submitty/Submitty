@@ -9,6 +9,16 @@ jest.mock('../../ts/ta-grading-toolbar', () => ({}));
 
 const conflictMessage = 'Resolve version conflicts before saving in cluster grading mode.';
 const component = (id) => ({ id, peer: false, marks: [{ id: 5 }] });
+const gradedComponent = (id) => ({
+    component_id: id,
+    grader_id: '',
+    verifier_id: '',
+    graded_version: 1,
+    mark_ids: [],
+    comment: '',
+    score: 0,
+    custom_mark_selected: false,
+});
 
 function rubricMarkup(openComponent) {
     return `<div id="component-list">${[1, 2].map((id) => `
@@ -58,7 +68,7 @@ async function setupOpenRubric(openComponent, saveResult, closeResult = { status
             return Promise.resolve({ status: 'success', data: { components: [component(1), component(2)] } });
         }
         if (url.includes('/graded_gradeable?')) {
-            return Promise.resolve({ status: 'success', data: { active_graders: {}, graded_components: {} } });
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, graded_components: { 1: gradedComponent(1), 2: gradedComponent(2) } } });
         }
         if (url.endsWith('/close_component')) {
             return Promise.resolve(closeResult);
@@ -264,6 +274,72 @@ test('retrying a failed close does not add an already-saved rubric mark again', 
         const orderCalls = ajax.mock.calls.filter(([request]) => request.url.endsWith('/marks/save_order'));
         expect(orderCalls).toHaveLength(2);
         expect(orderCalls.map(([request]) => JSON.parse(request.data.order))).toEqual([{ 21: 0 }, { 21: 0 }]);
+    }
+    finally {
+        checkbox.checked = false;
+        await onToggleEditMode();
+        delete $.fn.sortable;
+        delete $.fn.disableSelection;
+    }
+});
+
+test.each(['Original feedback', 'Third revision'])('retrying a failed close saves existing mark edited to %s', async (retryTitle) => {
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    let savedMark = { id: 21, title: 'Original feedback', points: 2, publish: false };
+    let failClose = true;
+    ajax.mockImplementation((request) => {
+        const { url } = request;
+        if (url.endsWith('/open_component') || url.endsWith('/close_component')) {
+            if (url.endsWith('/close_component') && failClose) {
+                return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+            }
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, active_graders_timestamps: {} } });
+        }
+        if (url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: [{ ...savedMark }] } });
+        }
+        if (url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'success', data: null });
+        }
+        if (url.endsWith('/marks/save')) {
+            savedMark = { id: request.data.mark_id, title: request.data.title, points: request.data.points, publish: request.data.publish };
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        if (url.endsWith('/marks/save_order')) {
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+    const markup = $(rubricMarkup(1)).find('#component-1');
+    markup.find('.ta-rubric-table').html(`
+        <div id="mark-21" class="mark-container" data-mark_id="21">
+            <input type="number" value="2" id="mark-editor-21">
+            <textarea>Second revision</textarea>
+            <div class="mark-publish-container">
+                <input type="checkbox" id="show_all_marks_21">
+            </div>
+        </div>`);
+    $.fn.sortable = jest.fn().mockReturnThis();
+    $.fn.disableSelection = jest.fn().mockReturnThis();
+    window.renderGradingComponent.mockResolvedValue(markup[0].outerHTML);
+    try {
+        await toggleComponent(1, false, true);
+        Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
+        await expect(closeComponent(1, true, true)).rejects.toThrow('Unable to close component');
+        expect(savedMark.title).toBe('Second revision');
+
+        // The failed close must not leave the previous revision as the comparison baseline.
+        document.querySelector('#mark-21 textarea').value = retryTitle;
+        failClose = false;
+        window.renderGradingComponent.mockResolvedValue('<div></div>');
+        await closeComponent(1, true, true);
+        expect(savedMark.title).toBe(retryTitle);
+        const saveCalls = ajax.mock.calls.filter(([request]) => request.url.endsWith('/marks/save'));
+        expect(saveCalls.map(([request]) => request.data.title)).toEqual(['Second revision', retryTitle]);
     }
     finally {
         checkbox.checked = false;

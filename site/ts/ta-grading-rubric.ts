@@ -3519,6 +3519,9 @@ async function tryResolveMarkSave(gradeable_id: string, component_id: number, do
                 // The domMark is unique and the serverMark is the same as the oldServerMark
                 //  so we should save the domMark to the server
                 await ajaxSaveMark(gradeable_id, component_id, domMark.id, domMark.title!, domMark.points, domMark.publish);
+                // A later save or close may fail. Compare subsequent edits with the saved revision.
+                const baseline = OLD_MARK_LIST[component_id];
+                baseline[baseline.indexOf(oldServerMark)] = { ...domMark };
                 return true;
             }
         }
