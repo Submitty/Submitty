@@ -1,6 +1,6 @@
 import { registerKeyHandler } from '../../ts/ta-grading-keymap';
 import '../../ts/ta-grading';
-import { closeComponent, onToggleEditMode, toggleComponent } from '../../ts/ta-grading-rubric';
+import { closeComponent, getMarkIdFromOrder, onToggleEditMode, toggleComponent } from '../../ts/ta-grading-rubric';
 
 jest.mock('../../ts/ta-grading-keymap', () => ({
     registerKeyHandler: jest.fn(),
@@ -778,7 +778,8 @@ test.each([
     const firstMark = { id: 5, title: 'No Credit', points: 0, publish: false };
     const originalMark = { id: 7, title: 'Original feedback', points: 2, publish: true };
     const remoteMark = { id: 7, title: 'Server feedback', points: 4, publish: false };
-    let serverMarks = [{ ...firstMark }, { ...originalMark }];
+    const lastMark = { id: 9, title: 'Other feedback', points: 1, publish: false };
+    let serverMarks = [{ ...firstMark }, { ...originalMark }, { ...lastMark }];
     let failClose = true;
     const writes = [];
     const orders = [];
@@ -834,15 +835,27 @@ test.each([
     checkbox.checked = true;
     await onToggleEditMode();
     const markup = $(rubricMarkup(1)).find('#component-1');
+    const selectorMarkup = (id, order) => `<div id="selector-${id}">
+        <span class="mark-selector-container" data-mark_id="${id}">
+            <span class="mark-selector" data-mark_id="${id}">${order}</span>
+        </span>
+    </div>`;
     markup.find('.ta-rubric-table').html(`
         <div id="mark-5" class="mark-container" data-mark_id="5">
+            ${selectorMarkup(5, 0)}
             <input type="number" value="0"><textarea>No Credit</textarea>
             <div class="mark-publish-container"><input type="checkbox"></div>
         </div>
         <div id="mark-7" class="mark-container mark-publish ${scenario === 'cancel-deletion' ? 'mark-deleted' : ''}" data-mark_id="7" data-publish="true">
+            ${selectorMarkup(7, 1)}
             <span class="mark-points" data-points="3"><input type="number" value="3" id="mark-editor-7"></span>
             <span class="mark-title" data-title="Edited feedback"><textarea>Edited feedback</textarea></span>
             <div class="mark-publish-container"><input type="checkbox" id="show_all_marks_7" checked></div>
+        </div>
+        <div id="mark-9" class="mark-container" data-mark_id="9">
+            ${selectorMarkup(9, 2)}
+            <input type="number" value="1"><textarea>Other feedback</textarea>
+            <div class="mark-publish-container"><input type="checkbox"></div>
         </div>`);
     $.fn.sortable = jest.fn().mockReturnThis();
     $.fn.disableSelection = jest.fn().mockReturnThis();
@@ -850,12 +863,25 @@ test.each([
     try {
         await toggleComponent(1, false, true);
         Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
-        serverMarks = scenario === 'server-deleted' ? [firstMark] : [firstMark, remoteMark];
+        const deletedSelector = document.querySelector('#selector-7');
+        deletedSelector.unmount = jest.fn();
+        const lastSelector = document.querySelector('#selector-9');
+        lastSelector.reRender = jest.fn(async ({ order }) => {
+            lastSelector.querySelector('.mark-selector').textContent = String(order);
+        });
+        serverMarks = scenario === 'server-deleted' ? [firstMark, lastMark] : [firstMark, remoteMark, lastMark];
         const close = closeComponent(1, true, true).catch((error) => error);
         await popupOpened;
         await window.onMarkConflictResolve({ markId: 7, resolution: 'server' });
         expect((await close).message).toBe('Unable to close component');
         expect(writes).toEqual([]);
+        const displayedOrder = scenario === 'server-deleted' ? 1 : 2;
+        expect(lastSelector.querySelector('.mark-selector').textContent).toBe(String(displayedOrder));
+        expect(getMarkIdFromOrder(1, displayedOrder)).toBe(lastMark.id);
+        expect(deletedSelector.unmount).toHaveBeenCalledTimes(scenario === 'server-deleted' ? 1 : 0);
+        expect(lastSelector.reRender.mock.calls).toEqual(scenario === 'server-deleted'
+            ? [[{ markId: 9, componentId: 1, order: 1, isChecked: false, editMarksEnabled: true, markDisabled: false }]]
+            : []);
 
         const editor = document.querySelector('#mark-7');
         const retainedMark = editor === null
@@ -889,11 +915,12 @@ test.each([
         window.renderGradingComponent.mockResolvedValue('<div></div>');
         await closeComponent(1, true, true);
         expect(popupCount).toBe(1);
+        expect(deletedSelector.unmount).toHaveBeenCalledTimes(scenario === 'server-deleted' ? 1 : 0);
         expect(writes).toEqual(scenario === 'edit-again' ? [originalMark] : []);
         expect(serverMarks).toEqual(scenario === 'server-deleted'
-            ? [firstMark]
-            : [firstMark, scenario === 'edit-again' ? originalMark : remoteMark]);
-        const expectedOrder = scenario === 'server-deleted' ? { 5: 0 } : { 5: 0, 7: 1 };
+            ? [firstMark, lastMark]
+            : [firstMark, scenario === 'edit-again' ? originalMark : remoteMark, lastMark]);
+        const expectedOrder = scenario === 'server-deleted' ? { 5: 0, 9: 1 } : { 5: 0, 7: 1, 9: 2 };
         expect(orders).toEqual([expectedOrder, expectedOrder]);
     }
     finally {

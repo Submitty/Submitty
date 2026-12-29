@@ -1998,6 +1998,23 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
             }
             markElement.remove();
             OLD_MARK_LIST[state.componentId] = OLD_MARK_LIST[state.componentId].filter((mark) => mark.id !== detail.markId);
+            // Keep the numbers displayed by MarkSelector in sync with the
+            // live DOM positions used by the numeric keyboard shortcuts.
+            await Promise.all(getComponentJQuery(state.componentId).find('.mark-container').toArray().map(async (element, order) => {
+                const mark = $(element);
+                const selector = mark.find('.mark-selector-container');
+                const mount = selector.parent()[0];
+                if (mount?.reRender && parseInt(selector.text()) !== order) {
+                    await mount.reRender({
+                        markId: parseInt(mark.attr('data-mark_id')!),
+                        componentId: state.componentId,
+                        order,
+                        isChecked: selector.find('.mark-selected').length > 0,
+                        editMarksEnabled: isEditModeEnabled() || isInstructorEditEnabled(),
+                        markDisabled: mark.hasClass('mark-disabled'),
+                    });
+                }
+            }));
         }
     }
     catch (err) {
