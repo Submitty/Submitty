@@ -174,7 +174,7 @@ class HomePageController extends AbstractController {
             $unseen_count += (int) $this->core->getQueries()->getUnreadNotificationsCount($user_id, null);
         }
 
-        usort($results, fn($a, $b) => $a->getElapsedTime() <=> $b->getElapsedTime());
+        usort($results, fn($a, $b): int => $a->getElapsedTime() <=> $b->getElapsedTime());
 
         $this->core->setConfig($original_config);
         $this->core->loadCourseDatabase();

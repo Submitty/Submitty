@@ -82,7 +82,7 @@ class AccessTester extends BaseUnitTest {
 
         $queries = $this->core->getQueries();
         $queries->method("getGradeableConfig")->willReturn($gradeable);
-        $queries->method("getSubmitterById")->willReturnCallback(fn (string $id) => $submitters[$id] ?? null);
+        $queries->method("getSubmitterById")->willReturnCallback(fn (string $id): ?Submitter => $submitters[$id] ?? null);
         $queries->method("getGradedGradeableForSubmitter")->willReturnCallback(
             fn ($unused, Submitter $submitter) => $graded_gradeables[$submitter->getId()]
         );
@@ -191,7 +191,7 @@ class AccessTester extends BaseUnitTest {
         $outsider = $this->createStudent("outsider");
         $team = $this->createMockModel(Team::class);
         $team->method("getId")->willReturn("team1");
-        $team->method("hasMember")->willReturnCallback(fn (string $id) => $id === "member");
+        $team->method("hasMember")->willReturnCallback(fn (string $id): bool => $id === "member");
         $this->mockSubmitters(["team1" => $team, "member" => $member, "outsider" => $outsider]);
         $file = $this->createCourseFile("submissions/hw1/team1/1/file.c");
 
