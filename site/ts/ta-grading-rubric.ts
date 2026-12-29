@@ -1899,6 +1899,7 @@ interface MarkConflictPopupState {
     componentTitle: string;
     conflicts: MarkConflicts;
     currentIndex: number;
+    pending: boolean;
     resolve: () => void;
 }
 
@@ -1933,13 +1934,18 @@ function closeConflictPopup() {
 
 window.onMarkConflictResolve = async function (detail: { markId: number; resolution: 'dom' | 'server' | 'old-server' }): Promise<void> {
     const state = conflictPopupState;
-    if (state === null) {
+    if (state === null || state.pending) {
+        return;
+    }
+    // An event from the previous popup can arrive after the index advances.
+    if (Object.keys(state.conflicts)[state.currentIndex] !== String(detail.markId)) {
         return;
     }
     const conflict = state.conflicts[detail.markId];
     if (!conflict) {
         return;
     }
+    state.pending = true;
     try {
         if (detail.resolution === 'dom') {
             if (conflict.localDeleted) {
@@ -2022,6 +2028,9 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
         console.error(`Failed to resolve conflict for mark ${detail.markId}:`, err);
         return;
     }
+    finally {
+        state.pending = false;
+    }
 
     if (conflictPopupState !== state) {
         return;
@@ -2038,7 +2047,9 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
 };
 
 window.onMarkConflictClose = function () {
-    closeConflictPopup();
+    if (!conflictPopupState?.pending) {
+        closeConflictPopup();
+    }
 };
 
 /**
@@ -2055,6 +2066,7 @@ function openMarkConflictPopup(component_id: number, conflictMarks: MarkConflict
             componentTitle: getComponentJQuery(component_id).attr('data-title')!,
             conflicts: conflictMarks,
             currentIndex: 0,
+            pending: false,
             resolve,
         };
         renderConflictPopup();

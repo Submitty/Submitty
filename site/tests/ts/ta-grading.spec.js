@@ -930,3 +930,127 @@ test.each([
         delete $.fn.disableSelection;
     }
 });
+
+test.each([false, true])('serializes conflict resolution and allows retry (first add fails: %s)', async (firstAddFails) => {
+    const originalMarks = [
+        { id: 7, title: 'Original first', points: 2, publish: false },
+        { id: 9, title: 'Original second', points: 1, publish: false },
+    ];
+    let serverMarks = originalMarks.map((mark) => ({ ...mark }));
+    let completeAdd;
+    const addResponse = new Promise((resolve) => {
+        completeAdd = resolve;
+    });
+    let addCalls = 0;
+    const orders = [];
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    const popup = document.createElement('div');
+    popup.className = 'js-mark-conflict-popup';
+    let notifyPopup;
+    const popupOpened = new Promise((resolve) => {
+        notifyPopup = resolve;
+    });
+    popup.reRender = jest.fn((props) => {
+        if (Object.keys(props.conflicts).length !== 0) {
+            notifyPopup();
+        }
+        return Promise.resolve();
+    });
+    document.body.append(popup);
+    ajax.mockImplementation((request) => {
+        const { url } = request;
+        if (url.endsWith('/open_component')) {
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, active_graders_timestamps: {} } });
+        }
+        if (url.endsWith('/close_component')) {
+            return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+        }
+        if (url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: serverMarks.map((mark) => ({ ...mark })) } });
+        }
+        if (url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'success', data: null });
+        }
+        if (url.endsWith('/marks/add')) {
+            addCalls++;
+            const id = 20 + addCalls;
+            const finish = (response) => {
+                if (response.status === 'success') {
+                    serverMarks.push({ id, title: request.data.title, points: request.data.points, publish: request.data.publish });
+                    return { status: 'success', data: { mark_id: id } };
+                }
+                return response;
+            };
+            return addCalls === 1 ? addResponse.then(finish) : Promise.resolve(finish({ status: 'success' }));
+        }
+        if (url.endsWith('/marks/save_order')) {
+            orders.push(JSON.parse(request.data.order));
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+    const markup = $(rubricMarkup(1)).find('#component-1');
+    markup.find('.ta-rubric-table').html(originalMarks.map((mark) => `
+        <div id="mark-${mark.id}" class="mark-container" data-mark_id="${mark.id}">
+            <input type="number" value="${mark.points}" id="mark-editor-${mark.id}">
+            <textarea>Edited ${mark.id}</textarea>
+            <div class="mark-publish-container"><input type="checkbox"></div>
+        </div>`).join(''));
+    $.fn.sortable = jest.fn().mockReturnThis();
+    $.fn.disableSelection = jest.fn().mockReturnThis();
+    window.renderGradingComponent.mockResolvedValue(markup[0].outerHTML);
+    let close;
+    try {
+        await toggleComponent(1, false, true);
+        Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
+        serverMarks = [{ ...originalMarks[1], title: 'Remote second' }];
+        close = closeComponent(1, true, true).catch((error) => error);
+        await Promise.race([popupOpened, close.then((error) => {
+            throw new Error(`Close finished before conflict popup: ${error?.message}`);
+        })]);
+
+        const first = window.onMarkConflictResolve({ markId: 7, resolution: 'dom' });
+        const repeated = window.onMarkConflictResolve({ markId: 7, resolution: 'dom' });
+        window.onMarkConflictClose();
+        const callsWhilePending = addCalls;
+        const popupWhilePending = popup.reRender.mock.calls.at(-1)[0];
+
+        completeAdd(firstAddFails ? { status: 'fail', message: 'Unable to add mark' } : { status: 'success' });
+        await Promise.all([first, repeated]);
+        expect(callsWhilePending).toBe(1);
+        expect(popupWhilePending.currentIndex).toBe(0);
+        expect(Object.keys(popupWhilePending.conflicts)).toEqual(['7', '9']);
+        expect(popup.reRender.mock.calls.at(-1)[0].currentIndex).toBe(firstAddFails ? 0 : 1);
+        if (firstAddFails) {
+            await window.onMarkConflictResolve({ markId: 7, resolution: 'dom' });
+        }
+        expect(popup.reRender.mock.calls.at(-1)[0].currentIndex).toBe(1);
+        expect(orders).toEqual([]);
+
+        // A delayed event for the previous conflict must not advance the popup.
+        await window.onMarkConflictResolve({ markId: 7, resolution: 'dom' });
+        expect(popup.reRender.mock.calls.at(-1)[0].currentIndex).toBe(1);
+        expect(addCalls).toBe(firstAddFails ? 2 : 1);
+        expect(orders).toEqual([]);
+
+        await window.onMarkConflictResolve({ markId: 9, resolution: 'server' });
+        expect((await close).message).toBe('Unable to close component');
+        const replacementId = firstAddFails ? 22 : 21;
+        expect(serverMarks.map((mark) => mark.id)).toEqual([9, replacementId]);
+        expect(orders).toEqual([{ [replacementId]: 0, 9: 1 }]);
+        expect(document.querySelector('#mark-9 textarea').value).toBe('Remote second');
+    }
+    finally {
+        window.onMarkConflictClose();
+        await close;
+        document.querySelector('#component-list').remove();
+        checkbox.checked = false;
+        await onToggleEditMode();
+        delete $.fn.sortable;
+        delete $.fn.disableSelection;
+    }
+});
