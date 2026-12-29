@@ -1764,7 +1764,7 @@ function getComponentFirstMarkId(component_id: number) {
  * @return {boolean}
  */
 function isComponentOpen(component_id: number) {
-    return !getComponentJQuery(component_id).find('.ta-rubric-table').is(':hidden');
+    return getComponentJQuery(component_id).find('.ta-rubric-table').is(':visible');
 }
 
 /**
@@ -1950,7 +1950,10 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
                     conflict.domMark.points,
                     conflict.domMark.publish,
                 );
+                const oldId = conflict.domMark.id;
                 conflict.domMark.id = data.mark_id;
+                recordSavedMark(state.componentId, conflict.domMark, oldId);
+                await remapMarkIdentity(state.componentId, oldId, data.mark_id);
             }
             else {
                 await ajaxSaveMark(
@@ -2447,50 +2450,51 @@ window.onVerifyAll = async function () {
 export async function onToggleEditMode() {
     // Get the open components so we know which one to open once they're all saved
     const open_component_ids = getOpenComponentIds();
-    // eslint-disable-next-line no-useless-assignment
-    let reopen_component_id = NO_COMPONENT_ID;
+    const reopen_component_id = open_component_ids[0];
 
     // This prevents multiple sequential toggles from screwing things up
     disableEditModeBox(true);
 
-    if (open_component_ids.length !== 0) {
-        reopen_component_id = open_component_ids[0];
-    }
-    else {
+    if (reopen_component_id === undefined) {
         updateEditModeEnabled();
         disableEditModeBox(false);
         return;
     }
 
-    const previousEditMode = EDIT_MODE_ENABLED;
-    setComponentInProgress(reopen_component_id);
-    try {
-        try {
-            await saveComponent(reopen_component_id);
-        }
-        catch (err) {
-            // Keep the previous edit mode and unsaved DOM contents on failure.
-            $('#edit-mode-enabled').prop('checked', EDIT_MODE_ENABLED);
-            console.error(err);
-            alert(`Error saving component! ${getGradingErrorMessage(err)}`);
+    await queueComponentOperation(reopen_component_id, async () => {
+        if (!isComponentOpen(reopen_component_id)) {
+            updateEditModeEnabled();
+            disableEditModeBox(false);
             return;
         }
-        // Once components are saved, reload the component in edit mode
-        updateEditModeEnabled();
-        if (reopen_component_id !== NO_COMPONENT_ID) {
+        const previousEditMode = EDIT_MODE_ENABLED;
+        setComponentInProgress(reopen_component_id);
+        try {
+            try {
+                await saveComponent(reopen_component_id);
+            }
+            catch (err) {
+                // Keep the previous edit mode and unsaved DOM contents on failure.
+                $('#edit-mode-enabled').prop('checked', EDIT_MODE_ENABLED);
+                console.error(err);
+                alert(`Error saving component! ${getGradingErrorMessage(err)}`);
+                return;
+            }
+            // Once components are saved, reload the component in edit mode
+            updateEditModeEnabled();
             await reloadGradingComponent(reopen_component_id, isEditModeEnabled(), true);
         }
-    }
-    catch (err) {
-        EDIT_MODE_ENABLED = previousEditMode;
-        $('#edit-mode-enabled').prop('checked', previousEditMode);
-        console.error(err);
-        alert(`Error reloading component! ${getGradingErrorMessage(err)}`);
-    }
-    finally {
-        setComponentInProgress(reopen_component_id, false);
-        disableEditModeBox(false);
-    }
+        catch (err) {
+            EDIT_MODE_ENABLED = previousEditMode;
+            $('#edit-mode-enabled').prop('checked', previousEditMode);
+            console.error(err);
+            alert(`Error reloading component! ${getGradingErrorMessage(err)}`);
+        }
+        finally {
+            setComponentInProgress(reopen_component_id, false);
+            disableEditModeBox(false);
+        }
+    });
 }
 window.onToggleEditMode = onToggleEditMode;
 
@@ -3303,7 +3307,26 @@ async function closeComponentGrading(component_id: number, saveChanges: boolean)
     }
 
     // Finally, render the graded component in non-edit mode with the mark list hidden
-    void injectGradingComponent(COMPONENT_RUBRIC_LIST[component_id], GRADED_COMPONENTS_LIST[component_id]!, false, false);
+    await injectGradingComponent(COMPONENT_RUBRIC_LIST[component_id], GRADED_COMPONENTS_LIST[component_id]!, false, false);
+}
+
+// Serialize save/close and edit-mode reloads for each component so that
+// successful save responses advance the comparison baseline in write order.
+const pendingComponentOperations = new Map<number, Promise<void>>();
+
+async function queueComponentOperation(component_id: number, operation: () => Promise<void>) {
+    const previous = pendingComponentOperations.get(component_id) ?? Promise.resolve();
+    // A failed earlier operation leaves the component open for the next attempt.
+    const current = previous.catch(() => {}).then(operation);
+    pendingComponentOperations.set(component_id, current);
+    try {
+        await current;
+    }
+    finally {
+        if (pendingComponentOperations.get(component_id) === current) {
+            pendingComponentOperations.delete(component_id);
+        }
+    }
 }
 
 /**
@@ -3315,30 +3338,36 @@ async function closeComponentGrading(component_id: number, saveChanges: boolean)
  * @return {void}
  */
 export async function closeComponent(component_id: number, saveChanges = true, edit_mode = false) {
-    setComponentInProgress(component_id);
-    const gradeable_id = getGradeableId();
-    const anon_id = getAnonId();
-    // Achieve polymorphism in the interface using this `isInstructorEditEnabled` flag
-    const instructorEdit = isInstructorEditEnabled();
-    try {
-        if (instructorEdit) {
-            await closeComponentInstructorEdit(component_id, saveChanges);
+    await queueComponentOperation(component_id, async () => {
+        // A previous queued close may already have completed.
+        if (!isComponentOpen(component_id)) {
+            return;
         }
-        else {
-            await closeComponentGrading(component_id, saveChanges);
+        setComponentInProgress(component_id);
+        const gradeable_id = getGradeableId();
+        const anon_id = getAnonId();
+        // Achieve polymorphism in the interface using this `isInstructorEditEnabled` flag
+        const instructorEdit = isInstructorEditEnabled();
+        try {
+            if (instructorEdit) {
+                await closeComponentInstructorEdit(component_id, saveChanges);
+            }
+            else {
+                await closeComponentGrading(component_id, saveChanges);
+            }
         }
-    }
-    finally {
-        setComponentInProgress(component_id, false);
-    }
-    if (!edit_mode) {
-        if (!instructorEdit && GRADED_GRADEABLE && !GRADED_GRADEABLE.peer_gradeable) {
-            await refreshTotalScoreBox();
+        finally {
+            setComponentInProgress(component_id, false);
         }
-        else {
-            await updateTotals(gradeable_id, anon_id);
+        if (!edit_mode) {
+            if (!instructorEdit && GRADED_GRADEABLE && !GRADED_GRADEABLE.peer_gradeable) {
+                await refreshTotalScoreBox();
+            }
+            else {
+                await updateTotals(gradeable_id, anon_id);
+            }
         }
-    }
+    });
 }
 
 /**

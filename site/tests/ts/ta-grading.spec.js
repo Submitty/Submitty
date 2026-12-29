@@ -453,3 +453,143 @@ test.each([false, true])('replacement mark identity survives a failed save or cl
     expect(gradeRequests).toEqual(gradeSaveFails ? [[21], [21]] : [[21]]);
     expect(window.OLD_GRADED_COMPONENT_LIST[1].mark_ids).toEqual([21]);
 });
+
+test('overlapping closes serialize grade saves and keep the latest successful baseline', async () => {
+    let resolveFirstSave;
+    let notifyStarted;
+    const firstSaveStarted = new Promise((resolve) => {
+        notifyStarted = resolve;
+    });
+    const firstSave = new Promise((resolve) => {
+        resolveFirstSave = resolve;
+    });
+    const gradeRequests = [];
+    const ajax = await setupOpenRubric(1, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    let failClose = true;
+    ajax.mockImplementation((request) => {
+        if (request.url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: [{ id: 5 }, { id: 6 }, { id: 7 }] } });
+        }
+        if (request.url.endsWith('/graded_component')) {
+            gradeRequests.push([...request.data.mark_ids]);
+            if (gradeRequests.length === 1) {
+                notifyStarted();
+                return firstSave;
+            }
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        if (request.url.endsWith('/close_component') && failClose) {
+            return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+        }
+        return originalAjax(request);
+    });
+    window.OLD_GRADED_COMPONENT_LIST[1] = { ...gradedComponent(1), mark_ids: [5] };
+    const table = document.querySelector('#component-1 .ta-rubric-table');
+    table.replaceChildren($(gradeMarkMarkup(5, false))[0], $(gradeMarkMarkup(6, true))[0], $(gradeMarkMarkup(7, false))[0]);
+
+    const firstClose = closeComponent(1, true, true).catch((error) => error);
+    await firstSaveStarted;
+    document.querySelector('#mark-6 .mark-selector').classList.remove('mark-selected');
+    document.querySelector('#mark-7 .mark-selector').classList.add('mark-selected');
+    const secondClose = closeComponent(1, true, true).catch((error) => error);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const requestsWhilePending = [...gradeRequests];
+    resolveFirstSave({ status: 'success', data: {} });
+    const closeErrors = await Promise.all([firstClose, secondClose]);
+    expect(closeErrors.map((error) => error.message)).toEqual(['Unable to close component', 'Unable to close component']);
+    expect(requestsWhilePending).toEqual([[6]]);
+    expect(gradeRequests).toEqual([[6], [7]]);
+    expect(window.OLD_GRADED_COMPONENT_LIST[1].mark_ids).toEqual([7]);
+
+    // Reverting to the first saved grade must now issue a new request.
+    document.querySelector('#mark-7 .mark-selector').classList.remove('mark-selected');
+    document.querySelector('#mark-6 .mark-selector').classList.add('mark-selected');
+    failClose = false;
+    window.renderGradingComponent.mockResolvedValue('<div></div>');
+    await closeComponent(1, true, true);
+    expect(gradeRequests).toEqual([[6], [7], [6]]);
+});
+
+test('a mark re-added through the conflict popup retains the replacement ID on close retry', async () => {
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    let serverMarks = [{ id: 7, title: 'Original feedback', points: 2, publish: false }];
+    let failClose = true;
+    let addCalls = 0;
+    let notifyPopup;
+    const popupOpened = new Promise((resolve) => {
+        notifyPopup = resolve;
+    });
+    const popup = document.createElement('div');
+    popup.className = 'js-mark-conflict-popup';
+    popup.reRender = jest.fn((props) => {
+        if (Object.keys(props.conflicts).length !== 0) {
+            notifyPopup();
+        }
+        return Promise.resolve();
+    });
+    document.body.append(popup);
+    ajax.mockImplementation((request) => {
+        const { url } = request;
+        if (url.endsWith('/open_component') || url.endsWith('/close_component')) {
+            if (url.endsWith('/close_component') && failClose) {
+                return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+            }
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, active_graders_timestamps: {} } });
+        }
+        if (url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: serverMarks.map((mark) => ({ ...mark })) } });
+        }
+        if (url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'success', data: null });
+        }
+        if (url.endsWith('/marks/add')) {
+            addCalls++;
+            serverMarks.push({ id: 21, title: request.data.title, points: request.data.points, publish: request.data.publish });
+            return Promise.resolve({ status: 'success', data: { mark_id: 21 } });
+        }
+        if (url.endsWith('/marks/save_order')) {
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+    const markup = $(rubricMarkup(1)).find('#component-1');
+    markup.find('.ta-rubric-table').html(`
+        <div id="mark-7" class="mark-container" data-mark_id="7">
+            <input type="number" value="2" id="mark-editor-7">
+            <textarea>Edited feedback</textarea>
+            <div class="mark-publish-container"><input type="checkbox" id="show_all_marks_7"></div>
+        </div>`);
+    $.fn.sortable = jest.fn().mockReturnThis();
+    $.fn.disableSelection = jest.fn().mockReturnThis();
+    window.renderGradingComponent.mockResolvedValue(markup[0].outerHTML);
+    try {
+        await toggleComponent(1, false, true);
+        Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
+        serverMarks = [];
+        const close = closeComponent(1, true, true).catch((error) => error);
+        await popupOpened;
+        await window.onMarkConflictResolve({ markId: 7, resolution: 'dom' });
+        expect((await close).message).toBe('Unable to close component');
+        expect(addCalls).toBe(1);
+        expect(document.querySelector('#mark-7')).toBeNull();
+        expect(document.querySelector('#mark-editor-21')).not.toBeNull();
+
+        failClose = false;
+        window.renderGradingComponent.mockResolvedValue('<div></div>');
+        await closeComponent(1, true, true);
+        expect(addCalls).toBe(1);
+        const orderCalls = ajax.mock.calls.filter(([request]) => request.url.endsWith('/marks/save_order'));
+        expect(orderCalls.map(([request]) => JSON.parse(request.data.order))).toEqual([{ 21: 0 }, { 21: 0 }]);
+    }
+    finally {
+        checkbox.checked = false;
+        await onToggleEditMode();
+        delete $.fn.sortable;
+        delete $.fn.disableSelection;
+    }
+});
