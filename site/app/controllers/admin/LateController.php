@@ -218,6 +218,11 @@ class LateController extends AbstractController {
                         JsonResponse::getFailResponse($error)
                     );
                 }
+                if ($late_days > 2147483647) {
+                    $error = "Extensions must be within the range of integer values";
+                    $this->core->addErrorMessage($error);
+                    return new MultiResponse(JsonResponse::getFailResponse($error));
+                }
             }
             else {
                 $error = "You must specify a number of late days or a new due date for the student";

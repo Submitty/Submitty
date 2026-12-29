@@ -1,4 +1,4 @@
-/* global buildCourseUrl */
+/* global buildCourseUrl, displayErrorMessage */
 /* global luxon */
 /* exported confirmExtension, clearDate, deleteHomeworkExtension, setLateDays */
 const DateTime = luxon.DateTime;
@@ -16,6 +16,11 @@ $(document).ready(() => {
 
 function updateHomeworkExtension() {
     const fd = new FormData($('#extensions-form').get(0));
+    const days = fd.get('late_days');
+    if (!$('#csv-upload').val() && /^\d+$/.test(days) && Number(days) > 2147483647) {
+        displayErrorMessage('Extensions must be within the range of integer values');
+        return;
+    }
     const url = buildCourseUrl(['extensions', 'update']);
     $.ajax({
         url: url,
