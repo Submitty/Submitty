@@ -1,3 +1,5 @@
+import json
+import jsonref
 from io import StringIO
 from pathlib import Path
 import sys
@@ -29,3 +31,11 @@ class TestSubmittySchemaValidator(TestCase):
                 validator.validate_complete_config_schema_using_filenames(
                     str(entry), str(SCHEMA_PATH)
                 )
+
+    def test_decimal_points(self):
+        config = json.loads(Path(CONFIGS_DIR, "notebook_itempool_random.json").read_text())
+        schema = jsonref.loads(SCHEMA_PATH.read_text())
+        item = next(item for item in config["item_pool"] if item.get("testcases"))
+        item["testcases"][0]["points"] = 0.5
+        with self.assertRaises(validator.SubmittySchemaException):
+            validator.complete_config_validator(config, schema)
