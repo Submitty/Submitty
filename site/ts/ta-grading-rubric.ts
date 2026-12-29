@@ -3483,6 +3483,48 @@ function marksEqual(mark0: Mark, mark1: Mark) {
 }
 
 /**
+ * Record a successfully persisted mark without relying on object identity.
+ */
+function recordSavedMark(component_id: number, mark: Mark, previousId = mark.id) {
+    const baseline = OLD_MARK_LIST[component_id] ??= [];
+    const index = baseline.findIndex((entry) => entry.id === previousId);
+    if (index === -1) {
+        baseline.push({ ...mark });
+    }
+    else {
+        baseline[index] = { ...mark };
+    }
+}
+
+/**
+ * Keep the rendered mark and its selector consistent when the server assigns a new ID.
+ */
+async function remapMarkIdentity(component_id: number, oldId: number, newId: number) {
+    const markElement = getMarkJQuery(oldId);
+    const selector = markElement.find('.mark-selector-container');
+    const mount = selector.parent()[0];
+    const selectorProps = {
+        markId: newId,
+        componentId: component_id,
+        order: parseInt(selector.text()),
+        isChecked: selector.find('.mark-selected').length > 0,
+        editMarksEnabled: isEditModeEnabled() || isInstructorEditEnabled(),
+        markDisabled: markElement.hasClass('mark-disabled'),
+    };
+
+    markElement.attr({ 'id': `mark-${newId}`, 'data-mark_id': newId });
+    markElement.find(`[data-mark_id="${oldId}"]`).attr('data-mark_id', newId);
+    markElement.find(`#mark-editor-${oldId}`).attr('id', `mark-editor-${newId}`);
+    markElement.find(`#show_all_marks_${oldId}`).attr('id', `show_all_marks_${newId}`);
+    markElement.find(`label[for="show_all_marks_${oldId}"]`).attr('for', `show_all_marks_${newId}`);
+
+    // The Vue selector emits the ID from its props, not from the DOM attribute.
+    if (mount?.reRender) {
+        await mount.reRender(selectorProps);
+    }
+}
+
+/**
  * Determines what to do when trying to save a mark provided the mark
  *  before edits, the DOM mark, and the server's up-to-date mark
  *  @async
@@ -3520,8 +3562,7 @@ async function tryResolveMarkSave(gradeable_id: string, component_id: number, do
                 //  so we should save the domMark to the server
                 await ajaxSaveMark(gradeable_id, component_id, domMark.id, domMark.title!, domMark.points, domMark.publish);
                 // A later save or close may fail. Compare subsequent edits with the saved revision.
-                const baseline = OLD_MARK_LIST[component_id];
-                baseline[baseline.indexOf(oldServerMark)] = { ...domMark };
+                recordSavedMark(component_id, domMark);
                 return true;
             }
         }
@@ -3550,14 +3591,9 @@ async function tryResolveMarkSave(gradeable_id: string, component_id: number, do
                 // Preserve the server identity even if a later mark save or close fails.
                 const oldId = domMark.id;
                 const newId = data.mark_id;
-                const markElement = getMarkJQuery(oldId);
-                markElement.attr({ 'id': `mark-${newId}`, 'data-mark_id': newId });
-                markElement.find(`[data-mark_id="${oldId}"]`).attr('data-mark_id', newId);
-                markElement.find(`#mark-editor-${oldId}`).attr('id', `mark-editor-${newId}`);
-                markElement.find(`#show_all_marks_${oldId}`).attr('id', `show_all_marks_${newId}`);
-                markElement.find(`label[for="show_all_marks_${oldId}"]`).attr('for', `show_all_marks_${newId}`);
                 domMark.id = newId;
-                OLD_MARK_LIST[component_id].push({ ...domMark });
+                recordSavedMark(component_id, domMark);
+                await remapMarkIdentity(component_id, oldId, newId);
                 return true;
             }
             catch (err) {
@@ -3634,11 +3670,19 @@ async function saveComponent(component_id: number) {
         // We're in grade mode, so save the graded component
         // The grader didn't change the grade at all, so don't save (don't put our name on a grade we didn't contribute to)
         if (!gradedComponentsEqual(gradedComponent, window.OLD_GRADED_COMPONENT_LIST[component_id])) {
-            await saveGradedComponent(component_id);
+            const savedComponent = await saveGradedComponent(component_id);
             if (!isSilentEditModeEnabled()) {
-                GRADED_COMPONENTS_LIST[component_id]!.grader_id = getGraderId();
+                savedComponent.grader_id = getGraderId();
             }
-            GRADED_COMPONENTS_LIST[component_id]!.verifier_id = '';
+            savedComponent.verifier_id = '';
+            GRADED_COMPONENTS_LIST[component_id] = savedComponent;
+            // A failed close must compare a retry against the persisted version, not the original grade.
+            window.OLD_GRADED_COMPONENT_LIST[component_id] = { ...savedComponent, mark_ids: [...savedComponent.mark_ids] };
+            getComponentJQuery(component_id).find('.graded-component-data, .peer-graded-component-data').attr({
+                'data-graded_version': savedComponent.graded_version,
+                'data-grader_id': savedComponent.grader_id,
+                'data-verifier_id': savedComponent.verifier_id,
+            });
         }
         else if (gradedComponent.graded_version !== getDisplayVersion()) {
             await ajaxChangeGradedVersion(getGradeableId(), getAnonId(), getDisplayVersion(), [component_id]);
@@ -3671,20 +3715,42 @@ async function saveGradedComponent(component_id: number) {
         }
         missingMarks.push(getMarkFromMarkArray(domComponent.marks, mark_id)!);
     });
-    // For each mark missing from the server, add it
-    await Promise.all(missingMarks.map(async (mark) => {
+    // Wait for all replacement requests to settle before a retry can start.
+    const results = await Promise.allSettled(missingMarks.map(async (mark) => {
+        const oldId = mark.id;
         const data = await ajaxAddNewMark(gradeable_id, component_id, mark.title!, mark.points, mark.publish);
-        // Make sure to add it to the grade.  We don't bother removing the deleted mark ids
-        //  however, because the server filters out non-existent mark ids
-        gradedComponent.mark_ids.push(data.mark_id);
+        const replacement = { ...mark, id: data.mark_id };
+        // Replace the deleted ID in the payload, the cached rubric, and the DOM.
+        gradedComponent.mark_ids = gradedComponent.mark_ids.map((id) => id === oldId ? replacement.id : id);
+        const marks = COMPONENT_RUBRIC_LIST[component_id].marks;
+        const index = marks.findIndex((entry) => entry.id === oldId);
+        if (index === -1) {
+            marks.push(replacement);
+        }
+        else {
+            marks[index] = replacement;
+        }
+        recordSavedMark(component_id, replacement, oldId);
+        await remapMarkIdentity(component_id, oldId, replacement.id);
     }));
+    const failedReplacement = results.find((result) => result.status === 'rejected');
+    if (failedReplacement?.status === 'rejected') {
+        throw failedReplacement.reason;
+    }
+
+    // Preserve the exact (normalized) payload if the request succeeds.
+    if (!gradedComponent.custom_mark_selected) {
+        gradedComponent.score = 0.0;
+        gradedComponent.comment = '';
+    }
     await ajaxSaveGradedComponent(
         gradeable_id, component_id, getAnonId(),
         gradedComponent.graded_version,
-        gradedComponent.custom_mark_selected ? gradedComponent.score : 0.0,
-        gradedComponent.custom_mark_selected ? gradedComponent.comment : '',
+        gradedComponent.score,
+        gradedComponent.comment,
         isSilentEditModeEnabled(),
         gradedComponent.mark_ids);
+    return gradedComponent;
 }
 
 /**
