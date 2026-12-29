@@ -1612,12 +1612,6 @@ parameters:
 			path: app/controllers/admin/GradeOverrideController.php
 
 		-
-			rawMessage: Variable $user is never read.
-			identifier: variable.unused
-			count: 1
-			path: app/controllers/admin/GradeOverrideController.php
-
-		-
 			rawMessage: '''
 				Call to deprecated method JsonOnlyResponse() of class app\libraries\response\MultiResponse:
 				should not be used, just return JsonResponse directly

@@ -119,7 +119,7 @@ class BaseUnitTest extends \PHPUnit\Framework\TestCase {
             $this->mocked_methods[$method] = false;
             $mock_queries->method($method)->will($this->returnCallback(function () use ($method, $value) {
                 $this->mocked_methods[$method] = true;
-                return $value;
+                return $value instanceof \Closure ? $value() : $value;
             }));
         }
         $core->method('getQueries')->willReturn($mock_queries);

@@ -59,8 +59,19 @@ class UserImagesControllerTester extends BaseUnitTest {
         $user->method('getDisplayedGivenName')->willReturn('Test');
         $user->method('getDisplayedFamilyName')->willReturn('User');
 
+        $reloaded_user = $this->createMockModel(User::class);
+        $reloaded_user->method('getDisplayImage')->willReturn(null);
+        $reloaded_user->method('getDisplayedGivenName')->willReturn('Reloaded');
+        $reloaded_user->method('getDisplayedFamilyName')->willReturn('User');
+
+        $lookups = 0;
+        $get_user = function () use (&$lookups, $user, $reloaded_user) {
+            $lookups++;
+            return $lookups === 1 ? $user : $reloaded_user;
+        };
+
         $core = $this->createMockCore([], [], [
-            'getSubmittyUser'                => $user,
+            'getSubmittyUser'                => $get_user,
             'updateUserDisplayImageState'    => true
         ]);
         $controller = new UserImagesController($core);
@@ -72,6 +83,7 @@ class UserImagesControllerTester extends BaseUnitTest {
 
         $this->assertInstanceOf(JsonResponse::class, $response);
         $this->assertSame('success', $response->json['status']);
+        $this->assertSame('Reloaded User', $response->json['data']['given_family_username']);
         $this->assertTrue($this->mocked_methods['updateUserDisplayImageState']);
     }
 }

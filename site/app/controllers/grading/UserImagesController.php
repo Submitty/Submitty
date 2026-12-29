@@ -195,7 +195,14 @@ class UserImagesController extends AbstractController {
         }
 
         $result = $this->core->getQueries()->updateUserDisplayImageState($user_id, $new_state);
+        if (!$result) {
+            return JsonResponse::getErrorResponse("An error occurred attempting to set $user_id's preferred photo to $new_state.");
+        }
+
         $user = $this->core->getQueries()->getSubmittyUser($user_id);
+        if ($user === null) {
+            return JsonResponse::getErrorResponse("Invalid user_id.");
+        }
 
         $image_data = '';
         $image_mime_type = '';
@@ -206,16 +213,12 @@ class UserImagesController extends AbstractController {
             $image_mime_type = $display_image->getMimeType();
         }
 
-        if ($result) {
-            return JsonResponse::getSuccessResponse([
-                'given_family_username' => $user->getDisplayedGivenName() . ' ' . $user->getDisplayedFamilyName(),
-                'image_data' => $image_data,
-                'image_mime_type' => $image_mime_type,
-                'icon_html' => $icon_html,
-                'href' => $href
-            ]);
-        }
-
-        return JsonResponse::getErrorResponse("An error occurred attempting to set $user_id's preferred photo to $new_state.");
+        return JsonResponse::getSuccessResponse([
+            'given_family_username' => $user->getDisplayedGivenName() . ' ' . $user->getDisplayedFamilyName(),
+            'image_data' => $image_data,
+            'image_mime_type' => $image_mime_type,
+            'icon_html' => $icon_html,
+            'href' => $href
+        ]);
     }
 }
