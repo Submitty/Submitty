@@ -67,7 +67,9 @@ function set_peer_feedback(grader_id, user_id, g_id, feedback, send=true) {
         {% endif %}
 
         {% if peer_components | length > 0 %}
-            <div class="no-border-box submission-page-total-header">
+            {# Highlight the total badge if any component has not yet been graded #}
+            {% set has_ungraded_component = peer_components|filter(c => c.graded is defined and not c.graded)|length > 0 %}
+            <div class="no-border-box submission-page-total-header{{ has_ungraded_component ? ' peer-total-incomplete' : '' }}">
                 <div class="box-title-total"
                     {% if peer_score >= peer_max %}
                         onclick="addConfetti();" style="cursor:pointer;"
@@ -123,7 +125,11 @@ function set_peer_feedback(grader_id, user_id, g_id, feedback, send=true) {
 {%- macro renderPeerSummary(component, num_decimals, active_same_as_graded) -%}
     <div class="box grade-results">
         <div class="no-border-box-badge">
-            {{ Badge.render(component.total_score, component.points_possible, component.extra_credit, active_same_as_graded) }}
+            {% if component.graded is defined and not component.graded %}
+                <span class="badge peer-not-yet-graded-badge" data-testid="not-yet-graded-badge">Not yet graded</span>
+            {% else %}
+                {{ Badge.render(component.total_score, component.points_possible, component.extra_credit, active_same_as_graded) }}
+            {% endif %}
         </div>
         <div class="no-border-box-info" style="width:100%">
             <h4>
