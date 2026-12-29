@@ -593,3 +593,178 @@ test('a mark re-added through the conflict popup retains the replacement ID on c
         delete $.fn.disableSelection;
     }
 });
+
+test.each([false, true])('pending close locks mark edits until completion (close fails: %s)', async (closeFails) => {
+    let resolveSave;
+    let notifyStarted;
+    const started = new Promise((resolve) => {
+        notifyStarted = resolve;
+    });
+    const response = new Promise((resolve) => {
+        resolveSave = resolve;
+    });
+    const gradeRequests = [];
+    const ajax = await setupOpenRubric(1, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    ajax.mockImplementation((request) => {
+        if (request.url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: [{ id: 5 }, { id: 6 }, { id: 7 }] } });
+        }
+        if (request.url.endsWith('/graded_component')) {
+            gradeRequests.push([...request.data.mark_ids]);
+            notifyStarted();
+            return response;
+        }
+        if (request.url.endsWith('/close_component') && closeFails) {
+            return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+        }
+        return originalAjax(request);
+    });
+    window.OLD_GRADED_COMPONENT_LIST[1] = { ...gradedComponent(1), mark_ids: [5] };
+    const table = document.querySelector('#component-1 .ta-rubric-table');
+    table.replaceChildren($(gradeMarkMarkup(5, false))[0], $(gradeMarkMarkup(6, true))[0], $(gradeMarkMarkup(7, false))[0]);
+    // The first save will eventually replace the open table with closed markup.
+    const closedMarkup = $(rubricMarkup(null)).find('#component-1');
+    closedMarkup.find('.ta-rubric-table').attr('hidden', '');
+    window.renderGradingComponent.mockResolvedValue(closedMarkup[0].outerHTML);
+
+    const firstClose = closeComponent(1, true, true).catch((error) => error);
+    await started;
+    const wasLocked = table.hasAttribute('inert');
+    // A global shortcut bypasses inert, so test it as well as the Vue callback.
+    const selectMark = registerKeyHandler.mock.calls.find(([entry]) => entry.code === 'Digit2')[1];
+    selectMark({ preventDefault: jest.fn() });
+    const keyboardWasBlocked = table.querySelector('#mark-7 .mark-selected') === null;
+    await window.onToggleMarkById({ componentId: 1, markId: 7 });
+    const selectionWasPreserved = table.querySelector('#mark-6 .mark-selected') !== null
+        && table.querySelector('#mark-7 .mark-selected') === null;
+    const secondClose = closeComponent(1, true, true).catch((error) => error);
+    resolveSave({ status: 'success', data: {} });
+    const results = await Promise.all([firstClose, secondClose]);
+
+    expect(wasLocked).toBe(true);
+    expect(keyboardWasBlocked).toBe(true);
+    expect(selectionWasPreserved).toBe(true);
+    expect(gradeRequests).toEqual([[6]]);
+    expect(document.querySelector('#component-1 .ta-rubric-table').hasAttribute('inert')).toBe(false);
+    expect(results.map((result) => result?.message)).toEqual(closeFails ? ['Unable to close component', 'Unable to close component'] : [undefined, undefined]);
+
+    // After a failure, the user can change the mark again; after success, it is closed.
+    if (closeFails) {
+        window.renderGradingComponent.mockResolvedValue(document.querySelector('#component-1').outerHTML);
+        await window.onToggleMarkById({ componentId: 1, markId: 7 });
+    }
+    expect(window.renderGradingComponent.mock.calls.at(-1)[2].mark_ids).toEqual(closeFails ? [6, 7] : [6]);
+});
+
+test.each([
+    ['dom', false],
+    ['dom', true],
+    ['old-server', false],
+    ['old-server', true],
+])('conflict popup %s resolution survives a failed close and retry (first resolution save fails: %s)', async (resolution, initialSaveFails) => {
+    const originalMark = { id: 7, title: 'Original feedback', points: 2, publish: false };
+    const localMark = { id: 7, title: 'Edited feedback', points: 3, publish: true };
+    let serverMark = { ...originalMark };
+    let failClose = true;
+    let failSave = initialSaveFails;
+    const savedMarks = [];
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    let notifyPopup;
+    const popupOpened = new Promise((resolve) => {
+        notifyPopup = resolve;
+    });
+    const popup = document.createElement('div');
+    popup.className = 'js-mark-conflict-popup';
+    popup.reRender = jest.fn((props) => {
+        if (Object.keys(props.conflicts).length !== 0) {
+            notifyPopup();
+        }
+        return Promise.resolve();
+    });
+    document.body.append(popup);
+    ajax.mockImplementation((request) => {
+        const { url } = request;
+        if (url.endsWith('/open_component') || url.endsWith('/close_component')) {
+            if (url.endsWith('/close_component') && failClose) {
+                return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+            }
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, active_graders_timestamps: {} } });
+        }
+        if (url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: [{ ...serverMark }] } });
+        }
+        if (url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'success', data: null });
+        }
+        if (url.endsWith('/marks/save')) {
+            if (failSave) {
+                failSave = false;
+                return Promise.resolve({ status: 'fail', message: 'Unable to save mark' });
+            }
+            serverMark = { id: request.data.mark_id, title: request.data.title, points: request.data.points, publish: request.data.publish };
+            savedMarks.push({ ...serverMark });
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        if (url.endsWith('/marks/save_order')) {
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+    const markup = $(rubricMarkup(1)).find('#component-1');
+    markup.find('.ta-rubric-table').html(`
+        <div id="mark-7" class="mark-container mark-publish" data-mark_id="7">
+            <input type="number" value="3" id="mark-editor-7">
+            <textarea>Edited feedback</textarea>
+            <div class="mark-publish-container"><input type="checkbox" id="show_all_marks_7" checked></div>
+        </div>`);
+    $.fn.sortable = jest.fn().mockReturnThis();
+    $.fn.disableSelection = jest.fn().mockReturnThis();
+    window.renderGradingComponent.mockResolvedValue(markup[0].outerHTML);
+    try {
+        await toggleComponent(1, false, true);
+        Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
+        serverMark = { id: 7, title: 'Server feedback', points: 4, publish: false };
+        const close = closeComponent(1, true, true).catch((error) => error);
+        await popupOpened;
+        await window.onMarkConflictResolve({ markId: 7, resolution });
+        const afterFirstResolution = { ...serverMark };
+        const titleAfterFirstResolution = document.querySelector('#mark-7 textarea').value;
+        if (initialSaveFails) {
+            await window.onMarkConflictResolve({ markId: 7, resolution });
+        }
+        expect(afterFirstResolution).toEqual(initialSaveFails
+            ? { id: 7, title: 'Server feedback', points: 4, publish: false }
+            : resolution === 'dom' ? localMark : originalMark);
+        expect(titleAfterFirstResolution).toBe(initialSaveFails || resolution === 'dom' ? localMark.title : originalMark.title);
+        expect((await close).message).toBe('Unable to close component');
+        expect(serverMark).toEqual(resolution === 'dom' ? localMark : originalMark);
+
+        const title = document.querySelector('#mark-7 textarea');
+        const points = document.querySelector('#mark-editor-7');
+        const publish = document.querySelector('#show_all_marks_7');
+        if (resolution === 'dom') {
+            // Returning to the original values is a real edit relative to the saved local revision.
+            title.value = originalMark.title;
+            points.value = String(originalMark.points);
+            publish.checked = originalMark.publish;
+        }
+        const retainedDOM = { title: title.value, points: Number(points.value), publish: publish.checked };
+        failClose = false;
+        window.renderGradingComponent.mockResolvedValue('<div></div>');
+        await closeComponent(1, true, true);
+        expect(retainedDOM).toEqual({ title: originalMark.title, points: originalMark.points, publish: originalMark.publish });
+        expect(serverMark).toEqual(originalMark);
+        expect(savedMarks).toEqual(resolution === 'dom' ? [localMark, originalMark] : [originalMark]);
+    }
+    finally {
+        checkbox.checked = false;
+        await onToggleEditMode();
+        delete $.fn.sortable;
+        delete $.fn.disableSelection;
+    }
+});

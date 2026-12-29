@@ -1256,6 +1256,11 @@ function keyPressHandler(e: JQueryKeyEventObject) {
 function setComponentContents(component_id: number, contents: string) {
     getComponentJQuery(component_id).parent('.component-container').html(contents);
 
+    // A render can replace the table while a queued save is still pending.
+    if (pendingComponentOperations.has(component_id)) {
+        setComponentEditingLocked(component_id, true);
+    }
+
     // Enable sorting for this component if in edit mode
     if (isEditModeEnabled()) {
         setupSortableMarks(component_id);
@@ -1964,6 +1969,7 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
                     conflict.domMark.points,
                     conflict.domMark.publish,
                 );
+                recordSavedMark(state.componentId, conflict.domMark);
             }
         }
         else if (detail.resolution === 'old-server') {
@@ -1976,6 +1982,17 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
                 mark.points,
                 mark.publish,
             );
+            recordSavedMark(state.componentId, mark);
+            // A failed close leaves the edit form in place. Reflect the chosen
+            // revision there too, so retrying cannot undo the resolution.
+            const markElement = getMarkJQuery(detail.markId);
+            markElement.find('textarea').val(mark.title!);
+            markElement.find('input[type=number]').val(mark.points);
+            markElement.find('.mark-publish-container input[type=checkbox]').prop('checked', mark.publish);
+            markElement.toggleClass('mark-publish', mark.publish).removeClass('mark-deleted');
+            markElement.attr('data-publish', String(mark.publish));
+            markElement.find('.mark-title').attr('data-title', mark.title!);
+            markElement.find('.mark-points').attr('data-points', mark.points);
         }
         // resolution === 'server': accept the server state, no AJAX needed
     }
@@ -2385,7 +2402,10 @@ window.onToggleMarkById = async function (data: { componentId: number; markId: n
  */
 window.onCustomMarkChange = async function (me: HTMLElement) {
     try {
-        await updateCustomMark(getComponentIdFromDOMElement(me));
+        const component_id = getComponentIdFromDOMElement(me);
+        if (!pendingComponentOperations.has(component_id)) {
+            await updateCustomMark(component_id);
+        }
     }
     catch (err) {
         console.error(err);
@@ -2402,6 +2422,9 @@ window.onCustomMarkChange = async function (me: HTMLElement) {
  */
 window.onToggleCustomMark = async function (me: HTMLElement) {
     const component_id = getComponentIdFromDOMElement(me);
+    if (pendingComponentOperations.has(component_id)) {
+        return;
+    }
     const graded_component = getGradedComponentFromDOM(component_id);
     if (graded_component.comment === '') {
         setCustomMarkError(component_id, true);
@@ -3005,6 +3028,10 @@ window.addNewMark = addNewMark;
  * @return {Promise}
  */
 export function toggleCommonMark(component_id: number, mark_id: number) {
+    // Global grading shortcuts can bypass the inert mark table.
+    if (pendingComponentOperations.has(component_id)) {
+        return Promise.resolve();
+    }
     return isMarkChecked(mark_id) ? unCheckMark(component_id, mark_id) : checkMark(component_id, mark_id);
 }
 
@@ -3314,17 +3341,31 @@ async function closeComponentGrading(component_id: number, saveChanges: boolean)
 // successful save responses advance the comparison baseline in write order.
 const pendingComponentOperations = new Map<number, Promise<void>>();
 
+function setComponentEditingLocked(component_id: number, locked: boolean) {
+    const table = getComponentJQuery(component_id).find('.ta-rubric-table');
+    // Inert blocks pointer and keyboard interaction with mark inputs while
+    // leaving their values readable for the save and the conflict popup usable.
+    if (locked) {
+        table.attr('inert', '');
+    }
+    else {
+        table.removeAttr('inert');
+    }
+}
+
 async function queueComponentOperation(component_id: number, operation: () => Promise<void>) {
     const previous = pendingComponentOperations.get(component_id) ?? Promise.resolve();
     // A failed earlier operation leaves the component open for the next attempt.
     const current = previous.catch(() => {}).then(operation);
     pendingComponentOperations.set(component_id, current);
+    setComponentEditingLocked(component_id, true);
     try {
         await current;
     }
     finally {
         if (pendingComponentOperations.get(component_id) === current) {
             pendingComponentOperations.delete(component_id);
+            setComponentEditingLocked(component_id, false);
         }
     }
 }
