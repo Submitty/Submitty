@@ -121,8 +121,17 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
             'selected student has a conflict' => [
                 true, [2, 1], [2, 1], [true, false], 2, []
             ],
-            'selected student resubmitted after clustering' => [
-                true, [1, 1], [2, 1], [true, false], 2, []
+            'selected student resubmitted after clustering and grades individually' => [
+                true, [1, 1], [2, 1], [true, false], 2, [2]
+            ],
+            'unclustered student grades individually' => [
+                true, [2, 1], [2, 1], [true, false], 2, [2], null, null, false
+            ],
+            'unclustered student retains the displayed version' => [
+                true, [2, 1], [2, 1], [false, false], 1, [1], null, null, false
+            ],
+            'missing graded gradeable does not emit a second response' => [
+                true, [2, 3], [2, 3], [false, false], 2, [2], null, null, true, true
             ],
             'another eligible member has a conflict' => [
                 true, [2, 3], [2, 3], [false, true], 2, []
@@ -162,8 +171,11 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         int $display_version,
         array $expected_saved_versions,
         ?array $loaded_active_versions = null,
-        ?array $locked_active_versions = null
+        ?array $locked_active_versions = null,
+        bool $has_cluster = true,
+        bool $missing_member = false
     ): void {
+        $is_cluster_save = $cluster_mode && $has_cluster && $cluster_versions[0] === $active_versions[0];
         $component = $this->createMockModel(Component::class);
         $gradeable = $this->createMockModel(Gradeable::class);
         $gradeable->method('getType')->willReturn(GradeableType::ELECTRONIC_FILE);
@@ -189,7 +201,7 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         $config_repository = $this->createMock(GradingClusterConfigRepository::class);
         $config_repository->method('hasClusters')->willReturn(true);
         $cluster_repository = $this->createMock(GradingClusterRepository::class);
-        $cluster_repository->method('findClusterBySubmitter')->willReturn($cluster);
+        $cluster_repository->method('findClusterBySubmitter')->willReturn($has_cluster ? $cluster : null);
         $core->getCourseEntityManager()->method('getRepository')->willReturnCallback(
             fn ($class) => $class === GradingClusterConfig::class ? $config_repository : $cluster_repository
         );
@@ -215,12 +227,12 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
             $gradeables[$id] = $graded;
         }
         $core->getQueries()->method('getGradedGradeable')->willReturnCallback(
-            fn ($gradeable, $id) => $gradeables[$id]
+            fn ($gradeable, $id) => $missing_member && $id === 'student-b' ? null : $gradeables[$id]
         );
 
         $db = $this->createMock(AbstractDatabase::class);
         $transaction_events = [];
-        $core->getQueries()->expects($cluster_mode ? $this->once() : $this->never())
+        $core->getQueries()->expects($is_cluster_save ? $this->once() : $this->never())
             ->method('getActiveVersionsForUpdate')
             ->willReturnCallback(function ($gradeable, $ids) use ($active_versions, $cluster_versions, $locked_active_versions, &$transaction_events) {
                 $this->assertSame(['beginTransaction'], $transaction_events);
@@ -249,8 +261,8 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
             ->onlyMethods(['saveGradedComponent'])
             ->getMock();
         $controller->method('saveGradedComponent')->willReturnCallback(
-            function ($ta_grade, $graded_component, $grader, $points, $message, $marks, $version) use (&$saved_versions, &$transaction_events, $cluster_mode) {
-                if ($cluster_mode) {
+            function ($ta_grade, $graded_component, $grader, $points, $message, $marks, $version) use (&$saved_versions, &$transaction_events, $is_cluster_save) {
+                if ($is_cluster_save) {
                     $this->assertSame(['beginTransaction', 'lockActiveVersions'], $transaction_events);
                 }
                 $saved_versions[] = $version;
@@ -288,7 +300,7 @@ class ElectronicGraderControllerTester extends BaseUnitTest {
         $this->assertSame(array_slice(['student-a', 'student-b'], 0, count($expected_saved_versions)), $prepared_submitters);
         $this->assertSame($expected_saved_versions === [] ? 'fail' : 'success', $response['status']);
         $this->assertSame(
-            $cluster_mode ? ['beginTransaction', 'lockActiveVersions', $expected_saved_versions === [] ? 'rollback' : 'commit'] : [],
+            $is_cluster_save ? ['beginTransaction', 'lockActiveVersions', $expected_saved_versions === [] ? 'rollback' : 'commit'] : [],
             $transaction_events
         );
         if ($expected_saved_versions === []) {

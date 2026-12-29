@@ -237,6 +237,23 @@ function displayAjaxError(err: unknown) {
 }
 
 /**
+ * The grading request may reject with either an Error or a jQuery jqXHR.
+ */
+export function getGradingErrorMessage(err: unknown): string {
+    if (err instanceof Error && err.message) {
+        return err.message;
+    }
+    if (typeof err === 'object' && err !== null && 'statusText' in err
+        && typeof err.statusText === 'string' && err.statusText) {
+        return err.statusText;
+    }
+    if (typeof err === 'string' && err) {
+        return err;
+    }
+    return 'Unable to complete the request.';
+}
+
+/**
  * ajax call to fetch the gradeable's rubric
  * @param {string} gradeable_id
  * @async
@@ -2447,13 +2464,16 @@ export async function onToggleEditMode() {
 
     setComponentInProgress(reopen_component_id);
     try {
-        await saveComponent(reopen_component_id);
-    }
-    catch (err) {
-        console.error(err);
-        alert(`Error saving component! ${(err as Error).message}`);
-    }
-    try {
+        try {
+            await saveComponent(reopen_component_id);
+        }
+        catch (err) {
+            // Keep the previous edit mode and unsaved DOM contents on failure.
+            $('#edit-mode-enabled').prop('checked', EDIT_MODE_ENABLED);
+            console.error(err);
+            alert(`Error saving component! ${getGradingErrorMessage(err)}`);
+            return;
+        }
         // Once components are saved, reload the component in edit mode
         updateEditModeEnabled();
         if (reopen_component_id !== NO_COMPONENT_ID) {
@@ -2462,9 +2482,12 @@ export async function onToggleEditMode() {
     }
     catch (err) {
         console.error(err);
-        alert(`Error reloading component! ${(err as Error).message}`);
+        alert(`Error reloading component! ${getGradingErrorMessage(err)}`);
     }
-    disableEditModeBox(false);
+    finally {
+        setComponentInProgress(reopen_component_id, false);
+        disableEditModeBox(false);
+    }
 }
 window.onToggleEditMode = onToggleEditMode;
 
@@ -3235,6 +3258,14 @@ async function closeComponentInstructorEdit(component_id: number, saveChanges: b
  * @return {void}
  */
 async function closeComponentGrading(component_id: number, saveChanges: boolean) {
+    // Retain the active-grader marker until any pending edits are saved.
+    if (saveChanges) {
+        GRADED_COMPONENTS_LIST[component_id] = getGradedComponentFromDOM(component_id);
+        const component = getComponentFromDOM(component_id);
+        component.peer = COMPONENT_RUBRIC_LIST[component_id].peer;
+        COMPONENT_RUBRIC_LIST[component_id] = component;
+        await saveComponent(component_id);
+    }
     try {
         const response: { status: string; message: string; data: { active_graders: typeof ACTIVE_GRADERS_LIST; active_graders_timestamps: typeof ACTIVE_GRADERS_LIST } } = await $.ajax({
             dataType: 'json',
@@ -3248,8 +3279,7 @@ async function closeComponentGrading(component_id: number, saveChanges: boolean)
             url: buildCourseUrl(['gradeable', getGradeableId(), 'grading', 'graded_gradeable', 'close_component']),
         }) as typeof response;
         if (response.status !== 'success') {
-            console.error(`Something went wrong fetching the gradeable rubric: ${response.message}`);
-            return;
+            throw new Error(response.message || 'Unable to close the grading component.');
         }
         for (const component of Object.keys(ACTIVE_GRADERS_LIST)) {
             ACTIVE_GRADERS_LIST[component] = response.data.active_graders[component]?.map((_: string, index: number) => {
@@ -3264,13 +3294,6 @@ async function closeComponentGrading(component_id: number, saveChanges: boolean)
         throw err;
     }
 
-    if (saveChanges) {
-        GRADED_COMPONENTS_LIST[component_id] = getGradedComponentFromDOM(component_id);
-        const component = getComponentFromDOM(component_id);
-        component.peer = COMPONENT_RUBRIC_LIST[component_id].peer;
-        COMPONENT_RUBRIC_LIST[component_id] = component;
-        await saveComponent(component_id);
-    }
     // Finally, render the graded component in non-edit mode with the mark list hidden
     void injectGradingComponent(COMPONENT_RUBRIC_LIST[component_id], GRADED_COMPONENTS_LIST[component_id]!, false, false);
 }

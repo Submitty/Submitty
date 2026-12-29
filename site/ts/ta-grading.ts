@@ -6,6 +6,7 @@ import {
     getComponentIdByOrder,
     getFirstOpenComponentId,
     getGradeableId,
+    getGradingErrorMessage,
     getMarkIdFromOrder,
     getNextComponentId,
     getPrevComponentId,
@@ -1161,7 +1162,7 @@ async function navigateToComponent(componentId: number, closeComponentId?: numbe
     }
     catch (err) {
         console.error(err);
-        alert(`Error opening/closing component! ${(err as Error).message}`);
+        alert(`Error opening/closing component! ${getGradingErrorMessage(err)}`);
     }
 }
 
