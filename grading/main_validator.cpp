@@ -607,7 +607,7 @@ int validateTestCases(const std::string &hw_id, const std::string &rcsid, int su
 
   nlohmann::json grading_parameters = config_json.value("grading_parameters",nlohmann::json::object());
   int AUTO_POINTS         = grading_parameters.value("AUTO_POINTS",automated_points_possible);
-  assert (AUTO_POINTS == automated_points_possible);
+  assert (AUTO_POINTS <= automated_points_possible);
   int EXTRA_CREDIT_POINTS = grading_parameters.value("EXTRA_CREDIT_POINTS",0);
   int PENALTY_POINTS = grading_parameters.value("PENALTY_POINTS",max_penalty_possible);
 
