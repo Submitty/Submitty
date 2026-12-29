@@ -536,10 +536,9 @@ std::vector<TestCase> getTestcasesForSubmission(nlohmann::json& config_json) {
         continue;
       }
 
-      if(item_testcases->find("points") == item_testcases->end()) {
+      if((*item_testcases)[0].find("points") == (*item_testcases)[0].end()) {
         (*item_testcases)[0]["points"] = points;
       }
-
       for(nlohmann::json::iterator item_testcase = item_testcases->begin(); item_testcase != item_testcases->end(); item_testcase++) {
         TestCase my_testcase(*item_testcase, (*item_testcase)["testcase_id"], "");
         testcase_array.push_back(my_testcase);
