@@ -2634,9 +2634,10 @@ class ElectronicGraderController extends AbstractController {
                 if (count($submitters_to_grade) === 0) {
                     $submitters_to_grade[] = $submitter_id;
                 }
-                //running a for-loop to assign marks to all members in submitters_to_grade
+                // Validate all eligible members before modifying any grades.
                 // Wrap in a transaction so either all cluster members are graded or none are
                 $this->core->getCourseDB()->beginTransaction();
+                $cluster_grades = [];
                 foreach ($submitters_to_grade as $s_id) {
                     $gg = $this->tryGetGradedGradeable($gradeable, $s_id);
                     if ($gg === false) {
@@ -2654,6 +2655,19 @@ class ElectronicGraderController extends AbstractController {
                     //2) the current student was in a cluster, but deleted all of their submissions
                     $member_version = $active_versions[$s_id] ?? $component_version;
 
+                    if ($gg->getTaGradedGradeable()?->hasVersionConflict()) {
+                        throw new \InvalidArgumentException('Resolve version conflicts before saving in cluster grading mode, or turn off cluster grading to grade individually.');
+                    }
+
+                    $active_version = $gg->getAutoGradedGradeable()->getActiveVersion();
+                    if ($member_version !== $active_version || ($s_id === $submitter_id && $component_version !== $active_version)) {
+                        throw new \InvalidArgumentException('Submission version changed. Refresh the page before saving in cluster grading mode.');
+                    }
+
+                    $cluster_grades[] = [$gg, $member_version];
+                }
+
+                foreach ($cluster_grades as [$gg, $member_version]) {
                     $ta_gg = $gg->getOrCreateTaGradedGradeable();
                     $gc = $ta_gg->getOrCreateGradedComponent($component, $grader, true);
 
