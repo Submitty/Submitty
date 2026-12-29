@@ -45,16 +45,19 @@ function changeField(fieldTestId, fieldType, input) {
         }
     }
     else if (fieldType === FieldType.Checkbox) {
-        if (input === true) {
-            cy.get(selector).uncheck({ force: true });
-            cy.get(selector).check({ force: true });
+        const setChecked = (checked) => {
+            cy.get(selector)[checked ? 'check' : 'uncheck']({ force: true });
             cy.get(selector).blur({ force: true });
-        }
-        else if (!input) {
-            cy.get(selector).check({ force: true });
-            cy.get(selector).uncheck({ force: true });
-            cy.get(selector).blur({ force: true });
-        }
+        };
+        cy.get(selector).then(($field) => {
+            // Setting a checkbox to the state it is already in doesn't trigger a save, so flip it first.
+            // Wait for that save to finish, since overlapping saves can overwrite each other.
+            if ($field[0].checked === input) {
+                setChecked(!input);
+                verifyIndicator(fieldTestId, IndicatorType.Saved);
+            }
+            setChecked(input);
+        });
     }
     else if (fieldType === FieldType.Select) {
         cy.get(selector).select(input);
@@ -115,11 +118,12 @@ describe('test editing each setting on course settings page', () => {
 
         cy.logout();
     });
-    after(() => {
-        cy.login('instructor');
+    // Restore default values after every attempt. This can't be done in after(), since that doesn't run
+    // between retries, and a text field that still has its test value won't trigger a save when it is retyped.
+    afterEach(() => {
         cy.visit(['sample', 'config']);
+        verifyPageIsReady();
 
-        // Restore default values after testing
         for (const [fieldId, field] of Object.entries(defaultFieldValues)) {
             cy.get(`[data-testid="${fieldId}"]`).then(($field) => {
                 const fieldTypeN = field.FieldType;
@@ -128,13 +132,13 @@ describe('test editing each setting on course settings page', () => {
                 if (fieldTypeN === FieldType.Select) {
                     const optionExists = $field.find(`option[value="${field.OriginalValue}"`).length > 0;
                     if (!optionExists) {
-                        originalVal = 0;
+                        originalVal = $field.find('option').first().val();
                     }
                 }
                 else if (fieldTypeN === FieldType.Checkbox) {
                     currentVal = $field[0].checked;
                 }
-                if (currentVal !== field.OriginalValue) {
+                if (currentVal !== originalVal) {
                     changeField(fieldId, field.FieldType, originalVal);
                     verifyIndicator(fieldId, IndicatorType.Saved);
                 }
@@ -149,9 +153,6 @@ describe('test editing each setting on course settings page', () => {
         cy.visit(['sample', 'config']);
 
         verifyPageIsReady();
-    });
-    afterEach(() => {
-        cy.logout();
     });
 
     /*
