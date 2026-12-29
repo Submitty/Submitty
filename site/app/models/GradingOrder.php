@@ -144,7 +144,7 @@ class GradingOrder extends AbstractModel {
             }
             usort(
                 $submitters,
-                function (Submitter $a, Submitter $b) use ($custom_order) {
+                function (Submitter $a, Submitter $b) use ($custom_order): int {
                     $a_position = $custom_order[$a->getId()] ?? PHP_INT_MAX;
                     $b_position = $custom_order[$b->getId()] ?? PHP_INT_MAX;
 
@@ -194,7 +194,7 @@ class GradingOrder extends AbstractModel {
                 };
                 break;
             case "auto":
-                $keyFn = function (Submitter $a) {
+                $keyFn = function (Submitter $a): int {
                     if ($a->isTeam()) {
                         return (int) $a->getId();
                     }
@@ -211,7 +211,7 @@ class GradingOrder extends AbstractModel {
                 };
                 break;
             case "peer":
-                $keyFn = function (Submitter $a) {
+                $keyFn = function (Submitter $a): string {
                     if ($a->isTeam()) {
                         return strtolower(
                             ($a->getTeam()->getTeamName() ?? '') . ' ' . $a->getId()
@@ -227,7 +227,7 @@ class GradingOrder extends AbstractModel {
                 };
                 break;
             case "random":
-                $keyFn = function (Submitter $a) {
+                $keyFn = function (Submitter $a): string {
                     //So it's (pseudo) randomly ordered, and will be different for each gradeable
                     return md5($a->getId() . $this->gradeable->getId());
                 };
@@ -244,7 +244,7 @@ class GradingOrder extends AbstractModel {
 
             $directionMult = ($direction === "DESC" ? -1 : 1);
 
-            usort($section, function (Submitter $a, Submitter $b) use ($keys, $directionMult) {
+            usort($section, function (Submitter $a, Submitter $b) use ($keys, $directionMult): int {
                 if (is_int($keys[$a->getId()]) && is_int($keys[$b->getId()])) {
                     return ($keys[$a->getId()] <=> $keys[$b->getId()]) * $directionMult;
                 }
@@ -267,7 +267,7 @@ class GradingOrder extends AbstractModel {
      */
     public function getPrevSubmitter(Submitter $submitter, int $component_id = -1, string $filter = 'default', bool $skip_withdrawn = false): ?Submitter {
         $fn = $this->getFilterFunction($submitter, $component_id, $filter);
-        return $this->getPrevSubmitterMatching($submitter, function (Submitter $sub) use ($fn, $skip_withdrawn) {
+        return $this->getPrevSubmitterMatching($submitter, function (Submitter $sub) use ($fn, $skip_withdrawn): bool {
             return $fn($sub) && !($skip_withdrawn && $this->isWithdrawn($sub));
         });
     }
@@ -283,7 +283,7 @@ class GradingOrder extends AbstractModel {
      */
     public function getNextSubmitter(Submitter $submitter, int $component_id = -1, string $filter = 'default', bool $skip_withdrawn = false): ?Submitter {
         $fn = $this->getFilterFunction($submitter, $component_id, $filter);
-        return $this->getNextSubmitterMatching($submitter, function (Submitter $sub) use ($fn, $skip_withdrawn) {
+        return $this->getNextSubmitterMatching($submitter, function (Submitter $sub) use ($fn, $skip_withdrawn): bool {
             return $fn($sub) && !($skip_withdrawn && $this->isWithdrawn($sub));
         });
     }
@@ -334,13 +334,13 @@ class GradingOrder extends AbstractModel {
         elseif ($filter === 'ungraded') {
             $this->initUsersNotFullyGraded($component_id);
 
-            return function (Submitter $sub) {
+            return function (Submitter $sub): bool {
                 return in_array($sub->getId(), $this->not_fully_graded) && $this->getHasSubmission($sub);
             };
         }
         elseif ($filter === 'itempool') {
             if ($component_id !== -1 && $this->getItempoolIndicesForSubmitter($submitter, $component_id)) {
-                return function (Submitter $sub) {
+                return function (Submitter $sub): bool {
                     return $this->getHasSubmission($sub) && $this->isSameItempool($sub);
                 };
             }
@@ -350,7 +350,7 @@ class GradingOrder extends AbstractModel {
             $this->initUsersNotFullyGraded($component_id);
 
             if ($component_id !== -1 && $this->getItempoolIndicesForSubmitter($submitter, $component_id)) {
-                return function (Submitter $sub) {
+                return function (Submitter $sub): bool {
                     return in_array($sub->getId(), $this->not_fully_graded) && $this->getHasSubmission($sub) && $this->isSameItempool($sub);
                 };
             }
@@ -359,14 +359,14 @@ class GradingOrder extends AbstractModel {
         elseif ($filter === 'inquiry') {
             $this->initUsersGradeInquiry(false, $component_id);
 
-            return function (Submitter $sub) {
+            return function (Submitter $sub): bool {
                 return in_array($sub->getId(), $this->grade_inquiry_users) && $this->getHasSubmission($sub);
             };
         }
         elseif ($filter === 'active-inquiry') {
             $this->initUsersGradeInquiry(true, $component_id);
 
-            return function (Submitter $sub) {
+            return function (Submitter $sub): bool {
                 return in_array($sub->getId(), $this->grade_inquiry_users) && $this->getHasSubmission($sub);
             };
         }

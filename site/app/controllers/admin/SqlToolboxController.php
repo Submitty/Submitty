@@ -29,10 +29,10 @@ class SqlToolboxController extends AbstractController {
         );
 
         // need to map to json-encodeable format
-        $sql_structure_data = array_map(function ($sql_table) {
+        $sql_structure_data = array_map(function ($sql_table): array {
             return [
                 'name' => $sql_table->getName(),
-                'columns' => array_map(function ($column) {
+                'columns' => array_map(function ($column): array {
                     return [
                         'name' => $column->getName(),
                         'type' => $column->getType(),

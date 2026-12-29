@@ -13,7 +13,7 @@ class GlobalController extends AbstractController {
     public function header() {
         $this->core->getOutput()->addServiceWorker();
         $wrapper_files = $this->core->getConfig()->getWrapperFiles();
-        $wrapper_urls = array_map(function ($file) {
+        $wrapper_urls = array_map(function ($file): string {
             return $this->core->buildCourseUrl(['read_file']) . '?' . http_build_query([
                 'dir' => 'site',
                 'path' => $file,
@@ -769,7 +769,7 @@ class GlobalController extends AbstractController {
 
     public function footer() {
         $wrapper_files = $this->core->getConfig()->getWrapperFiles();
-        $wrapper_urls = array_map(function ($file) {
+        $wrapper_urls = array_map(function ($file): string {
             return $this->core->buildCourseUrl(['read_file']) . '?' . http_build_query([
                 'dir' => 'site',
                 'path' => $file,
@@ -838,17 +838,17 @@ class GlobalController extends AbstractController {
 
         //Query strings can be in (basically) arbitrary order. Make sure they at least
         // have the same parts though
-        $query_a = array_filter(explode("&", $query_a), function ($value) {
+        $query_a = array_filter(explode("&", $query_a), function ($value): bool {
             return strlen($value) > 0;
         });
-        $query_b = array_filter(explode("&", $query_b), function ($value) {
+        $query_b = array_filter(explode("&", $query_b), function ($value): bool {
             return strlen($value) > 0;
         });
 
-        $query_a = array_filter($query_a, function ($param) use ($ignored_params) {
+        $query_a = array_filter($query_a, function ($param) use ($ignored_params): bool {
             return !in_array(explode("=", $param)[0], $ignored_params);
         });
-        $query_b = array_filter($query_b, function ($param) use ($ignored_params) {
+        $query_b = array_filter($query_b, function ($param) use ($ignored_params): bool {
             return !in_array(explode("=", $param)[0], $ignored_params);
         });
 

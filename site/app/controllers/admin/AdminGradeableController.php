@@ -229,7 +229,7 @@ class AdminGradeableController extends AbstractController {
 
         usort(
             $submitters,
-            function ($a, $b) use ($existing_order) {
+            function ($a, $b) use ($existing_order): int {
                 $a_position = $existing_order[$a->getId()] ?? PHP_INT_MAX;
                 $b_position = $existing_order[$b->getId()] ?? PHP_INT_MAX;
 
@@ -313,7 +313,7 @@ class AdminGradeableController extends AbstractController {
 
         $header = str_getcsv(array_shift($lines));
         $normalized_header = array_map(
-            static function ($column) {
+            static function ($column): string {
                 return strtolower(trim($column));
             },
             $header
@@ -714,7 +714,7 @@ class AdminGradeableController extends AbstractController {
             }
             $repo_id_number++;
         }
-        usort($all_repository_config_paths, function ($a, $b) {
+        usort($all_repository_config_paths, function ($a, $b): int {
             return strcmp($a[0], $b[0]);
         });
 
@@ -1920,7 +1920,7 @@ class AdminGradeableController extends AbstractController {
                 //convert the property name to a setter name
                 $setter_name = 'set' . implode(
                     '',
-                    array_map(function ($val) {
+                    array_map(function ($val): string {
                         return ucfirst($val);
                     },
                     explode('_', $prop))

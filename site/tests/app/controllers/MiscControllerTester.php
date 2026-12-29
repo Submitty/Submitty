@@ -175,7 +175,7 @@ class MiscControllerTester extends BaseUnitTest {
     private function useCourseMaterial(Core $core, ?CourseMaterial $course_material): void {
         $repository = $this->createMock(EntityRepository::class);
         $repository->method('findOneBy')->willReturnCallback(
-            static function (array $criteria) use ($course_material) {
+            static function (array $criteria) use ($course_material): ?CourseMaterial {
                 if ($course_material === null) {
                     return null;
                 }

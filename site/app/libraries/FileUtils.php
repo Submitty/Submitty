@@ -29,7 +29,7 @@ class FileUtils {
      * {subdirectory}/{entry} giving a one-dimensional array.
      */
     public static function getAllFiles(string $dir, array $skip_files = [], bool $flatten = false): array {
-        $skip_files = array_map(function ($str) {
+        $skip_files = array_map(function ($str): string {
             return strtolower($str);
         }, $skip_files);
 
@@ -142,7 +142,7 @@ class FileUtils {
      * off the string.
      */
     public static function getAllFilesTrimSearchPath(string $search_path, int $path_length): array {
-        return array_map(function ($entry) use ($path_length) {
+        return array_map(function ($entry) use ($path_length): string {
             return substr($entry['path'], $path_length, strlen($entry['path']) - $path_length);
         }, array_values(FileUtils::getAllFiles($search_path, [], true)));
     }
@@ -590,7 +590,7 @@ class FileUtils {
             return ["failed" => "No files sent to validate"];
         }
 
-        $validator = function ($file) {
+        $validator = function ($file): array {
             $max_size = Utils::returnBytes(ini_get('upload_max_filesize'));
             $name = $file['name'];
 

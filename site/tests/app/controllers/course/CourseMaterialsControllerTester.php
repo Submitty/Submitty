@@ -118,7 +118,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
             ->expects($this->once())
             ->method('persist')
             ->with($this->callback(
-                function (CourseMaterial $c) use ($course_material) {
+                function (CourseMaterial $c) use ($course_material): bool {
                     $c->setId(0);
                     return $c == $course_material;
                 }
@@ -219,7 +219,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
         $repository
             ->expects($this->exactly(2))
             ->method('findBy')
-            ->willReturnCallback(function ($arg) use ($args, &$calls) {
+            ->willReturnCallback(function ($arg) use ($args, &$calls): array {
                 $this->assertEquals($args[$calls], $arg);
                 $calls++;
                 return [];
@@ -281,7 +281,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
             ->expects($this->once())
             ->method('persist')
             ->with($this->callback(
-                function (CourseMaterial $c) use ($course_material) {
+                function (CourseMaterial $c) use ($course_material): bool {
                     $c->setId(0);
                     return $c == $course_material;
                 }
@@ -353,7 +353,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
             ->expects($this->once())
             ->method('persist')
             ->with($this->callback(
-                function (CourseMaterial $c) use ($course_material) {
+                function (CourseMaterial $c) use ($course_material): bool {
                     $c->setId(0);
                     return $c == $course_material;
                 }
@@ -430,7 +430,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
             ->expects($this->once())
             ->method('persist')
             ->with($this->callback(
-                function (CourseMaterial $c) use ($course_material) {
+                function (CourseMaterial $c) use ($course_material): bool {
                     $c->setId(0);
                     return $c == $course_material;
                 }
@@ -503,7 +503,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
             ->expects($this->once())
             ->method('persist')
             ->with($this->callback(
-                function (CourseMaterial $c) use ($course_material) {
+                function (CourseMaterial $c) use ($course_material): bool {
                     $c->setId(0);
                     return $c == $course_material;
                 }
@@ -522,7 +522,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
         $repository
             ->expects($this->exactly(2))
             ->method('findOneBy')
-            ->with($this->callback(function ($value) {
+            ->with($this->callback(function ($value): bool {
                 switch (true) {
                     case $value == ['path' => $this->upload_path . "/foo/foo2"]:
                         return true;

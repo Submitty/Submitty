@@ -132,7 +132,7 @@ class NotificationController extends AbstractController {
         $this->core->loadMasterConfig();
         $this->core->loadMasterDatabase();
         $courses = $this->core->getQueries()->getCourseForUserId($user_id);
-        $courses = array_filter($courses, function ($c) use ($term, $course) {
+        $courses = array_filter($courses, function ($c) use ($term, $course): bool {
             return !($c->getTerm() === $term && $c->getTitle() === $course);
         });
         $default = $this->core->getQueries()->getNotificationDefault($user_id);
@@ -167,7 +167,7 @@ class NotificationController extends AbstractController {
         if (count($course_ids) === 0) {
             return JsonResponse::getFailResponse("No courses selected.");
         }
-        $user_course_ids = array_map(function ($course) {
+        $user_course_ids = array_map(function ($course): string {
             return $course->getTerm() . '|' . $course->getTitle();
         }, $this->core->getQueries()->getCourseForUserId($this->core->getUser()->getId()));
         foreach ($course_ids as $course_id) {

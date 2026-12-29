@@ -49,7 +49,7 @@ class NavigationController extends AbstractController {
 
         //Remove gradeables we are not allowed to view
         foreach ($sections_to_lists as $key => $value) {
-            $sections_to_lists[$key] = array_filter($value, function (\app\models\gradeable\Gradeable $gradeable) use ($user) {
+            $sections_to_lists[$key] = array_filter($value, function (\app\models\gradeable\Gradeable $gradeable) use ($user): bool {
                 return $gradeable->canView($user);
             });
         }

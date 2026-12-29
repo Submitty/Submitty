@@ -900,7 +900,7 @@ class Core {
                 return [];
             }
             $files = array_filter($files, fn(string $file): bool => str_ends_with($file, ".php"));
-            $files = array_map(function (string $file) {
+            $files = array_map(function (string $file): string {
                 $parts = explode(DIRECTORY_SEPARATOR, $file);
                 return substr(end($parts), 0, -4);
             }, $files);

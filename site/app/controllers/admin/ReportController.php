@@ -679,7 +679,7 @@ class ReportController extends AbstractController {
                 if ($g->getType() === GradeableType::ELECTRONIC_FILE) {
                     $marks = [];
                     if ($gc !== null) {
-                        $marks = array_map(function (Mark $m) {
+                        $marks = array_map(function (Mark $m): array {
                             return ['points' => $m->getPoints(), 'note' => $m->getTitle()];
                         }, $gc->getMarks());
 

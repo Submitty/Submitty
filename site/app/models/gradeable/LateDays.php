@@ -38,7 +38,7 @@ class LateDays extends AbstractModel {
         $this->user = $user;
 
         // Filter out non-electronic gradeables
-        $graded_gradeables = array_filter($graded_gradeables, function (GradedGradeable $gg) {
+        $graded_gradeables = array_filter($graded_gradeables, function (GradedGradeable $gg): bool {
             return $gg->getGradeable()->getType() === GradeableType::ELECTRONIC_FILE;
         });
 
@@ -103,13 +103,13 @@ class LateDays extends AbstractModel {
      */
     private function createLateDayEvents($graded_gradeables) {
         $late_day_events = array_merge(
-            array_map(function (GradedGradeable $gg) {
+            array_map(function (GradedGradeable $gg): array {
                 return [
                     'timestamp' => $gg->getGradeable()->getSubmissionDueDate(),
                     'gg' => $gg
                 ];
             }, $graded_gradeables),
-            array_map(function ($update) {
+            array_map(function ($update): array {
                 return [
                     'timestamp' => $update['since_timestamp'],
                     'update' => $update
@@ -387,7 +387,7 @@ class LateDays extends AbstractModel {
             throw new \InvalidArgumentException('Invalid gradeable status');
         }
 
-        return array_keys(array_filter($this->late_day_info, function (LateDayInfo $ldi) use ($status) {
+        return array_keys(array_filter($this->late_day_info, function (LateDayInfo $ldi) use ($status): bool {
             return $ldi->getStatus() === $status;
         }));
     }

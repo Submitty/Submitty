@@ -38,7 +38,7 @@ class CalendarInfoTester extends BaseUnitTest {
         $this->core = $this->createMockCore();
         $this->core->getConfig()->method('getDateTimeFormat')->willReturn(new DateTimeFormat($this->core, 'MDY'));
         $this->core->getUser()->method('getUsableTimeZone')->willReturn(new \DateTimeZone('America/New_York'));
-        $this->core->method('buildUrl')->willReturnCallback(function (array $parts) {
+        $this->core->method('buildUrl')->willReturnCallback(function (array $parts): string {
             return '/' . implode('/', $parts);
         });
     }
@@ -142,7 +142,7 @@ class CalendarInfoTester extends BaseUnitTest {
     private function expectCookies(array $cookies): void {
         $setcookie = $this->getFunctionMock('app\models', 'setcookie');
         $setcookie->expects($this->exactly(count($cookies)))
-            ->willReturnCallback(function (string $name, string $value, int $expires) use (&$cookies) {
+            ->willReturnCallback(function (string $name, string $value, int $expires) use (&$cookies): bool {
                 $this->assertEquals(array_key_first($cookies), $name);
                 $this->assertEquals(array_shift($cookies), $value);
                 $this->assertGreaterThan(time(), $expires);

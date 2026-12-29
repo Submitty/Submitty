@@ -146,7 +146,7 @@ class Team extends AbstractModel implements \JsonSerializable {
      */
     public function getMemberUsersSorted() {
         $ret = $this->member_users;
-        usort($ret, function ($a, $b) {
+        usort($ret, function ($a, $b): int {
             return strcmp($a->getId(), $b->getId());
         });
         return $ret;

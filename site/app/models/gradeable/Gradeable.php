@@ -1017,7 +1017,7 @@ class Gradeable extends AbstractModel {
         $this->components = $components;
 
         // sort by order
-        usort($this->components, function (Component $a, Component $b) {
+        usort($this->components, function (Component $a, Component $b): int {
             return $a->getOrder() - $b->getOrder();
         });
     }
@@ -1559,7 +1559,7 @@ class Gradeable extends AbstractModel {
      * @return Component[]
      */
     public function getNonPeerComponents() {
-        return array_filter($this->components, function (Component $component) {
+        return array_filter($this->components, function (Component $component): bool {
             return !$component->isPeerComponent();
         });
     }
@@ -1569,7 +1569,7 @@ class Gradeable extends AbstractModel {
      * @return Component[]
      */
     public function getPeerComponents() {
-        return array_filter($this->components, function (Component $component) {
+        return array_filter($this->components, function (Component $component): bool {
             return $component->isPeerComponent();
         });
     }

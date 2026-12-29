@@ -956,8 +956,8 @@ class UsersController extends AbstractController {
         // Remove all empty-data rows.  This should preserve original row number
         // ordering, so error messaging refers to appropriately labeled row(s)
         // in the spreadsheet / csv upload.
-        $user_data = array_filter($user_data, function ($row) {
-            return !empty(array_filter($row, function ($val) {
+        $user_data = array_filter($user_data, function ($row): bool {
+            return !empty(array_filter($row, function ($val): bool {
                 return !empty($val);
             }));
         });
@@ -1021,7 +1021,7 @@ class UsersController extends AbstractController {
          *
          * @return string
          */
-        $set_return_url_action_function = function () use ($list_type) {
+        $set_return_url_action_function = function () use ($list_type): string {
             switch ($list_type) {
                 case "classlist":
                     return "users";

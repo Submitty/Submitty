@@ -188,7 +188,7 @@ class Thread {
      * @return Collection<Post>
      */
     public function getNewPosts(string $user_id): Collection {
-        $last_view = $this->viewers->filter(function ($x) use ($user_id) {
+        $last_view = $this->viewers->filter(function ($x) use ($user_id): bool {
             return $user_id === $x->getUserId();
         })->first();
 
@@ -214,7 +214,7 @@ class Thread {
     }
 
     public function getFirstPost(): Post|false {
-        return $this->posts->filter(function ($x) {
+        return $this->posts->filter(function ($x): bool {
             return $x->getParent()->getId() === -1;
         })->first();
     }

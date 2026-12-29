@@ -148,7 +148,7 @@ class RainbowCustomization extends AbstractModel {
                 $bucket_gradeables = $this->getBucketGradeables($bucket);
 
                 // Filter out removed gradeables or updated gradeable buckets
-                $this->customization_data[$bucket] = array_values(array_filter($bucket_gradeables, function ($g) use ($gradeable_buckets, $json_bucket) {
+                $this->customization_data[$bucket] = array_values(array_filter($bucket_gradeables, function ($g) use ($gradeable_buckets, $json_bucket): bool {
                     $removed = !isset($gradeable_buckets[$g['id']]);
                     $swapped = !$removed && $gradeable_buckets[$g['id']] !== $json_bucket->type;
                     return !$removed && !$swapped;

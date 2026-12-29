@@ -41,7 +41,7 @@ class AutoGradingView extends AbstractView {
         // (it crashed, files were corrupted, etc)
         $incomplete_autograding = !$version_instance->isAutogradingComplete();
 
-        $testcase_array = array_map(function (AutoGradedTestcase $testcase) {
+        $testcase_array = array_map(function (AutoGradedTestcase $testcase): array {
             $testcase_config = $testcase->getTestcase();
             return [
                 'name' => $testcase_config->getName(),
@@ -360,7 +360,7 @@ class AutoGradingView extends AbstractView {
         }
 
         // Get the names of all full access or above graders
-        $ta_grader_names = array_map(function (User $grader) {
+        $ta_grader_names = array_map(function (User $grader): string {
             return $grader->getDisplayedGivenName() . ' ' . $grader->getDisplayedFamilyName();
         }, $ta_graded_gradeable->getVisibleGraders());
 
@@ -381,14 +381,14 @@ class AutoGradingView extends AbstractView {
         }
 
         // Get just the non-peer components.
-        $ta_graded_components = array_filter($gradeable->getComponents(), function (Component $component) {
+        $ta_graded_components = array_filter($gradeable->getComponents(), function (Component $component): bool {
             return $component->isPeerComponent() === false;
         });
 
         $ta_grading_earned = 0;
-        $ta_component_data = array_map(function (Component $component) use ($ta_graded_gradeable, &$ta_grading_earned) {
+        $ta_component_data = array_map(function (Component $component) use ($ta_graded_gradeable, &$ta_grading_earned): array {
             $container = $ta_graded_gradeable->getGradedComponentContainer($component);
-            $component_marks = array_map(function (Mark $mark) use ($container) {
+            $component_marks = array_map(function (Mark $mark) use ($container): array {
                 return [
                     'title' => $mark->getTitle(),
                     'points' => $mark->getPoints(),
@@ -408,7 +408,7 @@ class AutoGradingView extends AbstractView {
                 'total_score' => $container->getTotalScore(),
                 'custom_mark_score' => $container->getScore(),
                 'comment' => $container->getComment(),
-                'graders' => array_map(function (User $grader) {
+                'graders' => array_map(function (User $grader): string {
                     //Preferred given name, preferred family name initial for full access graders
                     return $grader->getDisplayedGivenName() . ' ' . $grader->getDisplayedFamilyName()[0];
                 }, $container->getVisibleGraders()),
@@ -568,13 +568,13 @@ class AutoGradingView extends AbstractView {
         $peer_grading_earned = 0;
 
         // Get just the peer components.
-        $peer_graded_components = array_filter($gradeable->getComponents(), function (Component $component) {
+        $peer_graded_components = array_filter($gradeable->getComponents(), function (Component $component): bool {
             return $component->isPeerComponent() === true;
         });
 
-        $peer_component_data = array_map(function (Component $component) use ($ta_graded_gradeable, &$graders_found, &$peer_grading_earned) {
+        $peer_component_data = array_map(function (Component $component) use ($ta_graded_gradeable, &$graders_found, &$peer_grading_earned): array {
             $container = $ta_graded_gradeable->getGradedComponentContainer($component);
-            $component_marks = array_map(function (Mark $mark) use ($container) {
+            $component_marks = array_map(function (Mark $mark) use ($container): array {
                 return [
                     'title' => $mark->getTitle(),
                     'points' => $mark->getPoints(),
@@ -599,7 +599,7 @@ class AutoGradingView extends AbstractView {
                     'comment' => $graded_component->getComment(),
                     'version_graded' => $graded_component->getGradedVersion(),
                     'graders' => [],
-                    'marks' => array_map(function (Mark $mark) use ($graded_component) {
+                    'marks' => array_map(function (Mark $mark) use ($graded_component): array {
                         $earned = $graded_component->hasMark($mark);
                         return [
                             'title' => $mark->getTitle(),

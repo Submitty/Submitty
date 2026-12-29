@@ -287,13 +287,13 @@ class SubmissionController extends AbstractController {
         //filter out empty, null strings
         $tmp_ids = $_POST['user_id'];
         if (is_array($tmp_ids)) {
-            $user_ids = array_filter($_POST['user_id'], function ($value) {
+            $user_ids = array_filter($_POST['user_id'], function ($value): bool {
                 return $value !== null && $value !== '';
             });
         }
         else {
             $user_ids = [$tmp_ids];
-            $user_ids = array_filter($user_ids, function ($value) {
+            $user_ids = array_filter($user_ids, function ($value): bool {
                 return $value !== '';
             });
         }
@@ -335,7 +335,7 @@ class SubmissionController extends AbstractController {
                     $teams[] = $tmp->getId();
                 }
             }
-            $teams = array_unique(array_filter($teams, function ($team) {
+            $teams = array_unique(array_filter($teams, function ($team): bool {
                 return $team !== '';
             }));
             $inconsistent_teams = count($teams) > 1;
@@ -877,13 +877,13 @@ class SubmissionController extends AbstractController {
 
         $tmp_ids = $_POST['user_id'];
         if (is_array($tmp_ids)) {
-            $user_ids = array_filter($_POST['user_id'], function ($value) {
+            $user_ids = array_filter($_POST['user_id'], function ($value): bool {
                 return $value !== null && $value !== '';
             });
         }
         else {
             $user_ids = [$tmp_ids];
-            $user_ids = array_filter($user_ids, function ($value) {
+            $user_ids = array_filter($user_ids, function ($value): bool {
                 return $value !== '';
             });
         }
@@ -1170,7 +1170,7 @@ class SubmissionController extends AbstractController {
             "job" => "GeneratePdfImages",
             "pdf_file_path" => FileUtils::joinPaths($version_path, $uploaded_file_base_name),
             "redactions" => array_map(
-                function (Redaction $redaction) {
+                function (Redaction $redaction): array {
                     return [
                         'page_number' => $redaction->getPageNumber(),
                         'coordinates' => [$redaction->getX1(), $redaction->getY1(), $redaction->getX2(), $redaction->getY2()],
@@ -1478,7 +1478,7 @@ class SubmissionController extends AbstractController {
                 $total_percent = is_nan($total_percent) ? null : $total_percent;
 
                 // Gets arrays, and cleans empty arrays
-                $testcase_array = array_values(array_filter(array_map(function (AutoGradedTestcase $testcase) use ($is_student, $show_hidden) {
+                $testcase_array = array_values(array_filter(array_map(function (AutoGradedTestcase $testcase) use ($is_student, $show_hidden): array {
                     $testcase_config = $testcase->getTestcase();
                     if ($testcase->canView() && (!$testcase_config->isHidden() || $show_hidden)) {
                         $autochecks = [];
@@ -2243,7 +2243,7 @@ class SubmissionController extends AbstractController {
             $content = "A team member, $original_user_id, submitted in the gradeable, " . $graded_gradeable->getGradeable()->getTitle();
 
             // Create User compare function
-            $compare_user = function (User $usera, User $userb) {
+            $compare_user = function (User $usera, User $userb): int {
                 if ($usera->getId() === $userb->getId()) {
                     return 0;
                 }
@@ -2251,7 +2251,7 @@ class SubmissionController extends AbstractController {
             };
 
             // Gather all members who have a BAD status as a result of the new submission
-            $bad_members = array_filter($team_members, function ($member) use ($graded_gradeable, $previous_submission_ldi) {
+            $bad_members = array_filter($team_members, function ($member) use ($graded_gradeable, $previous_submission_ldi): bool {
                 $new_submission_ldi = LateDayInfo::fromUser($this->core, $member, $graded_gradeable);
 
                 // Find the number
@@ -2263,7 +2263,7 @@ class SubmissionController extends AbstractController {
             $team_members = array_udiff($team_members, $bad_members, $compare_user);
 
             // Gather all members who have been chared more late days as a result of the new submission
-            $changed_members = array_filter($team_members, function ($member) use ($graded_gradeable, $previous_submission_ldi) {
+            $changed_members = array_filter($team_members, function ($member) use ($graded_gradeable, $previous_submission_ldi): bool {
                 $new_submission_ldi = LateDayInfo::fromUser($this->core, $member, $graded_gradeable);
 
                 // Find the number

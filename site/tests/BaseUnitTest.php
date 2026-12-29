@@ -83,7 +83,7 @@ class BaseUnitTest extends \PHPUnit\Framework\TestCase {
             $core->method('getDateTimeNow')->willReturn(new \DateTime('2001-01-01', $config->getTimezone()));
         }
         else {
-            $core->method('getDateTimeNow')->willReturnCallback(function () use ($config) {
+            $core->method('getDateTimeNow')->willReturnCallback(function () use ($config): \DateTime {
                 return new \DateTime('now', $config->getTimezone());
             });
         }
@@ -105,7 +105,7 @@ class BaseUnitTest extends \PHPUnit\Framework\TestCase {
 
         $mock_access = $this->createMock(Access::class);
         $mock_access->expects($this->any())->method('canI')->willReturnCallback(
-            function ($permission) use ($access) {
+            function ($permission) use ($access): bool {
                 if (in_array($permission, $access)) {
                     return true;
                 }

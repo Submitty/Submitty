@@ -204,7 +204,7 @@ class GradedGradeable extends AbstractModel {
      */
     public function hasActiveGradeInquiry() {
         return $this->hasGradeInquiry() &&
-            array_reduce($this->grade_inquiries, function ($carry, GradeInquiry $grade_inquiry) {
+            array_reduce($this->grade_inquiries, function ($carry, GradeInquiry $grade_inquiry): bool {
                 if ($this->gradeable->isGradeInquiryPerComponentAllowed()) {
                     $carry = $grade_inquiry->getStatus() == GradeInquiry::STATUS_ACTIVE || $carry;
                 }

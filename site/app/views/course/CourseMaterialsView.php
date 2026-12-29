@@ -47,7 +47,7 @@ class CourseMaterialsView extends AbstractView {
                 $links[$course_material->getId()] = $base_view_url . "/" . $fin_path;
             }
         }
-        $sort_priority = function (CourseMaterial $a, CourseMaterial $b) use ($base_course_material_path) {
+        $sort_priority = function (CourseMaterial $a, CourseMaterial $b) use ($base_course_material_path): int {
             $rel_path_a = substr($a->getPath(), strlen($base_course_material_path) + 1);
             $rel_path_b = substr($b->getPath(), strlen($base_course_material_path) + 1);
             $dir_count_a = substr_count($rel_path_a, "/");

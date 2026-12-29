@@ -849,7 +849,7 @@ HTML;
         }
 
         //sorts sections numerically, NULL always at the end
-        usort($sections, function ($a, $b) {
+        usort($sections, function ($a, $b): int {
             if ($a['title'] === 'NULL' || $b['title'] === 'NULL') {
                 return $a['title'] === 'NULL' ? 1 : -1;
             }
@@ -924,7 +924,7 @@ HTML;
             }
         }
 
-        $shown_columns = array_filter($columns, function ($column) use ($grading_details_columns) {
+        $shown_columns = array_filter($columns, function ($column) use ($grading_details_columns): bool {
             return !array_key_exists($column['header_key'], $grading_details_columns) || $grading_details_columns[$column['header_key']];
         });
 
@@ -1420,7 +1420,7 @@ HTML;
         }
 
         // TODO: this is duplicated in Homework View
-        $version_data = array_map(function (AutoGradedVersion $version) {
+        $version_data = array_map(function (AutoGradedVersion $version): array {
             return [
                 'points' => $version->getNonHiddenPoints(),
             ];
@@ -1681,7 +1681,7 @@ HTML;
         }
 
         // TODO: this is duplicated in Homework View
-        $version_data = array_map(function (AutoGradedVersion $version) use ($gradeable) {
+        $version_data = array_map(function (AutoGradedVersion $version) use ($gradeable): array {
             return [
                 'points' => $version->getNonHiddenPoints(),
                 'days_late' => $gradeable->isStudentSubmit() && $gradeable->hasDueDate() ? $version->getDaysLate() : 0

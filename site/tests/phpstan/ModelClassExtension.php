@@ -15,10 +15,10 @@ class ModelClassExtension implements MethodsClassReflectionExtension {
             return false;
         }
 
-        $method_name = preg_replace_callback('/^(get|set|is)([A-Z])/', function ($match) {
+        $method_name = preg_replace_callback('/^(get|set|is)([A-Z])/', function ($match): string {
             return strtolower($match[2]);
         }, $method_name);
-        $method_name = preg_replace_callback('/([A-Z])/', function ($match) {
+        $method_name = preg_replace_callback('/([A-Z])/', function ($match): string {
             return '_' . strtolower($match[0]);
         }, $method_name);
         $phpDoc = $reflection->getResolvedPhpDoc();

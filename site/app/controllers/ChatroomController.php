@@ -273,7 +273,7 @@ class ChatroomController extends AbstractController {
 
         $messages = $em->getRepository(Message::class)->findBy(['chatroom' => $chatroom_id, 'is_deleted' => false], ['timestamp' => 'ASC']);
 
-        $formattedMessages = array_map(function ($message) {
+        $formattedMessages = array_map(function ($message): array {
             return [
                 'id' => $message->getId(),
                 'content' => $message->getContent(),
