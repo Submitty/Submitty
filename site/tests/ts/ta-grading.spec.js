@@ -768,3 +768,138 @@ test.each([
         delete $.fn.disableSelection;
     }
 });
+
+test.each([
+    'unchanged',
+    'edit-again',
+    'cancel-deletion',
+    'server-deleted',
+])('accepting the server revision survives a failed close and retry (%s)', async (scenario) => {
+    const firstMark = { id: 5, title: 'No Credit', points: 0, publish: false };
+    const originalMark = { id: 7, title: 'Original feedback', points: 2, publish: true };
+    const remoteMark = { id: 7, title: 'Server feedback', points: 4, publish: false };
+    let serverMarks = [{ ...firstMark }, { ...originalMark }];
+    let failClose = true;
+    const writes = [];
+    const orders = [];
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    let notifyPopup;
+    const popupOpened = new Promise((resolve) => {
+        notifyPopup = resolve;
+    });
+    let popupCount = 0;
+    const popup = document.createElement('div');
+    popup.className = 'js-mark-conflict-popup';
+    popup.reRender = jest.fn((props) => {
+        if (Object.keys(props.conflicts).length !== 0) {
+            popupCount++;
+            notifyPopup();
+            if (popupCount > 1) {
+                // Fail deterministically on an unexpected repeated conflict rather
+                // than leaving the retry waiting for a popup response.
+                window.onMarkConflictClose();
+            }
+        }
+        return Promise.resolve();
+    });
+    document.body.append(popup);
+    ajax.mockImplementation((request) => {
+        const { url } = request;
+        if (url.endsWith('/open_component') || url.endsWith('/close_component')) {
+            if (url.endsWith('/close_component') && failClose) {
+                return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+            }
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, active_graders_timestamps: {} } });
+        }
+        if (url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: serverMarks.map((mark) => ({ ...mark })) } });
+        }
+        if (url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'success', data: null });
+        }
+        if (url.endsWith('/marks/save')) {
+            const mark = { id: request.data.mark_id, title: request.data.title, points: request.data.points, publish: request.data.publish };
+            writes.push(mark);
+            serverMarks = serverMarks.map((entry) => entry.id === mark.id ? mark : entry);
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        if (url.endsWith('/marks/save_order')) {
+            orders.push(JSON.parse(request.data.order));
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+    const markup = $(rubricMarkup(1)).find('#component-1');
+    markup.find('.ta-rubric-table').html(`
+        <div id="mark-5" class="mark-container" data-mark_id="5">
+            <input type="number" value="0"><textarea>No Credit</textarea>
+            <div class="mark-publish-container"><input type="checkbox"></div>
+        </div>
+        <div id="mark-7" class="mark-container mark-publish ${scenario === 'cancel-deletion' ? 'mark-deleted' : ''}" data-mark_id="7" data-publish="true">
+            <span class="mark-points" data-points="3"><input type="number" value="3" id="mark-editor-7"></span>
+            <span class="mark-title" data-title="Edited feedback"><textarea>Edited feedback</textarea></span>
+            <div class="mark-publish-container"><input type="checkbox" id="show_all_marks_7" checked></div>
+        </div>`);
+    $.fn.sortable = jest.fn().mockReturnThis();
+    $.fn.disableSelection = jest.fn().mockReturnThis();
+    window.renderGradingComponent.mockResolvedValue(markup[0].outerHTML);
+    try {
+        await toggleComponent(1, false, true);
+        Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
+        serverMarks = scenario === 'server-deleted' ? [firstMark] : [firstMark, remoteMark];
+        const close = closeComponent(1, true, true).catch((error) => error);
+        await popupOpened;
+        await window.onMarkConflictResolve({ markId: 7, resolution: 'server' });
+        expect((await close).message).toBe('Unable to close component');
+        expect(writes).toEqual([]);
+
+        const editor = document.querySelector('#mark-7');
+        const retainedMark = editor === null
+            ? null
+            : {
+                    title: editor.querySelector('textarea').value,
+                    points: Number(editor.querySelector('input[type=number]').value),
+                    publish: editor.querySelector('input[type=checkbox]').checked,
+                    deleted: editor.classList.contains('mark-deleted'),
+                    publishClass: editor.classList.contains('mark-publish'),
+                    dataPublish: editor.dataset.publish,
+                    dataTitle: editor.querySelector('.mark-title').dataset.title,
+                    dataPoints: Number(editor.querySelector('.mark-points').dataset.points),
+                };
+        expect(retainedMark).toEqual(scenario === 'server-deleted'
+            ? null
+            : {
+                    title: remoteMark.title, points: remoteMark.points, publish: remoteMark.publish,
+                    deleted: false, publishClass: false, dataPublish: 'false',
+                    dataTitle: remoteMark.title, dataPoints: remoteMark.points,
+                });
+        if (scenario === 'edit-again') {
+            // A subsequent edit back to the original version is a real edit
+            // relative to the accepted server revision.
+            editor.querySelector('textarea').value = originalMark.title;
+            editor.querySelector('input[type=number]').value = String(originalMark.points);
+            editor.querySelector('input[type=checkbox]').checked = originalMark.publish;
+        }
+
+        failClose = false;
+        window.renderGradingComponent.mockResolvedValue('<div></div>');
+        await closeComponent(1, true, true);
+        expect(popupCount).toBe(1);
+        expect(writes).toEqual(scenario === 'edit-again' ? [originalMark] : []);
+        expect(serverMarks).toEqual(scenario === 'server-deleted'
+            ? [firstMark]
+            : [firstMark, scenario === 'edit-again' ? originalMark : remoteMark]);
+        const expectedOrder = scenario === 'server-deleted' ? { 5: 0 } : { 5: 0, 7: 1 };
+        expect(orders).toEqual([expectedOrder, expectedOrder]);
+    }
+    finally {
+        checkbox.checked = false;
+        await onToggleEditMode();
+        delete $.fn.sortable;
+        delete $.fn.disableSelection;
+    }
+});

@@ -1982,19 +1982,23 @@ window.onMarkConflictResolve = async function (detail: { markId: number; resolut
                 mark.points,
                 mark.publish,
             );
-            recordSavedMark(state.componentId, mark);
-            // A failed close leaves the edit form in place. Reflect the chosen
-            // revision there too, so retrying cannot undo the resolution.
-            const markElement = getMarkJQuery(detail.markId);
-            markElement.find('textarea').val(mark.title!);
-            markElement.find('input[type=number]').val(mark.points);
-            markElement.find('.mark-publish-container input[type=checkbox]').prop('checked', mark.publish);
-            markElement.toggleClass('mark-publish', mark.publish).removeClass('mark-deleted');
-            markElement.attr('data-publish', String(mark.publish));
-            markElement.find('.mark-title').attr('data-title', mark.title!);
-            markElement.find('.mark-points').attr('data-points', mark.points);
+            applyResolvedMarkRevision(state.componentId, mark);
         }
-        // resolution === 'server': accept the server state, no AJAX needed
+        else if (conflict.serverMark !== null) {
+            // Accept the server revision without writing the discarded edits.
+            applyResolvedMarkRevision(state.componentId, conflict.serverMark);
+        }
+        else {
+            // Accept a remote deletion. Remove the editor and its comparison
+            // baseline so a failed close cannot resurrect the deleted mark.
+            const markElement = getMarkJQuery(detail.markId);
+            const selectorMount = markElement.find('.mark-selector-container').parent()[0];
+            if (selectorMount) {
+                unmountVueComponent(selectorMount);
+            }
+            markElement.remove();
+            OLD_MARK_LIST[state.componentId] = OLD_MARK_LIST[state.componentId].filter((mark) => mark.id !== detail.markId);
+        }
     }
     catch (err) {
         // Keep the popup open so the user can retry.
@@ -3534,7 +3538,9 @@ async function saveMarkList(component_id: number) {
     }
 
     const markOrder: Record<number, number> = {};
-    domMarkList.forEach((mark) => {
+    // Conflict resolution can remove marks or replace their IDs. Use the
+    // retained editor's current order rather than the pre-conflict snapshot.
+    getMarkListFromDOM(component_id).forEach((mark) => {
         markOrder[mark.id] = mark.order!;
     });
     // Finally, save the order
@@ -3564,6 +3570,21 @@ function recordSavedMark(component_id: number, mark: Mark, previousId = mark.id)
     else {
         baseline[index] = { ...mark };
     }
+}
+
+/**
+ * Keep the editor and saved revision consistent if the component close fails.
+ */
+function applyResolvedMarkRevision(component_id: number, mark: Mark) {
+    recordSavedMark(component_id, mark);
+    const markElement = getMarkJQuery(mark.id);
+    markElement.find('textarea').val(mark.title!);
+    markElement.find('input[type=number]').val(mark.points);
+    markElement.find('.mark-publish-container input[type=checkbox]').prop('checked', mark.publish);
+    markElement.toggleClass('mark-publish', mark.publish).removeClass('mark-deleted');
+    markElement.attr('data-publish', String(mark.publish));
+    markElement.find('.mark-title').attr('data-title', mark.title!);
+    markElement.find('.mark-points').attr('data-points', mark.points);
 }
 
 /**
