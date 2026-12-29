@@ -282,14 +282,6 @@ def migrate_environment(database, environment, args, all_missing_migrations):
     :param environment: environment we're using for migration step
     :param args: arguments parsed from argparse
     """
-    if environment == "course":
-        print(
-            "Running {} migrations for {}.{}...".format(args.direction, args.semester, args.course),
-            end="",
-        )
-    else:
-        print("Running {} migrations for {}...".format(args.direction, environment), end="")
-
     missing_migrations = OrderedDict()
     migrations = load_migrations(get_migrations_path() / environment)
 
@@ -319,16 +311,22 @@ def migrate_environment(database, environment, args, all_missing_migrations):
             else:
                 missing_migrations[migration.id] = migration
 
-    changes = False
-    if len(missing_migrations) > 0:
-        if not changes:
-            print()
+    if args.direction == "up":
+        has_migrations = args.initial or any(
+            migration["status"] == 0 for migration in migrations.values()
+        )
+    else:
+        has_migrations = bool(migrations)
+    show_details = bool(missing_migrations) or has_migrations
+    target = f"{args.semester}.{args.course}" if environment == "course" else environment
+    print(f"Running {args.direction} migrations for {target}...", end="\n" if show_details else "")
+
+    if missing_migrations:
         print("Removing {} missing migrations:".format(len(missing_migrations)))
         for key in missing_migrations:
             remove_migration(
                 database, missing_migrations[key], environment, args, all_missing_migrations
             )
-            changes = True
         print()
 
     args.fake = args.set_fake if "set_fake" in args else False
@@ -336,9 +334,6 @@ def migrate_environment(database, environment, args, all_missing_migrations):
         keys = list(migrations.keys())
         if args.initial is True:
             key = keys.pop(0)
-            if not changes:
-                print("")
-                changes = True
             run_migration(database, migrations[key], environment, args)
             args.fake = True
         for key in keys:
@@ -357,7 +352,7 @@ def migrate_environment(database, environment, args, all_missing_migrations):
                 break
 
     print("DONE")
-    if changes:
+    if show_details:
         print()
 
 

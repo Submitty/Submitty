@@ -44,8 +44,10 @@ class TestMigrateEnvironmentDown(unittest.TestCase):
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running down migrations for system...  02_test1
+            """Running down migrations for system...
+  02_test1
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -73,8 +75,10 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running down migrations for master...  02_test2
+            """Running down migrations for master...
+  02_test2
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -104,8 +108,10 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running down migrations for f18.csci1100...  02_test3
+            """Running down migrations for f18.csci1100...
+  02_test3
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -284,8 +290,10 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running down migrations for master...  Cannot rollback 01_test5
+            """Running down migrations for master...
+  Cannot rollback 01_test5
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
@@ -314,8 +322,10 @@ DONE
         migrator.main.migrate_environment(self.database, environment, args, missing_migrations)
         self.assertEqual(len(missing_migrations), 0)
         self.assertEqual(
-            """Running down migrations for system...  02_test1 (FAKE)
+            """Running down migrations for system...
+  02_test1 (FAKE)
 DONE
+
 """,
             sys.stdout.getvalue(),
         )
