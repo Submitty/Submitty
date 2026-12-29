@@ -225,12 +225,16 @@ class HomePageController extends AbstractController {
         }
         $original_config = clone $this->core->getConfig();
 
-        foreach ($courses as $course) {
-            $term   = $course["term"];
-            $course = $course["course"];
-            $this->core->loadCourseConfig($term, $course);
-            $this->core->loadCourseDatabase();
-            $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
+        foreach ($courses as $selected_course) {
+            // Only load the user's own courses
+            foreach ($this->courses as $course) {
+                if ($course->getTerm() === $selected_course["term"] && $course->getTitle() === $selected_course["course"]) {
+                    $this->core->loadCourseConfig($course->getTerm(), $course->getTitle());
+                    $this->core->loadCourseDatabase();
+                    $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
+                    break;
+                }
+            }
         }
 
         $this->core->setConfig($original_config);

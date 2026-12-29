@@ -16,10 +16,7 @@ class AccessTester extends BaseUnitTest {
      * @var Core $core
      */
     private $core;
-    /**
-     * @var Access $access
-     */
-    private $access;
+    private ?Access $access = null;
 
     /**
      * @var string $course_path

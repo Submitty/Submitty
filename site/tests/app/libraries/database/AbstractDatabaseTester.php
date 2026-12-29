@@ -10,13 +10,13 @@ use app\libraries\FileUtils;
 use Doctrine\DBAL\Connection;
 
 class AbstractDatabaseTester extends \PHPUnit\Framework\TestCase {
-    private $queries = [
+    private array $queries = [
         ["CREATE TABLE test(pid integer PRIMARY KEY, tcol text NOT NULL)", []],
         ["INSERT INTO test VALUES (?, ?)", [1, 'a']],
         ["INSERT INTO test VALUES (?, ?)", [2, 'b']]
     ];
 
-    private function setupDatabase(AbstractDatabase $database) {
+    private function setupDatabase(AbstractDatabase $database): void {
         if ($database->isConnected()) {
             foreach ($this->queries as $query) {
                 $database->query($query[0], $query[1]);

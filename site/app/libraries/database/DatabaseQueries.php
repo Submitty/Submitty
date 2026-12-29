@@ -873,7 +873,7 @@ SQL;
         }
     }
 
-    private function findChildren($post_id, $thread_id, &$children, $get_deleted = false) {
+    private function findChildren($post_id, $thread_id, &$children, $get_deleted = false): void {
         $query_delete = $get_deleted ? "true" : "deleted = false";
         $this->course_db->query("SELECT id from posts where {$query_delete} and parent_id=?", [$post_id]);
         $row = $this->course_db->rows();
@@ -7172,7 +7172,7 @@ AND gc_id IN (
      * @param Mark $mark         The mark to insert
      * @param int  $component_id The Id of the component this mark belongs to
      */
-    private function createMark(Mark $mark, $component_id) {
+    private function createMark(Mark $mark, $component_id): void {
         $params = [
             $component_id,
             $mark->getPoints(),
@@ -7201,7 +7201,7 @@ AND gc_id IN (
      *
      * @param Mark $mark The mark to update
      */
-    private function updateMark(Mark $mark) {
+    private function updateMark(Mark $mark): void {
         $params = [
             $mark->getComponent()->getId(),
             $mark->getPoints(),
@@ -7229,7 +7229,7 @@ AND gc_id IN (
      *
      * @param Mark[] $marks An array of marks to delete
      */
-    private function deleteMarks(array $marks) {
+    private function deleteMarks(array $marks): void {
         if (count($marks) === 0) {
             return;
         }
@@ -7253,7 +7253,7 @@ AND gc_id IN (
      *
      * @param Component $component The component to insert
      */
-    private function createComponent(Component $component) {
+    private function createComponent(Component $component): void {
         $params = [
             $component->getGradeable()->getId(),
             $component->getTitle(),
@@ -7300,7 +7300,7 @@ AND gc_id IN (
      *  it in the database as necessary.  Note: the component must
      *  already exist in the database to add new marks
      */
-    private function updateComponentMarks(Component $component) {
+    private function updateComponentMarks(Component $component): void {
 
         // sort marks by order
         $marks = $component->getMarks();
@@ -7337,7 +7337,7 @@ AND gc_id IN (
      *
      * @param Component $component The component to update
      */
-    private function updateComponent(Component $component) {
+    private function updateComponent(Component $component): void {
         if ($component->isModified()) {
             $params = [
                 $component->getTitle(),
@@ -7381,7 +7381,7 @@ AND gc_id IN (
      * Deletes an array of components from the database and any
      *  data associated with them
      */
-    private function deleteComponents(array $components) {
+    private function deleteComponents(array $components): void {
         if (count($components) === 0) {
             return;
         }
@@ -7581,7 +7581,7 @@ AND gc_id IN (
      *  it in the database as necessary.  It also reloads the marks/components
      *  if any were added
      */
-    private function updateGradeableComponents(\app\models\gradeable\Gradeable $gradeable) {
+    private function updateGradeableComponents(\app\models\gradeable\Gradeable $gradeable): void {
 
         // sort components by order
         $components = $gradeable->getComponents();
@@ -7858,7 +7858,7 @@ AND gc_id IN (
      *
      * @param int[]           $mark_ids
      */
-    private function deleteGradedComponentMarks(GradedComponent $graded_component, $mark_ids) {
+    private function deleteGradedComponentMarks(GradedComponent $graded_component, $mark_ids): void {
         if ($mark_ids === null || count($mark_ids) === 0) {
             return;
         }
@@ -7884,7 +7884,7 @@ AND gc_id IN (
      *
      * @param int[]           $mark_ids
      */
-    private function createGradedComponentMarks(GradedComponent $graded_component, $mark_ids) {
+    private function createGradedComponentMarks(GradedComponent $graded_component, $mark_ids): void {
         if (count($mark_ids) === 0) {
             return;
         }
@@ -7912,7 +7912,7 @@ AND gc_id IN (
     /**
      * Creates a new graded component in the database
      */
-    private function createGradedComponent(GradedComponent $graded_component) {
+    private function createGradedComponent(GradedComponent $graded_component): void {
         $param = [
             $graded_component->getComponentId(),
             $graded_component->getTaGradedGradeable()->getId(),
@@ -7942,7 +7942,7 @@ AND gc_id IN (
     /**
      * Updates an existing graded component in the database
      */
-    private function updateGradedComponent(GradedComponent $graded_component) {
+    private function updateGradedComponent(GradedComponent $graded_component): void {
         if ($graded_component->isModified()) {
             if (!$graded_component->getComponent()->isPeerComponent()) {
                 $params = [
@@ -7992,7 +7992,7 @@ AND gc_id IN (
     /**
      * Deletes a GradedComponent from the database
      */
-    private function deleteGradedComponent(GradedComponent $graded_component) {
+    private function deleteGradedComponent(GradedComponent $graded_component): void {
         // Only the db marks need to be deleted since the others haven't been applied to the database
         $this->deleteGradedComponentMarks($graded_component, $graded_component->getDbMarkIds());
 
@@ -8005,13 +8005,13 @@ AND gc_id IN (
         $this->course_db->query($query, $params);
     }
 
-    private function updateOverallComments(TaGradedGradeable $ta_graded_gradeable) {
+    private function updateOverallComments(TaGradedGradeable $ta_graded_gradeable): void {
         foreach ($ta_graded_gradeable->getOverallComments() as $user_id => $comment) {
             $this->updateOverallComment($ta_graded_gradeable, $comment, $user_id);
         }
     }
 
-    private function updateOverallComment(TaGradedGradeable $ta_graded_gradeable, $comment, $grader_id) {
+    private function updateOverallComment(TaGradedGradeable $ta_graded_gradeable, $comment, $grader_id): void {
         $g_id = $ta_graded_gradeable->getGradedGradeable()->getGradeable()->getId();
         if ($comment === "") {
             $this->deleteOverallComment($g_id, $grader_id, $ta_graded_gradeable->getGradedGradeable()->getSubmitter()->getId());
@@ -8062,7 +8062,7 @@ AND gc_id IN (
     /**
      * Update/create the components/marks for a gradeable.
      */
-    private function updateGradedComponents(TaGradedGradeable $ta_graded_gradeable) {
+    private function updateGradedComponents(TaGradedGradeable $ta_graded_gradeable): void {
         // iterate through graded components and see if any need updating/creating
         foreach ($ta_graded_gradeable->getGradedComponentContainers() as $container) {
             foreach ($container->getGradedComponents() as $component_grade) {
@@ -8093,7 +8093,7 @@ AND gc_id IN (
     /**
      * Creates a new Ta Grade in the database along with its graded components/marks
      */
-    private function createTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
+    private function createTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable): void {
         $submitter_id = $ta_graded_gradeable->getGradedGradeable()->getSubmitter()->getId();
         $is_team = $ta_graded_gradeable->getGradedGradeable()->getSubmitter()->isTeam();
         $params = [
@@ -8124,7 +8124,7 @@ AND gc_id IN (
     /**
      * Updates an existing Ta Grade in the database along with its graded components/marks
      */
-    private function updateTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable) {
+    private function updateTaGradedGradeable(TaGradedGradeable $ta_graded_gradeable): void {
         // If the grade has been modified, then update its properties
         if ($ta_graded_gradeable->isModified()) {
             $params = [

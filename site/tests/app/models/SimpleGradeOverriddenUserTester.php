@@ -11,11 +11,11 @@ class SimpleGradeOverriddenUserTester extends \PHPUnit\Framework\TestCase {
     /*
      * @var Core
      */
-    private $core;
+    private Core $core;
     /*
     * @var array
     */
-    private $userDetails;
+    private array $userDetails;
 
 
     public function setUp(): void {

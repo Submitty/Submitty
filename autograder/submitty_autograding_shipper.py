@@ -631,7 +631,7 @@ def unpack_job(
         # TODO: make packer_unpacker.unpack_grading_results_zip more robust
         # to partial grading/failures.
         could_unpack = packer_unpacker.unpack_grading_results_zip(
-            config, which_machine, which_untrusted, local_results_zip
+            config, which_machine, which_untrusted, local_results_zip, obj
         )
         # If we couldn't unpack the returned job, we consider it to be a failure.
         if not could_unpack:
@@ -943,14 +943,22 @@ def checkout_vcs_repo(config, my_file):
 
         # -----------------------------------------------------------
         # First see if the course-specified branch exists
-        ls_branch_command = ["/usr/bin/git", "ls-remote", "--exit-code", vcs_path, which_branch]
+        # "--" keeps git from reading the repository as an option
+        ls_branch_command = [
+            "/usr/bin/git",
+            "ls-remote",
+            "--exit-code",
+            "--",
+            vcs_path,
+            which_branch,
+        ]
         try:
             subprocess.check_call(ls_branch_command)
         except subprocess.CalledProcessError:
             # Then try to use the 'main' branch -- the recommended default
             # starting in 2020
             which_branch = "main"
-            ls_branch_command[4] = which_branch
+            ls_branch_command[-1] = which_branch
             try:
                 subprocess.check_call(ls_branch_command)
             except subprocess.CalledProcessError:
@@ -985,15 +993,17 @@ def checkout_vcs_repo(config, my_file):
         #  So we choose this option!  (for now)
         #
 
+        # Options must come before "--", which keeps git from reading the repository as an option
         clone_command = [
             "/usr/bin/git",
             "clone",
-            vcs_path,
-            sub_checkout_path,
             "--depth",
             "1",
             "-b",
             which_branch,
+            "--",
+            vcs_path,
+            sub_checkout_path,
         ]
 
         with open(checkout_log_file, "a") as f:
@@ -1043,6 +1053,10 @@ def checkout_vcs_repo(config, my_file):
                         if vcs_subdirectory[0] == "/":
                             vcs_subdirectory = vcs_subdirectory[1:]
                         file_path = os.path.join(sub_checkout_path, vcs_subdirectory)
+                        # The subdirectory must stay inside the clone.
+                        clone_root = Path(sub_checkout_path).resolve()
+                        if not Path(file_path).resolve().is_relative_to(clone_root):
+                            raise ValueError("The subdirectory is outside of the repository.")
                     else:
                         file_path = sub_checkout_path
 
@@ -1587,7 +1601,7 @@ def try_short_circuit(config: dict, queue_file: str) -> bool:
         results_zip_path = os.path.join(base_dir, "results.zip")
         autograding_utils.zip_my_directory(results_dir, results_zip_path)
         packer_unpacker.unpack_grading_results_zip(
-            config, "(short-circuit)", "(short-circuit)", results_zip_path
+            config, "(short-circuit)", "(short-circuit)", results_zip_path, queue_obj
         )
     except Exception:
         config.logger.log_message(

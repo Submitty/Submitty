@@ -11,7 +11,7 @@ use OneLogin\Saml2\Error;
 use OneLogin\Saml2\ValidationError;
 
 class SamlAuthentication extends AbstractAuthentication {
-    private $auth;
+    private Auth $auth;
     private $valid_usernames = null;
 
     public function __construct(Core $core) {
