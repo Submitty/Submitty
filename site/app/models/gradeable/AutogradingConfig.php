@@ -86,7 +86,7 @@ class AutogradingConfig extends AbstractModel {
     /* Properties if early submission incentive enabled */
     /** @prop
      * @var bool If there is an early submission incentive */
-    private $early_submission_incentive = false;
+    private bool $early_submission_incentive = false;
     /** @prop
      * @var string The message given to describe the early submission */
     protected $early_submission_message = '';
@@ -106,7 +106,7 @@ class AutogradingConfig extends AbstractModel {
     /* Property if load message alert is enabled */
     /** @prop
      * @var bool If there is a message to show on Gradeable load */
-    private $load_gradeable_message_enabled = false;
+    private bool $load_gradeable_message_enabled = false;
     /** @prop
      * @var string The message to show to the user before letting them go to the gradeable */
     protected $load_gradeable_message = '';
@@ -275,7 +275,7 @@ class AutogradingConfig extends AbstractModel {
         return $ret;
     }
 
-    private function setTestCasePoints() {
+    private function setTestCasePoints(): void {
         // Accumulate only the positive points
         foreach ($this->getBaseTestCases() as $testcase) {
             $points = $testcase->getPoints();
@@ -313,7 +313,6 @@ class AutogradingConfig extends AbstractModel {
 
     /**
      * Gets whether a load message should be loaded
-     * @return bool
      */
     public function hasLoadGradeableMessageEnabled($user_id): bool {
         return $this->load_gradeable_message_enabled && (!$this->load_gradeable_message_first_time_only || count($this->core->getQueries()->getGradeableAccessUser($this->gradeable_id, $user_id)) === 0);
@@ -321,7 +320,6 @@ class AutogradingConfig extends AbstractModel {
 
     /**
      * Returns the load message
-     * @return string
      */
     public function getLoadGradeableMessage(): string {
         return $this->load_gradeable_message;
@@ -375,7 +373,6 @@ class AutogradingConfig extends AbstractModel {
 
     /**
      * Gets if there are any user-viewable testcases
-     * @return bool
      */
     public function anyVisibleTestcases($submitter): bool {
         $testcases = $submitter ? $this->getPersonalizedTestcases($submitter) : $this->getAllTestCases();

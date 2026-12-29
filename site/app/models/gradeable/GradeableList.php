@@ -74,7 +74,6 @@ class GradeableList extends AbstractModel {
     /**
      * GradeableList constructor.
      *
-     * @param Core $core
      * @param ?User $user The user to filter gradeables by (null if current user)
      * @param ?array<string, \app\models\gradeable\Gradeable> $gradeables
      * @throws \Exception if a Gradeable failed to load from the database
@@ -252,8 +251,6 @@ class GradeableList extends AbstractModel {
     /**
      * A static function to get the section of a gradeable.
      *
-     * @param Core $core
-     * @param Gradeable $gradeable
      * @return int the section number; or -1 if not categorized
      */
     public static function getGradeableSection(Core $core, Gradeable $gradeable): int {

@@ -462,9 +462,6 @@ class UsersController extends AbstractController {
         $this->core->redirect($return_url);
     }
 
-    /**
-     * @return RedirectResponse
-     */
     #[Route("/courses/{_semester}/{_course}/delete_user", methods: ["POST"])]
     public function deleteUser(): RedirectResponse {
         if (isset($_POST['user_id']) && isset($_POST['displayed_fullname'])) {
@@ -490,9 +487,6 @@ class UsersController extends AbstractController {
         return new RedirectResponse($this->core->buildCourseUrl(['users']));
     }
 
-    /**
-     * @return RedirectResponse
-     */
     #[Route("/courses/{_semester}/{_course}/demote_grader", methods: ["POST"])]
     public function demoteGrader(): RedirectResponse {
         if (isset($_POST['user_id']) && isset($_POST['displayed_fullname'])) {

@@ -73,4 +73,18 @@ class PollUtils {
             "always"
         ];
     }
+
+    /**
+     * Checks that a poll's image path names a file in this course's poll uploads folder.
+     * An imported poll keeps the image path from its file, which can point anywhere.
+     */
+    public static function isImageInCourse(?string $image_path, string $course_path): bool {
+        if ($image_path === null) {
+            return false;
+        }
+        $name = basename($image_path);
+        return dirname($image_path) === FileUtils::joinPaths($course_path, "uploads", "polls")
+            && $name !== "."
+            && $name !== "..";
+    }
 }

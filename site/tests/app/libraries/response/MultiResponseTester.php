@@ -13,8 +13,7 @@ use app\models\Config;
 use PHPUnit\Framework\TestCase;
 
 class MultiResponseTester extends TestCase {
-    /** @var Core */
-    private $core;
+    private Core $core;
 
     public function setUp(): void {
         $this->core = new Core();

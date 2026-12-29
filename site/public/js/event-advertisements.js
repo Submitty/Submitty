@@ -1,4 +1,4 @@
-/* eslint no-undef: "off" */
+/* global imageDataArray */
 
 const eventLS = {
     open: 'bannerOpen',

@@ -108,7 +108,7 @@ class TeamControllerTester extends BaseUnitTest {
         return $gradeable;
     }
 
-    private function createMockTeam() {
+    private function createMockTeam(): void {
         $gradeable = $this->createMockGradeable();
         $this->core->getQueries()->method('getGradeableConfig')->with('test')->willReturn($gradeable);
         $details = [

@@ -17,8 +17,8 @@ class GradingQueueTester extends BaseUnitTest {
     private $path;
     private $queue_path;
     private $grading_path;
-    private $version = 0;
-    private $time = 0;
+    private int $version = 0;
+    private int $time = 0;
 
     // The three constants below control which queue a simulated queue file
     // will be placed in when `createAutogradedVersion()` is called.

@@ -225,8 +225,8 @@ class CourseMaterialsController extends AbstractController {
                     ->findOneBy(['path' => $file_path]);
                 if ($course_material !== null) {
                     if (!$this->core->getUser()->accessGrading()) {
-                        // only add the file if the section of student is allowed and course material is released!
-                        if ($course_material->isSectionAllowed($this->core->getUser()->getRegistrationSection()) && $course_material->getReleaseDate() < $this->core->getDateTimeNow()) {
+                        // only add the file if it's not hidden, the section of student is allowed and course material is released!
+                        if (!$course_material->isHiddenFromStudents() && $course_material->isSectionAllowed($this->core->getUser()->getRegistrationSection()) && $course_material->getReleaseDate() < $this->core->getDateTimeNow()) {
                             $relativePath = substr($file_path, strlen($root_path) + 1);
                             $isFolderEmptyForMe = false;
                             $zip_stream->addFileFromPath($relativePath, $file_path);
@@ -255,9 +255,6 @@ class CourseMaterialsController extends AbstractController {
         $zip_stream->finish();
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/course_materials/release_all", methods: ["POST"])]
     public function setReleaseAll(): JsonResponse {
@@ -276,7 +273,7 @@ class CourseMaterialsController extends AbstractController {
         return JsonResponse::getSuccessResponse();
     }
 
-    private function setFileTimeStamp(CourseMaterial $courseMaterial, array $courseMaterials, \DateTime $dateTime) {
+    private function setFileTimeStamp(CourseMaterial $courseMaterial, array $courseMaterials, \DateTime $dateTime): void {
         if ($courseMaterial->isDir()) {
             foreach ($courseMaterials as $cm) {
                 // Directory-boundary matching to avoid prefix collisions
@@ -329,7 +326,7 @@ class CourseMaterialsController extends AbstractController {
         return JsonResponse::getSuccessResponse("Time successfully set.");
     }
 
-    private function recursiveEditFolder(array $course_materials, CourseMaterial $main_course_material) {
+    private function recursiveEditFolder(array $course_materials, CourseMaterial $main_course_material): void {
         $main_path =  $main_course_material->getPath();
 
         foreach ($course_materials as $course_material) {
@@ -414,6 +411,11 @@ class CourseMaterialsController extends AbstractController {
             }
 
             if ($path !== $new_file_path) {
+                // Older links can have a path that leads to another directory
+                if (!str_starts_with($path, $upload_path . '/') || in_array('..', explode('/', $path), true)) {
+                    return JsonResponse::getErrorResponse("Only files in the course materials folder can be moved");
+                }
+
                 if (!FileUtils::ValidPath($new_file_path)) {
                     return JsonResponse::getErrorResponse("Invalid path or filename");
                 }
@@ -579,6 +581,10 @@ class CourseMaterialsController extends AbstractController {
         }
 
         if (isset($title) && isset($url_url)) {
+            // The title is used as a file name, so it can't lead to another directory
+            if (in_array($title, ['', '.', '..'], true) || str_contains($title, '/')) {
+                return JsonResponse::getErrorResponse("Invalid title");
+            }
             $details['type'][0] = CourseMaterial::LINK;
             $final_path = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "uploads", "course_materials");
             if ($requested_path !== '') {
