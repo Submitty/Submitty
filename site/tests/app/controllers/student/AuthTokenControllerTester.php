@@ -32,7 +32,7 @@ class AuthTokenControllerTester extends BaseUnitTest {
 
         /** @var MockObject & EntityManager $em */
         $em = $core->getSubmittyEntityManager();
-        $em->method('persist')->willReturnCallback(function (VcsAuthToken $token) {
+        $em->method('persist')->willReturnCallback(function (VcsAuthToken $token): void {
             $class = new \ReflectionClass($token);
             $prop = $class->getProperty('id');
             $prop->setAccessible(true);

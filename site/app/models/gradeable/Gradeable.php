@@ -537,7 +537,7 @@ class Gradeable extends AbstractModel {
             $msg = "The given user id is not valid: ";
             array_walk(
                 $bad_rows,
-                function ($val) use (&$msg) {
+                function ($val) use (&$msg): void {
                     $msg .= " {$val}";
                 }
             );
@@ -581,14 +581,14 @@ class Gradeable extends AbstractModel {
         if (!empty($bad_rows) || !empty($self_grade_rows)) {
             if (!empty($bad_rows)) {
                 $bad_row_msg = "The given user id is not valid: ";
-                array_walk($bad_rows, function ($val) use (&$bad_row_msg) {
+                array_walk($bad_rows, function ($val) use (&$bad_row_msg): void {
                     $bad_row_msg .= " {$val}";
                 });
                 $this->core->addErrorMessage($bad_row_msg);
             }
             if (!empty($self_grade_rows)) {
                 $self_grade_msg = "The given users have self gradings: ";
-                array_walk($self_grade_rows, function ($val) use (&$self_grade_msg) {
+                array_walk($self_grade_rows, function ($val) use (&$self_grade_msg): void {
                     $self_grade_msg .= " {$val}";
                 });
                 $this->core->addErrorMessage($self_grade_msg);
@@ -621,7 +621,7 @@ class Gradeable extends AbstractModel {
         }
         if (!empty($bad_input)) {
             $msg = "The given user id is not valid: ";
-            array_walk($bad_input, function ($val) use (&$msg) {
+            array_walk($bad_input, function ($val) use (&$msg): void {
                 $msg .= " {$val}";
             });
             $this->core->addErrorMessage($msg);

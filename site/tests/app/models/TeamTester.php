@@ -78,7 +78,7 @@ class TeamTester extends BaseUnitTest {
         $this->core->getQueries()
             ->expects($this->once())
             ->method('updateTeamAnonId')
-            ->will($this->returnCallback(function ($team_id, $anon_id) use ($team) {
+            ->will($this->returnCallback(function ($team_id, $anon_id) use ($team): void {
                 $this->assertEquals($team->getId(), $team_id);
                 $this->assertEquals(15, strlen($anon_id));
             }));

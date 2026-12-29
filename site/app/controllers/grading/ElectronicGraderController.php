@@ -1511,7 +1511,7 @@ class ElectronicGraderController extends AbstractController {
 
         $csv_file = $_FILES['upload_team']['tmp_name'];
         register_shutdown_function(
-            function () use ($csv_file) {
+            function () use ($csv_file): void {
                 unlink($csv_file);
             }
         );

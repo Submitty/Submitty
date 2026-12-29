@@ -159,7 +159,7 @@ HTML;
             return Utils::isSafeLink($url ?? '') ? ($url ?? '') : '#';
         }));
 
-        $this->twig->addFunction(new \Twig\TwigFunction("add_twig_module_js", function ($name) {
+        $this->twig->addFunction(new \Twig\TwigFunction("add_twig_module_js", function ($name): void {
             $this->addInternalModuleTwigJs($name);
         }));
 

@@ -859,7 +859,7 @@ class UsersController extends AbstractController {
         // Data is confidential, and therefore must be deleted immediately after
         // this process ends, regardless if process completes successfully or not.
         register_shutdown_function(
-            function () use (&$csv_file, &$xlsx_file) {
+            function () use (&$csv_file, &$xlsx_file): void {
                 foreach ([$csv_file, $xlsx_file] as $file) {
                     if (!empty($file) && file_exists($file)) {
                         unlink($file);
@@ -963,7 +963,7 @@ class UsersController extends AbstractController {
         });
 
         //Apply trim() to all data values.
-        array_walk_recursive($user_data, function (&$val) {
+        array_walk_recursive($user_data, function (&$val): void {
             $val = trim($val);
         });
 
@@ -983,7 +983,7 @@ class UsersController extends AbstractController {
          *
          * @param string $action "insert" or "update"
          */
-        $insert_or_update_user_function = function ($action, $user) use (&$semester, &$course, &$return_url) {
+        $insert_or_update_user_function = function ($action, $user) use (&$semester, &$course, &$return_url): void {
             try {
                 switch ($action) {
                     case 'insert':
@@ -1307,7 +1307,7 @@ class UsersController extends AbstractController {
         // $bad_rows will contain rows with errors.  No errors to report when empty.
         if (!empty($bad_row_details)) {
             $msg = "Please correct the following errors :- \n";
-            array_walk($bad_row_details, function ($errors, $row_num) use (&$msg) {
+            array_walk($bad_row_details, function ($errors, $row_num) use (&$msg): void {
                 $msg .= "Invalid " . implode(', ', $errors) . " on row number - " . ($row_num + 1) . " \n";
             });
             // Adding Suggestion for the user tp
