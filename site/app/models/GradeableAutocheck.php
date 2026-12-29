@@ -74,6 +74,18 @@ class GradeableAutocheck extends AbstractModel {
             $this->display_as_sequence_diagram = false;
         }
 
+        // These names are appended to a results or course folder path, so ignore any with a ".." segment, which could
+        // point outside that folder
+        foreach (["actual_file", "expected_file", "difference_file", "image_difference_file"] as $key) {
+            if (
+                isset($details[$key])
+                && (!is_string($details[$key]) || in_array("..", explode("/", $details[$key]), true))
+            ) {
+                unset($details[$key]);
+                $this->core->addErrorMessage("Invalid {$key} in the autograding results.");
+            }
+        }
+
         $actual_file = $expected_file = $expected_string = $difference_file = $image_difference = "";
 
         if (isset($details["actual_file"])) {

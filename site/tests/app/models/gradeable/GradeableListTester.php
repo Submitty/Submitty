@@ -815,7 +815,7 @@ class GradeableListTester extends BaseUnitTest {
         return $core;
     }
 
-    private function mockGetGradeables($core, $gradeables) {
+    private function mockGetGradeables($core, $gradeables): void {
         $mock_queries = $this->createMock(DatabaseQueries::class);
         $mock_queries->method('getGradeableConfigs')->willReturn($gradeables);
         $core->setQueries($mock_queries);

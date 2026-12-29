@@ -193,7 +193,7 @@ class Component extends AbstractModel {
      * Sets the component's gradeable
      * @param Gradeable $gradeable A non-null gradeable
      */
-    private function setGradeable(Gradeable $gradeable) {
+    private function setGradeable(Gradeable $gradeable): void {
         if ($gradeable === null) {
             throw new \InvalidArgumentException('Gradeable Cannot be null!');
         }
@@ -238,7 +238,7 @@ class Component extends AbstractModel {
      *
      * @param array $points A complete array of floats (or nulls) indexed by component point property
      */
-    private function assertPoints(array $points) {
+    private function assertPoints(array $points): void {
         $errors = [];
 
         // Give error messages to all null elements
@@ -376,7 +376,7 @@ class Component extends AbstractModel {
      * @throws \InvalidArgumentException If this component doesn't own the provided mark or
      *          $force is false and the mark has receivers
      */
-    private function deleteMarkInner(Mark $mark, bool $force = false) {
+    private function deleteMarkInner(Mark $mark, bool $force = false): void {
         // Don't delete if the mark has receivers (and we aren't forcing)
         if ($mark->anyReceivers() && !$force) {
             throw new \InvalidArgumentException('Attempt to delete a mark with receivers!');
@@ -423,7 +423,7 @@ class Component extends AbstractModel {
      * Sets the component Id
      * @param int $id Must be a non-negative integer
      */
-    private function setIdInternal($id) {
+    private function setIdInternal($id): void {
         if ((is_int($id) || ctype_digit($id)) && intval($id) >= 0) {
             $this->id = intval($id);
         }

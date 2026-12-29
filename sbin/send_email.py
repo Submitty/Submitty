@@ -10,6 +10,7 @@ properly formatting/sending an email programmatically.
 import smtplib
 import json
 import os
+import re
 import datetime
 from sqlalchemy import create_engine, MetaData, Table, bindparam, text, update
 import sys
@@ -226,8 +227,9 @@ def construct_mail_string(send_to, subject, body):
     ]
 
     msg = ""
-    for header in headers:
-        msg += "{}: {}\n".format(*header)
+    for name, value in headers:
+        # A line break in a value would start a new header or the body, so keep it on one line
+        msg += "{}: {}\n".format(name, re.sub(r"[\r\n]+", " ", str(value)))
 
     msg += "\n\n{}\n\n".format(body)
     return msg

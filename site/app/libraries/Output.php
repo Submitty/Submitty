@@ -28,44 +28,43 @@ use Ds\Set;
  */
 
 class Output {
-    /** @var bool */
-    private $render = true;
+    private bool $render = true;
 
     /** @var bool Should we  */
-    private $buffer_output = true;
+    private bool $buffer_output = true;
 
     private $output_buffer = "";
-    private $breadcrumbs = [];
+    /** @var Breadcrumb[] */
+    private array $breadcrumbs = [];
     private $page_name = "";
-    private $loaded_views = [];
+    /** @var array<string, mixed> */
+    private array $loaded_views = [];
 
     /** @var Set<array{string,string}> */
-    private $audio;
+    private ?Set $audio = null;
     /** @var Set<string> */
-    private $css;
+    private ?Set $css = null;
     /** @var Set<string> */
-    private $js;
+    private ?Set $js = null;
     /** @var Set<string> */
-    private $module_js;
+    private ?Set $module_js = null;
     /** @var String */
     private $manifest_json = "";
     /** @var String */
     private $service_worker = "";
 
-    private $use_header = true;
-    private $use_footer = true;
-    private $use_mobile_viewport = false;
+    private bool $use_header = true;
+    private bool $use_footer = true;
+    private bool $use_mobile_viewport = false;
 
-    private $content_only = false;
+    private bool $content_only = false;
 
     private $start_time;
 
-    /** @var \Twig\Environment $twig */
-    private $twig = null;
+    private ?\Twig\Environment $twig = null;
     /** @var \Twig\Loader\LoaderInterface $twig */
-    private $twig_loader = null;
-    /** @var GlobalController $controller */
-    private $controller;
+    private ?\Twig\Loader\FilesystemLoader $twig_loader = null;
+    private ?GlobalController $controller = null;
 
     /**
      * @var Core
