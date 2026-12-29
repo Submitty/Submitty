@@ -78,6 +78,7 @@ class SimpleGraderController extends AbstractController {
         //Are you currently showing all
         $show_all = ($view === 'all' || $grading_count === 0) && $can_show_all;
         //Should the button be shown
+        
         $show_all_sections_button = $can_show_all;
 
         //Checks to see if the Grader has access to all users in the course,
@@ -93,11 +94,19 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
+        if (!$this->core->getUser()->accessFullGrading()) {
+            $students = array_values(array_filter(
+                $students,
+                static fn(User $user) => $user->getRegistration_type() !== "withdrawn"
+            ));
+        }
         $student_ids = array_map(function (User $user) {
             return $user->getId();
         }, $students);
 
         $student_full = Utils::getAutoFillData($students);
+
+        
 
         if ($gradeable->isGradeByRegistration()) {
             $section_key = "registration_section";
@@ -118,6 +127,18 @@ class SimpleGraderController extends AbstractController {
         }
 
         $rows = $this->core->getQueries()->getGradedGradeables([$gradeable], $student_ids, null, [$section_key, $sort_key, "u.user_id"]);
+        if (!$this->core->getUser()->accessFullGrading()) {
+            $rows = array_values(array_filter(
+                iterator_to_array($rows, false),
+                static function ($row) {
+                    $submitter = $row->getSubmitter();
+                    if ($submitter === null || $submitter->isTeam()) {
+                        return true;
+                    }
+                    return $submitter->getUser()->getRegistration_type() !== "withdrawn";
+                }
+            ));
+        }
         return new WebResponse(
             ['grading', 'SimpleGrader'],
             'simpleDisplay',
