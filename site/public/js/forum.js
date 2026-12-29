@@ -1513,7 +1513,7 @@ function addNewCategory(newCategory, visibleDate) {
             displaySuccessMessage(`Successfully created category ${escapeSpecialChars(newCategory)}.`);
             // Create new item in #ui-category-list using dummy category
             const category_id = json['data']['new_id'];
-            const category_color_code = '#000080';
+            const category_color_code = 'RED';
             const category_desc = escapeSpecialChars(newCategory);
             const newelement = $($('#ui-category-template li')[0]).clone(true);
             newelement.attr('id', `categorylistitem-${category_id}`);
