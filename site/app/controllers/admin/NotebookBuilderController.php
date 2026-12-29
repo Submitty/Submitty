@@ -3,6 +3,7 @@
 namespace app\controllers\admin;
 
 use app\controllers\AbstractController;
+use app\exceptions\FileWriteException;
 use app\libraries\CodeMirrorUtils;
 use app\libraries\FileUtils;
 use app\libraries\response\JsonResponse;
@@ -47,7 +48,13 @@ class NotebookBuilderController extends AbstractController {
         // If mode is new then generate a new config directory and place a default config.json inside of it
         if ($mode === 'new') {
             $autograding_config_controller = new AutogradingConfigController($this->core);
-            $config_dir = $autograding_config_controller->createConfigDirectory();
+            try {
+                $config_dir = $autograding_config_controller->createConfigDirectory();
+            }
+            catch (FileWriteException $e) {
+                $this->core->addErrorMessage('Could not create a directory for the notebook.');
+                return new RedirectResponse($failure_url);
+            }
 
             $user = $this->core->getUser()->getId();
             // Verify new directory was created
