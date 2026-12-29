@@ -220,4 +220,33 @@ class DockerUITester extends BaseUnitTest {
         $this->assertEquals('50.56%', $info->disk_usage);
         $this->assertEquals('0.0278, 0.03, 0.025', $info->load);
     }
+
+    public function testShortLogsWithTrailingWhitespace(): void {
+        $cases = [
+            ['', ''],
+            ["[Last ran on: 2024-06-13 00:00:49]\n\n", "[Last ran on: 2025-01-13T21:00:01.328600]\n\n\n\n\n"],
+            [str_repeat("\n ", 30), str_repeat("\n ", 30)],
+            [str_repeat('a', 35) . "\n", str_repeat('a', 45) . "\n"],
+            [str_repeat('a', 36), str_repeat('a', 46)],
+        ];
+
+        $docker_path = FileUtils::joinPaths($this->tmp_dir, "logs", "docker", "20261227.txt");
+        $sysinfo_path = FileUtils::joinPaths($this->tmp_dir, "logs", "sysinfo", "20261227.txt");
+        $payload = [
+            "autograding_containers" => json_decode($this::getAutogradingContainersJson(), true),
+            "autograding_workers" => json_decode($this::getAutogradingWorkersJson(), true),
+            "image_owners" => [],
+        ];
+
+        foreach ($cases as [$docker_content, $sysinfo_content]) {
+            FileUtils::writeFile($docker_path, $docker_content);
+            FileUtils::writeFile($sysinfo_path, $sysinfo_content);
+
+            $docker_ui = new DockerUI($this->core, $payload);
+
+            $this->assertSame('Unknown', $docker_ui->getLastRan());
+            $this->assertSame('Unknown', $docker_ui->getSysinfoLastUpdated());
+            $this->assertSame([], $docker_ui->getErrorLogs());
+        }
+    }
 }
