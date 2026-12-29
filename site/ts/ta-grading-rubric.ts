@@ -2462,6 +2462,7 @@ export async function onToggleEditMode() {
         return;
     }
 
+    const previousEditMode = EDIT_MODE_ENABLED;
     setComponentInProgress(reopen_component_id);
     try {
         try {
@@ -2481,6 +2482,8 @@ export async function onToggleEditMode() {
         }
     }
     catch (err) {
+        EDIT_MODE_ENABLED = previousEditMode;
+        $('#edit-mode-enabled').prop('checked', previousEditMode);
         console.error(err);
         alert(`Error reloading component! ${getGradingErrorMessage(err)}`);
     }
@@ -2850,14 +2853,14 @@ async function reloadGradingComponent(component_id: number, editable = false, sh
     const gradeable_id = getGradeableId();
     void ajaxGetGradedGradeable(gradeable_id, getAnonId(), false);
     const component = await ajaxGetComponentRubric(gradeable_id, component_id);
-    // Set the global mark list data for this component for conflict resolution
+    const graded_component = await ajaxGetGradedComponent(gradeable_id, component_id, getAnonId());
+    await injectGradingComponent(component, graded_component!, editable, showMarkList);
+    // Only replace the comparison baselines once the new component is rendered.
     OLD_MARK_LIST[component_id] = component.marks;
     COMPONENT_RUBRIC_LIST[component_id] = component;
-    const graded_component = await ajaxGetGradedComponent(gradeable_id, component_id, getAnonId());
     // Set the global graded component list data for this component to detect changes
     window.OLD_GRADED_COMPONENT_LIST[component_id] = graded_component!;
     GRADED_COMPONENTS_LIST[component_id] = graded_component;
-    return await injectGradingComponent(component, graded_component!, editable, showMarkList);
 }
 
 /**
@@ -3075,8 +3078,7 @@ async function openComponentGrading(component_id: number) {
             url: buildCourseUrl(['gradeable', getGradeableId(), 'grading', 'graded_gradeable', 'open_component']),
         }) as typeof response;
         if (response.status !== 'success') {
-            console.error(`Something went wrong fetching the gradeable rubric: ${response.message}`);
-            return;
+            throw new Error(response.message || 'Unable to open the grading component.');
         }
         for (const component of Object.keys(ACTIVE_GRADERS_LIST)) {
             ACTIVE_GRADERS_LIST[component] = response.data.active_graders[component]?.map((_: string, index: number) => {
@@ -3192,14 +3194,20 @@ function scrollToPage(page_num: number) {
  */
 async function openComponent(component_id: number) {
     setComponentInProgress(component_id);
-    // Achieve polymorphism in the interface using this `isInstructorEditEnabled` flag
-    if (isInstructorEditEnabled()) {
-        await openComponentInstructorEdit(component_id);
+    try {
+        // Achieve polymorphism in the interface using this `isInstructorEditEnabled` flag
+        if (isInstructorEditEnabled()) {
+            await openComponentInstructorEdit(component_id);
+        }
+        else {
+            await openComponentGrading(component_id);
+        }
+        resizeNoScrollTextareas();
     }
-    else {
-        await openComponentGrading(component_id);
+    catch (err) {
+        setComponentInProgress(component_id, false);
+        throw err;
     }
-    resizeNoScrollTextareas();
 }
 
 /**
@@ -3431,7 +3439,7 @@ async function saveMarkList(component_id: number) {
     const conflictMarks: MarkConflicts = {};
 
     // For each DOM mark, try to save it
-    await Promise.all(domMarkList.map(async (domMark) => {
+    const results = await Promise.allSettled(domMarkList.map(async (domMark) => {
         const serverMark = getMarkFromMarkArray(serverMarkList, domMark.id);
         const oldServerMark = getMarkFromMarkArray(oldServerMarkList, domMark.id);
         const success = await tryResolveMarkSave(gradeable_id, component_id, domMark, serverMark, oldServerMark);
@@ -3445,6 +3453,11 @@ async function saveMarkList(component_id: number) {
             };
         }
     }));
+    // Wait for all in-flight mark saves before allowing a retry.
+    const failedSave = results.find((result) => result.status === 'rejected');
+    if (failedSave?.status === 'rejected') {
+        throw failedSave.reason;
+    }
     // If conflicts, open the popup
     if (Object.keys(conflictMarks).length !== 0) {
         await openMarkConflictPopup(component_id, conflictMarks);
@@ -3531,8 +3544,17 @@ async function tryResolveMarkSave(gradeable_id: string, component_id: number, do
             // The mark never existed and isn't deleted, so its new
             try {
                 const data = await ajaxAddNewMark(gradeable_id, component_id, domMark.title!, domMark.points, domMark.publish);
-                // Success, then resolve true
-                domMark.id = data.mark_id;
+                // Preserve the server identity even if a later mark save or close fails.
+                const oldId = domMark.id;
+                const newId = data.mark_id;
+                const markElement = getMarkJQuery(oldId);
+                markElement.attr({ 'id': `mark-${newId}`, 'data-mark_id': newId });
+                markElement.find(`[data-mark_id="${oldId}"]`).attr('data-mark_id', newId);
+                markElement.find(`#mark-editor-${oldId}`).attr('id', `mark-editor-${newId}`);
+                markElement.find(`#show_all_marks_${oldId}`).attr('id', `show_all_marks_${newId}`);
+                markElement.find(`label[for="show_all_marks_${oldId}"]`).attr('for', `show_all_marks_${newId}`);
+                domMark.id = newId;
+                OLD_MARK_LIST[component_id].push({ ...domMark });
                 return true;
             }
             catch (err) {

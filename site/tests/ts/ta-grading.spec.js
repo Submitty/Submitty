@@ -1,6 +1,6 @@
 import { registerKeyHandler } from '../../ts/ta-grading-keymap';
 import '../../ts/ta-grading';
-import { closeComponent, onToggleEditMode } from '../../ts/ta-grading-rubric';
+import { closeComponent, onToggleEditMode, toggleComponent } from '../../ts/ta-grading-rubric';
 
 jest.mock('../../ts/ta-grading-keymap', () => ({
     registerKeyHandler: jest.fn(),
@@ -41,6 +41,7 @@ beforeEach(() => {
     window.Cookies = { get: jest.fn(), set: jest.fn() };
     window.buildCourseUrl = (parts) => parts.join('/');
     window.renderGradingComponent = jest.fn();
+    window.resizeNoScrollTextareas = jest.fn();
     jest.spyOn(window, 'alert').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
     window.OLD_GRADED_COMPONENT_LIST = {};
@@ -74,7 +75,9 @@ async function setupOpenRubric(openComponent, saveResult, closeResult = { status
     await window.reloadGradingRubric('hw1', 'anonymous-a');
     // jsdom has no layout, so tell jQuery which component is visible.
     const openTable = document.querySelector(`#component-${openComponent} .ta-rubric-table`);
-    Object.defineProperty(openTable, 'offsetWidth', { value: 1 });
+    if (openTable) {
+        Object.defineProperty(openTable, 'offsetWidth', { value: 1 });
+    }
 
     return ajax;
 }
@@ -153,4 +156,119 @@ test('keyboard navigation stops when closing the current component fails', async
     expect(window.alert).toHaveBeenCalledWith('Error opening/closing component! Unable to close component');
     expect(ajax.mock.calls.map(([request]) => request.url)).not.toContain('gradeable/hw1/grading/graded_gradeable/open_component');
     expect(document.querySelector('#component-1 .mark-selected')).not.toBeNull();
+});
+
+test('failed reload restores the previous edit mode and leaves the component open', async () => {
+    const ajax = await setupOpenRubric(1, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    ajax.mockImplementation((request) => {
+        if (request.url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'fail', message: 'Unable to reload component' });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+
+    expect(window.alert).toHaveBeenCalledWith('Error reloading component! Unable to reload component');
+    expect(checkbox.checked).toBe(false);
+    expect(checkbox.disabled).toBe(false);
+    expect(document.querySelector('#component-1 .mark-selected')).not.toBeNull();
+    expect(document.querySelector('#component-1 .save-tools-in-progress').style.display).toBe('none');
+    // A subsequent save must still read grade-mode fields, not edit-mode inputs.
+    await closeComponent(1, true, true);
+    expect(ajax.mock.calls.map(([request]) => request.url)).not.toContain('gradeable/hw1/components/marks/save_order');
+});
+
+test('keyboard navigation reports an open rejection without scrolling or leaving a spinner', async () => {
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    ajax.mockImplementation((request) => {
+        if (request.url.endsWith('/open_component')) {
+            return Promise.resolve({ status: 'fail', message: 'Unable to open component' });
+        }
+        return originalAjax(request);
+    });
+    const target = document.querySelector('#component-1');
+    target.scrollIntoView = jest.fn();
+    const handler = registerKeyHandler.mock.calls.find(([entry]) => entry.code === 'ArrowDown')[1];
+    handler({ preventDefault: jest.fn() });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(window.alert).toHaveBeenCalledWith('Error opening/closing component! Unable to open component');
+    expect(target.scrollIntoView).not.toHaveBeenCalled();
+    expect(target.querySelector('.save-tools-in-progress').style.display).toBe('none');
+    expect(window.renderGradingComponent).not.toHaveBeenCalled();
+});
+
+test('retrying a failed close does not add an already-saved rubric mark again', async () => {
+    const ajax = await setupOpenRubric(null, () => Promise.resolve({ status: 'success', data: {} }));
+    const originalAjax = ajax.getMockImplementation();
+    const savedMarks = [];
+    let failClose = true;
+    ajax.mockImplementation((request) => {
+        const { url } = request;
+        if (url.endsWith('/open_component') || url.endsWith('/close_component')) {
+            if (url.endsWith('/close_component') && failClose) {
+                return Promise.resolve({ status: 'fail', message: 'Unable to close component' });
+            }
+            return Promise.resolve({ status: 'success', data: { active_graders: {}, active_graders_timestamps: {} } });
+        }
+        if (url.includes('/components?')) {
+            return Promise.resolve({ status: 'success', data: { ...component(1), marks: savedMarks.map((mark) => ({ ...mark })) } });
+        }
+        if (url.includes('/graded_component?')) {
+            return Promise.resolve({ status: 'success', data: null });
+        }
+        if (url.endsWith('/marks/add')) {
+            savedMarks.push({ id: 21, title: request.data.title, points: request.data.points, publish: request.data.publish });
+            return Promise.resolve({ status: 'success', data: { mark_id: 21 } });
+        }
+        if (url.endsWith('/marks/save_order')) {
+            return Promise.resolve({ status: 'success', data: {} });
+        }
+        return originalAjax(request);
+    });
+    const checkbox = document.querySelector('#edit-mode-enabled');
+    checkbox.checked = true;
+    await onToggleEditMode();
+    const markup = $(rubricMarkup(1)).find('#component-1');
+    markup.find('.ta-rubric-table').html(`
+        <div id="mark--1" class="mark-container" data-mark_id="-1">
+            <span data-mark_id="-1"></span>
+            <input type="number" value="2" id="mark-editor--1">
+            <textarea>New feedback</textarea>
+            <div class="mark-publish-container">
+                <label for="show_all_marks_-1">Publish</label>
+                <input type="checkbox" id="show_all_marks_-1">
+            </div>
+        </div>`);
+    // The legacy rubric renderer supplies sortable edit-mode markup.
+    $.fn.sortable = jest.fn().mockReturnThis();
+    $.fn.disableSelection = jest.fn().mockReturnThis();
+    window.renderGradingComponent.mockResolvedValue(markup[0].outerHTML);
+    try {
+        await toggleComponent(1, false, true);
+        Object.defineProperty(document.querySelector('#component-1 .ta-rubric-table'), 'offsetWidth', { value: 1 });
+        await expect(closeComponent(1, true, true)).rejects.toThrow('Unable to close component');
+        expect(document.querySelector('#mark--1')).toBeNull();
+        expect(document.querySelector('#mark-21').dataset.mark_id).toBe('21');
+        expect(document.querySelector('#mark-21 span').dataset.mark_id).toBe('21');
+        expect(document.querySelector('#mark-editor-21')).not.toBeNull();
+        expect(document.querySelector('label[for="show_all_marks_21"]')).not.toBeNull();
+        failClose = false;
+        window.renderGradingComponent.mockResolvedValue('<div></div>');
+        await closeComponent(1, true, true);
+        expect(savedMarks).toHaveLength(1);
+        const orderCalls = ajax.mock.calls.filter(([request]) => request.url.endsWith('/marks/save_order'));
+        expect(orderCalls).toHaveLength(2);
+        expect(orderCalls.map(([request]) => JSON.parse(request.data.order))).toEqual([{ 21: 0 }, { 21: 0 }]);
+    }
+    finally {
+        checkbox.checked = false;
+        await onToggleEditMode();
+        delete $.fn.sortable;
+        delete $.fn.disableSelection;
+    }
 });
