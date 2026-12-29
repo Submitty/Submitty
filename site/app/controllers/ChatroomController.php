@@ -58,7 +58,7 @@ class ChatroomController extends AbstractController {
             $client = new Client($this->core);
             $client->json_send($msg_array);
         }
-        catch (WebSocket\ConnectionException $e) {
+        catch (WebSocket\ConnectionException) {
             $this->core->addNoticeMessage("WebSocket Server is down, page won't load dynamically.");
         }
     }

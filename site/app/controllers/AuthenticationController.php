@@ -261,7 +261,7 @@ class AuthenticationController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($_POST['gradeable_id']);
         }
-        catch (\InvalidArgumentException $exc) {
+        catch (\InvalidArgumentException) {
             $gradeable = null;
         }
 

@@ -396,7 +396,7 @@ class HomePageController extends AbstractController {
                 );
             }
         }
-        catch (\Exception $e) {
+        catch (\Exception) {
             $error = "Server error.";
             $this->core->addErrorMessage($error);
             return new MultiResponse(

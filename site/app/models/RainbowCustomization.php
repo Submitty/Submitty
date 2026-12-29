@@ -78,7 +78,7 @@ class RainbowCustomization extends AbstractModel {
         try {
             $this->RCJSON->loadFromJsonFile();
         }
-        catch (\Exception $e) {
+        catch (\Exception) {
             $this->RCJSON = null;
         }
     }

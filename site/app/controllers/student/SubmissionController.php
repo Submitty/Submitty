@@ -72,7 +72,7 @@ class SubmissionController extends AbstractController {
             }
             return null;
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             return null;
         }
     }
@@ -1428,7 +1428,7 @@ class SubmissionController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             return JsonResponse::getFailResponse('Gradeable does not exist');
         }
 

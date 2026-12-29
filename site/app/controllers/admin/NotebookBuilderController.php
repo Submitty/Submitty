@@ -39,7 +39,7 @@ class NotebookBuilderController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($g_id);
         }
-        catch (\Exception $exception) {
+        catch (\Exception) {
             $this->core->addErrorMessage('Invalid Gradeable ID.');
             return new RedirectResponse($this->core->buildUrl());
         }
@@ -230,7 +230,7 @@ class NotebookBuilderController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($g_id);
         }
-        catch (\Exception $exception) {
+        catch (\Exception) {
             return 'Invalid Gradeable ID.';
         }
 

@@ -481,7 +481,7 @@ class TaGradedGradeable extends AbstractModel {
             try {
                 $this->user_viewed_date = DateUtils::parseDateTime($user_viewed_date, $this->core->getConfig()->getTimezone());
             }
-            catch (\Exception $e) {
+            catch (\Exception) {
                 throw new \InvalidArgumentException('Invalid date string format');
             }
         }

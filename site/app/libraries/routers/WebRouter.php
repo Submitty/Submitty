@@ -220,7 +220,7 @@ class WebRouter {
                 );
             }
         }
-        catch (ResourceNotFoundException | MethodNotAllowedException $e) {
+        catch (ResourceNotFoundException | MethodNotAllowedException) {
             // Redirect to login page or home page
             if (!$logged_in) {
                 return MultiResponse::RedirectOnlyResponse(

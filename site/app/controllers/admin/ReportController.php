@@ -747,7 +747,7 @@ class ReportController extends AbstractController {
                 $customization->processForm($_POST['json_string']);
                 return JsonResponse::getSuccessResponse();
             }
-            catch (\Exception $e) {
+            catch (\Exception) {
                 $msg = 'Error processing form';
             }
         }
@@ -1067,7 +1067,7 @@ class ReportController extends AbstractController {
         try {
             $failure_detected = FileUtils::areWordsInFile($debug_output_path, ['Exception', 'Aborted', 'failed']);
         }
-        catch (\Exception $e) {
+        catch (\Exception) {
             $failure_detected = true;
         }
 
