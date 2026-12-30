@@ -50,9 +50,6 @@ class DisplayImage extends AbstractModel {
      * Determines the path to the display image based on the display image state.  Also tests to ensure the image
      * is readable at instantiation time.
      *
-     * @param Core $core
-     * @param string $user_id
-     * @param string $display_image_state
      * @throws BadArgumentException An illegal display_image_state was passed in
      * @throws FileReadException Unable to read the file at the selected location for whatever reason
      * @throws \ImagickException
@@ -166,7 +163,7 @@ class DisplayImage extends AbstractModel {
      * @param string $tmp_file_path Path to the temporary location of the file to work with.  This may be the temporary
      *                              path in the $_FILES array or the location of a file after unzipping a zip archive
      * @param string $folder The folder to save to, for example 'system_images' or 'user_images'
-     * @throws BadArgumentException $folder is not a member of self::LEGAL_FOLDERS
+     * @throws BadArgumentException $folder is not a member of self::LEGAL_FOLDERS, or the file is not an allowed image
      * @throws FileWriteException Unable to write to the image directory
      * @throws \ImagickException
      */
@@ -174,6 +171,14 @@ class DisplayImage extends AbstractModel {
         // Validate folder
         if (!in_array($folder, self::LEGAL_FOLDERS)) {
             throw new BadArgumentException('The $folder parameter must be a member of DisplayImage::LEGAL_FOLDERS.');
+        }
+
+        // Imagick picks the format from the file's contents and extension, so check both before opening it
+        if (
+            !FileUtils::isValidImage($tmp_file_path)
+            || !in_array(strtolower($image_extension), FileUtils::ALLOWED_IMAGE_TYPES, true)
+        ) {
+            throw new BadArgumentException('The file is not a valid image file.');
         }
 
         // Generate the path to the folder where this image should be saved

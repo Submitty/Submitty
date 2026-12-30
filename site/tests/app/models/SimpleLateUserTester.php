@@ -13,11 +13,11 @@ class SimpleLateUserTester extends \PHPUnit\Framework\TestCase {
     /*
      * @var Core
      */
-    private $core;
+    private Core $core;
     /*
     * @var array
     */
-    private $userDetails;
+    private ?array $userDetails = null;
 
     public function setUp(): void {
         $this->core = new Core();

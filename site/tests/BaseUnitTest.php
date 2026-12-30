@@ -187,8 +187,6 @@ class BaseUnitTest extends \PHPUnit\Framework\TestCase {
      *
      * @noinspection PhpDocMissingThrowsInspection
      *
-     * @param string $class
-     *
      * @return \PHPUnit\Framework\MockObject\MockObject
      */
     public function createMockModel(string $class) {

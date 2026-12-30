@@ -39,23 +39,14 @@ class VcsAuthToken {
         $this->expiration = $expiration;
     }
 
-    /**
-     * @return int
-     */
     public function getId(): int {
         return $this->id;
     }
 
-    /**
-     * @return string
-     */
     public function getName(): string {
         return $this->name;
     }
 
-    /**
-     * @return string
-     */
     public function getToken(): string {
         return $this->token;
     }
@@ -67,9 +58,6 @@ class VcsAuthToken {
         return $this->expiration;
     }
 
-    /**
-     * @return string
-     */
     public function getUserId(): string {
         return $this->user_id;
     }

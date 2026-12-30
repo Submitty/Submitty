@@ -474,7 +474,6 @@ class AdminGradeableController extends AbstractController {
     /**
      * Returns a JSON array to recreate the gradeable using
      * the 'uploadGradeable' function.
-     * @param Gradeable $gradeable
      * @return array{
      *     title: string|mixed,
      *     type: string|mixed,
@@ -638,7 +637,7 @@ class AdminGradeableController extends AbstractController {
     }
 
     //view the page with pulled data from the gradeable to be edited
-    private function editPage(Gradeable $gradeable, $semester, $course, $nav_tab = 0) {
+    private function editPage(Gradeable $gradeable, $semester, $course, $nav_tab = 0): void {
         $this->core->getOutput()->addBreadcrumb('Edit Gradeable');
         // Serialize the components for numeric/checkpoint rubrics
         $gradeable_components_enc = array_map(function (Component $c) {
@@ -966,7 +965,7 @@ class AdminGradeableController extends AbstractController {
     /**
      * TODO: This was extracted from the rubric saving code for electronic files
      */
-    private function shufflePeerGrading(Gradeable $gradeable) {
+    private function shufflePeerGrading(Gradeable $gradeable): void {
         if ($gradeable->hasPeerComponent()) {
             //$old_peer_grading_assignments = $this->core->getQueries()->getPeerGradingAssignNumber($gradeable->getId());
             //$make_peer_assignments = ($old_peer_grading_assignments !== $gradeable->getPeerGradeSet());
@@ -1034,7 +1033,7 @@ class AdminGradeableController extends AbstractController {
     }
 
     // Generates a blank first component for a gradeable
-    private function genBlankComponent(Gradeable $gradeable) {
+    private function genBlankComponent(Gradeable $gradeable): void {
         // Make a new gradeable component with good default values
         $component = $this->newComponent($gradeable);
         if ($gradeable->getType() === GradeableType::ELECTRONIC_FILE) {
@@ -1080,7 +1079,7 @@ class AdminGradeableController extends AbstractController {
     }
 
     // Parses the checkpoint details from the user form into a Component.  NOTE: order is not set here
-    private static function parseCheckpoint(Component $component, $details) {
+    private static function parseCheckpoint(Component $component, $details): void {
         if (!isset($details['label'])) {
             $details['label'] = '';
         }
@@ -1102,7 +1101,7 @@ class AdminGradeableController extends AbstractController {
         $component->setPage(Component::PDF_PAGE_NONE);
     }
 
-    private static function parseNumeric(Component $component, $details) {
+    private static function parseNumeric(Component $component, $details): void {
         if (!isset($details['label'])) {
             $details['label'] = '';
         }
@@ -1126,7 +1125,7 @@ class AdminGradeableController extends AbstractController {
         $component->setPage(Component::PDF_PAGE_NONE);
     }
 
-    private static function parseText(Component $component, $details) {
+    private static function parseText(Component $component, $details): void {
         if (!isset($details['label'])) {
             $details['label'] = '';
         }
@@ -1224,7 +1223,7 @@ class AdminGradeableController extends AbstractController {
         return $return_array;
     }
 
-    private function updateRubric(Gradeable $gradeable, $details) {
+    private function updateRubric(Gradeable $gradeable, $details): void {
         if ($gradeable->getType() === GradeableType::CHECKPOINTS) {
             if (!isset($details['checkpoints'])) {
                 $details['checkpoints'] = [];
@@ -1405,7 +1404,7 @@ class AdminGradeableController extends AbstractController {
         }
     }
 
-    private function updateGraders(Gradeable $gradeable, $details) {
+    private function updateGraders(Gradeable $gradeable, $details): void {
         $new_graders = [];
         if (isset($details['graders'])) {
             $new_graders = $details['graders'];
@@ -1673,6 +1672,10 @@ class AdminGradeableController extends AbstractController {
             $gradeable->setAutogradingConfigPath(
                 FileUtils::joinPaths($this->core->getConfig()->getSubmittyInstallPath(), 'more_autograding_examples/pdf_exam/config')
             );
+        }
+        elseif ($gradeable_type === GradeableType::ELECTRONIC_FILE) {
+            // the constructor skips the config path check, so check the requested path the same way editing does
+            $gradeable->setAutogradingConfigPath($gradeable->getAutogradingConfigPath());
         }
 
         // Generate a blank component to make the rubric UI work properly
@@ -2214,7 +2217,7 @@ class AdminGradeableController extends AbstractController {
         $this->core->redirect($this->core->buildCourseUrl());
     }
 
-    private function redirectToEdit($gradeable_id) {
+    private function redirectToEdit($gradeable_id): void {
         $url = $this->core->buildCourseUrl(['gradeable', $gradeable_id, 'update']) . '?' . http_build_query(['nav_tab' => '-1']);
         header('Location: ' . $url);
     }
@@ -2378,13 +2381,18 @@ class AdminGradeableController extends AbstractController {
             return;
         }
 
+        if (!$gradeable->isUsingUploadedConfig()) {
+            $this->core->getOutput()->renderJsonFail("You may only open uploaded autograding configurations for the current course and semester.");
+            return;
+        }
+
         if (!$this->core->getAccess()->canI("grading.electronic.load_config", ["gradeable" => $gradeable])) {
             $this->core->getOutput()->renderJsonFail("Insufficient permissions to load content.");
             return;
         }
 
         $file_path = $_POST['file_path'];
-        if (!FileUtils::validPath($file_path) || !str_starts_with($file_path, $gradeable->getAutogradingConfigPath())) {
+        if (!FileUtils::validPath($file_path) || !FileUtils::isInDirectory($file_path, $gradeable->getAutogradingConfigPath())) {
             $this->core->getOutput()->renderJsonFail("Invalid file path");
             return;
         }
@@ -2417,7 +2425,7 @@ class AdminGradeableController extends AbstractController {
         }
 
         $file_path = $_POST['file_path'];
-        if (!FileUtils::validPath($file_path) || !str_starts_with($file_path, $gradeable->getAutogradingConfigPath())) {
+        if (!FileUtils::validPath($file_path) || !FileUtils::isInDirectory($file_path, $gradeable->getAutogradingConfigPath())) {
             $this->core->getOutput()->renderJsonFail("Invalid file path");
             return;
         }
@@ -2445,7 +2453,20 @@ class AdminGradeableController extends AbstractController {
         $action        = $_POST['action'];
         $incoming_path = $_POST['path'] ?? '';
 
-        // Permissions checks omitted for brevity
+        if ($gradeable === false) {
+            $this->core->getOutput()->renderJsonFail("Invalid gradeable");
+            return;
+        }
+
+        if (!$gradeable->isUsingUploadedConfig()) {
+            $this->core->getOutput()->renderJsonFail("You may only save changes to uploaded autograding configurations for the current course and semester.");
+            return;
+        }
+
+        if (!$this->core->getAccess()->canI("grading.electronic.load_config", ["gradeable" => $gradeable])) {
+            $this->core->getOutput()->renderJsonFail("Insufficient permissions to save changes.");
+            return;
+        }
 
         $base_path = $gradeable->getAutogradingConfigPath();
 
@@ -2462,7 +2483,7 @@ class AdminGradeableController extends AbstractController {
             $full_path = FileUtils::joinPaths($base_path, $relative_path);
 
             // Validation
-            if (!FileUtils::validPath($full_path) || !str_starts_with($full_path, $base_path)) {
+            if (!FileUtils::validPath($full_path) || !FileUtils::isInDirectory($full_path, $base_path)) {
                 $this->core->getOutput()->renderJsonFail("Invalid path: $incoming_path");
                 return;
             }
@@ -2490,7 +2511,7 @@ class AdminGradeableController extends AbstractController {
         $full_path     = FileUtils::joinPaths($base_path, $relative_path);
 
         // Validation
-        if (!FileUtils::validPath($full_path) || !str_starts_with($full_path, $base_path)) {
+        if (!FileUtils::validPath($full_path) || !FileUtils::isInDirectory($full_path, $base_path)) {
             $this->core->getOutput()->renderJsonFail("Invalid path.");
             return;
         }

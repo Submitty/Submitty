@@ -223,8 +223,11 @@ function create_and_set {
 
 
 # top level course directory
-#               drwxrws---          instructor     ta_www_group      ./
-create_and_set  u=rwx,g=rwxs,o=   "$instructor"  "$ta_www_group"   "$course_dir"
+# NOTE: Only root can open this directory while the script works inside it.  Otherwise, the instructor
+#       or the group could swap an item for a link, and root would follow it.  They get access below,
+#       once everything is in place.
+#               drwx------          root           root              ./
+create_and_set  u=rwx,g=,o=       "root"         "root"            "$course_dir"
 
 
 #               drwxrws---         instructor     ta_www_group     build/
@@ -352,6 +355,12 @@ if [[ $? -ne "0" ]] ; then
     echo "ERROR: Failed to create tables within database ${DATABASE_NAME}"
     exit
 fi
+
+# Everything in the course directory is in place, so give the instructor and the group access to it.
+# Don't change anything inside the course directory after this.
+#               drwxrws---          instructor     ta_www_group      ./
+chown "$instructor:$ta_www_group" "$course_dir"
+chmod u=rwx,g=rwxs,o= "$course_dir"
 
 PGPASSWORD=${DATABASE_PASS} psql ${CONN_STRING} -d ${DATABASE_NAME} -c "INSERT INTO categories_list (category_desc, rank, visible_date) VALUES ('General Questions', 0, NULL);
 INSERT INTO categories_list (category_desc, rank, visible_date) VALUES ('Homework Help', 1, NULL);

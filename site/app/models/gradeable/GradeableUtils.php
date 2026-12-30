@@ -17,12 +17,13 @@ class GradeableUtils {
     const VCS_TYPE_SELF_HOSTED = 4;
 
     /**
-     * Get the gradeables of a specified course.
+     * Get the gradeables of a specified course that the user is allowed to view.
      *
+     * @param User $user the user to filter gradeables by, with the group they have in this course
      * @return array<string, array<string, Gradeable>|array<string, GradedGradeable>|array<string, Button>>
      * @throws \Exception
      */
-    public static function getGradeablesFromCourse(Core $core, string $semester, string $title, array &$calendar_messages, bool $global = true): array {
+    public static function getGradeablesFromCourse(Core $core, User $user, string $semester, string $title, array &$calendar_messages, bool $global = true): array {
         /** @var array<string, Gradeable> $gradeables */
         $gradeables = [];
         /** @var Gradeable[] $visible_gradeables */
@@ -40,9 +41,16 @@ class GradeableUtils {
 
         $calendar_messages[$title] = $core->getCourseEntityManager()->getRepository(CalendarItem::class)->findAll();
 
-        // Load all Gradeable objects of the current course
+        // Load all Gradeable objects of the current course that the user can view
         foreach ($core->getQueries()->getGradeableConfigs(null) as $gradeable) {
             /** @var Gradeable $gradeable */
+            if (!$gradeable->canView($user)) {
+                continue;
+            }
+            // The course page also hides its future and beta sections from students, even if canView allows the gradeable
+            if (!$user->accessGrading() && in_array(GradeableList::getGradeableSection($core, $gradeable), [GradeableList::FUTURE, GradeableList::BETA], true)) {
+                continue;
+            }
             $gradeables[serialize([$semester, $title, $gradeable->getId()])] = $gradeable;
             $visible_gradeables[] = $gradeable;
         }
@@ -91,7 +99,10 @@ class GradeableUtils {
 
         // Load the gradeable information for each course
         foreach ($courses as $course) {
-            $gradeables_of_course = self::getGradeablesFromCourse($core, $course->getTerm(), $course->getTitle(), $calendar_messages);
+            // The user is loaded outside of any course here, so use the group they have in this one
+            $course_user = clone $user;
+            $course_user->setGroup($course->getUserGroup());
+            $gradeables_of_course = self::getGradeablesFromCourse($core, $course_user, $course->getTerm(), $course->getTitle(), $calendar_messages);
             $gradeables = array_merge($gradeables, $gradeables_of_course["gradeables"]);
             $graded_gradeables = array_merge($graded_gradeables, $gradeables_of_course["graded_gradeables"]);
             $submit_btns = array_merge($submit_btns, $gradeables_of_course["submit_btns"]);
@@ -109,6 +120,7 @@ class GradeableUtils {
     public static function getGradeablesFromUserAndCourse(Core $core, array &$calendar_messages): array {
         $gradeables_of_course = self::getGradeablesFromCourse(
             $core,
+            $core->getUser(),
             $core->getConfig()->getTerm(),
             $core->getConfig()->getCourse(),
             $calendar_messages,

@@ -15,34 +15,31 @@ use Psr\Http\Message\RequestInterface;
 class Server implements MessageComponentInterface {
     // Holds the mapping between pages that have open socket clients and those clients
     /** @var array<string, \SplObjectStorage> */
-    private $clients = [];
+    private array $clients = [];
 
     // Holds the mapping between Connection Objects IDs (key) and user current course&page (value)
-    /** @var array */
-    private $pages = [];
+    private array $pages = [];
 
     // Holds the mapping between Connection Objects IDs (key) and User_ID (value)
-    /** @var array */
-    private $sessions = [];
+    private array $sessions = [];
 
     // Holds the set of PHPWebSocket clients that are currently connected
     /** @var array<int, bool> */
-    private $php_websocket_clients = [];
+    private array $php_websocket_clients = [];
 
-    /** @var Core */
-    private $core;
+    private Core $core;
 
     public function __construct(Core $core) {
         $this->core = $core;
     }
 
-    private function log(string $message) {
+    private function log(string $message): void {
         if ($this->core->getConfig()->isDebug()) {
             echo $message . "\n";
         }
     }
 
-    private function logError(\Throwable $error, ConnectionInterface $conn) {
+    private function logError(\Throwable $error, ConnectionInterface $conn): void {
         $page = $this->pages[$conn->resourceId] ?? "null";
 
         $date = getdate(time());
@@ -68,8 +65,6 @@ class Server implements MessageComponentInterface {
 
     /**
      * This function checks if a given connection is the PHP WebSocket client
-     * @param ConnectionInterface $conn
-     * @return bool
      */
     private function isWebSocketClient(ConnectionInterface $conn): bool {
         $headers = $conn->httpRequest->getHeaders();
@@ -83,9 +78,6 @@ class Server implements MessageComponentInterface {
      * This function checks if a given connection object is authenticated and authorized to access the requested page
      * using the WebSocket authorization token provided in the cookie, which is managed by the web server, accounting
      * for current login status and authorized pages.
-     *
-     * @param ConnectionInterface $conn
-     * @return bool
      */
     private function checkAuth(ConnectionInterface $conn): bool {
         // The httpRequest property does exist on connections...
@@ -214,7 +206,6 @@ class Server implements MessageComponentInterface {
 
     /**
      * Function to run whenever the socket receives a new message from any client
-     * @param ConnectionInterface $from
      * @param string $msgString
      */
     public function onMessage(ConnectionInterface $from, $msgString): void {

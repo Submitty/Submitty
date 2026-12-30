@@ -104,8 +104,6 @@ class Notification extends AbstractModel implements \JsonSerializable {
 
     /**
      * Notifications constructor.
-     *
-     * @param Core  $core
      */
     public function __construct(Core $core) {
         parent::__construct($core);

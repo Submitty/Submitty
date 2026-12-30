@@ -93,7 +93,6 @@ class HomePageController extends AbstractController {
 
     /**
      * @param null $user_id
-     * @return MultiResponse
      */
     #[Route("/home/groups")]
     public function getGroups($user_id = null): MultiResponse {
@@ -156,7 +155,6 @@ class HomePageController extends AbstractController {
     /**
      * Returns recent all recent notifications for a user,
      * and the total count of their unseen notifications.
-     * @param int $unseen_count
      * @return array<Notification>
      */
     private function getHomeNotificationData(int &$unseen_count = 0): array {
@@ -186,7 +184,6 @@ class HomePageController extends AbstractController {
 
     /**
      * Returns the counts of unseen notifications in each of the user's courses
-     * @return JsonResponse
      */
     #[Route("/home/get_unseen_counts", methods: ["GET"])]
     public function getUnseenNotificationCounts(): JsonResponse {
@@ -217,7 +214,6 @@ class HomePageController extends AbstractController {
 
     /**
      * Mark notifications from 1 or multiple courses as seen
-     * @return JsonResponse
      */
     #[Route("/home/mark_all_seen", methods: ["POST"])]
     public function markSeen(): JsonResponse {
@@ -229,12 +225,16 @@ class HomePageController extends AbstractController {
         }
         $original_config = clone $this->core->getConfig();
 
-        foreach ($courses as $course) {
-            $term   = $course["term"];
-            $course = $course["course"];
-            $this->core->loadCourseConfig($term, $course);
-            $this->core->loadCourseDatabase();
-            $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
+        foreach ($courses as $selected_course) {
+            // Only load the user's own courses
+            foreach ($this->courses as $course) {
+                if ($course->getTerm() === $selected_course["term"] && $course->getTitle() === $selected_course["course"]) {
+                    $this->core->loadCourseConfig($course->getTerm(), $course->getTitle());
+                    $this->core->loadCourseDatabase();
+                    $this->core->getQueries()->markNotificationAsSeen($user_id, -1);
+                    break;
+                }
+            }
         }
 
         $this->core->setConfig($original_config);
@@ -459,9 +459,6 @@ class HomePageController extends AbstractController {
         );
     }
 
-    /**
-     * @return MultiResponse
-     */
     #[Route("/home/group/users")]
     public function getGroupUsers($group_name = null): MultiResponse {
         if (!$this->core->getUser()->accessFaculty()) {
