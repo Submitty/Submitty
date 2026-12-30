@@ -54,6 +54,7 @@ const handleDeletion = async (id: number) => {
     <template #trigger>
       <button
         id="saved-queries-btn"
+        data-testid="saved-queries-btn"
         class="btn btn-primary"
         @click="handleToggle"
       >
@@ -78,6 +79,7 @@ const handleDeletion = async (id: number) => {
           <tr
             v-for="query in queries"
             :key="query.id"
+            data-testid="saved-query"
           >
             <td
               class="td-wrap-element"
@@ -96,6 +98,7 @@ const handleDeletion = async (id: number) => {
             <td>
               <button
                 class="btn btn-sm btn-primary"
+                data-testid="add-saved-query"
                 @click="addQuery(query.id)"
               >
                 Add
@@ -104,6 +107,7 @@ const handleDeletion = async (id: number) => {
             <td>
               <a
                 class="fa fa-trash"
+                data-testid="delete-saved-query"
                 aria-hidden="true"
                 @click="handleDeletion(query.id)"
               />
@@ -112,7 +116,10 @@ const handleDeletion = async (id: number) => {
         </tbody>
       </table>
 
-      <p v-else>
+      <p
+        v-else
+        data-testid="no-saved-queries"
+      >
         No saved queries available.
       </p>
     </template>
