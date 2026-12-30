@@ -1,4 +1,5 @@
 {
+    "autograding_method": "jailed_sandbox",
     "resource_limits" : {
         "RLIMIT_NPROC" : 100,
         "RLIMIT_DATA": 2000000
