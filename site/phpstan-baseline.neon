@@ -1603,7 +1603,7 @@ parameters:
 			path: app/controllers/admin/LateController.php
 
 		-
-			rawMessage: 'Loose comparison via "==" between string and int<48, 57>|int<256, max>|string is not allowed.'
+			rawMessage: 'Loose comparison via "==" between string and int<48, 57>|int<256, 2147483647>|string is not allowed.'
 			identifier: equal.notAllowed
 			count: 1
 			path: app/controllers/admin/LateController.php
