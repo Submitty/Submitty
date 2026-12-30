@@ -70,7 +70,7 @@
                 <div 
                     name="{{ course.course_name|replace({' ':''}) }}" 
                     class="legend-color" 
-                    onclick="filter_course('{{ course.course_name }}', '{{ course.display_name }}')" 
+                    onclick="filter_course('{{ course.course_name|e('js') }}', '{{ course.display_name|e('js') }}')" 
                     style="cursor: pointer;" 
                     title="Click to filter course, click again to show all courses"
                     aria-label="Filter course {{ course.display_name }}"
@@ -78,7 +78,7 @@
                 <p 
                     for="{{ course.course_name|replace({' ':''}) }}-color" 
                     style="cursor: pointer;" 
-                    onclick="filter_course('{{ course.course_name }}', '{{ course.display_name }}')" 
+                    onclick="filter_course('{{ course.course_name|e('js') }}', '{{ course.display_name|e('js') }}')" 
                     title="Click to filter course, click again to show all courses" 
                     class="legend-label"
                 >{{ course.display_name }}</p>
