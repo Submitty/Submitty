@@ -875,6 +875,9 @@ function generateFullCalendar(start, end, semester_name) {
  * @param type : string type of the calendar
  */
 function loadCalendar(month_, year_, day_, type) {
+    // The day may carry over from a longer month, e.g. January 31 to February
+    day_ = Math.min(day_, new Date(year_, month_, 0).getDate());
+
     const calendar = document.getElementById('full-calendar');
     calendar.innerHTML = '';
     if (type === 'month') {
