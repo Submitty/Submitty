@@ -21,5 +21,6 @@ rm -f /var/lib/dbus/machine-id
 rm -f /home/vagrant/.bash_history /root/.bash_history
 
 # The disk is attached with discard enabled, so this releases freed blocks from the VDI.
-fstrim -av
+# On arm64, VirtualBox's virtio disk rejects discards, so fstrim fails there.
+fstrim -av || echo "Warning: fstrim failed, so the box may be larger than necessary" >&2
 sync
