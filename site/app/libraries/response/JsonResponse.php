@@ -12,6 +12,9 @@ class JsonResponse implements ResponseInterface {
     /** @var array json encoded array */
     public $json;
 
+    /** @var int|null HTTP status code to send, or null to leave it unchanged */
+    private $http_status_code;
+
     /**
      * JsonResponse constructor.
      * Returns a Jsend format json response
@@ -20,7 +23,9 @@ class JsonResponse implements ResponseInterface {
      * @param string|null $message
      * @param string|null $code
      */
-    private function __construct(string $type, $data = null, $message = null, $code = null) {
+    private function __construct(string $type, $data = null, $message = null, $code = null, ?int $http_status_code = null) {
+        $this->http_status_code = $http_status_code;
+
         $this->json = [
             'status' => $type
         ];
@@ -42,6 +47,9 @@ class JsonResponse implements ResponseInterface {
      * Renders JSON data.
      */
     public function render(Core $core): void {
+        if ($this->http_status_code !== null) {
+            http_response_code($this->http_status_code);
+        }
         $core->getOutput()->renderJson($this->json);
     }
 
@@ -58,8 +66,8 @@ class JsonResponse implements ResponseInterface {
      * @param string $message
      * @param mixed|null $data
      */
-    public static function getFailResponse($message, $data = null): JsonResponse {
-        return new self('fail', $data, $message);
+    public static function getFailResponse($message, $data = null, ?int $http_status_code = null): JsonResponse {
+        return new self('fail', $data, $message, null, $http_status_code);
     }
 
     /**

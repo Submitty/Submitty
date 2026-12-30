@@ -174,7 +174,7 @@ class WebRouterTester extends BaseUnitTest {
     public function testApiWrongMethod() {
         $core = $this->createMockCore(['logged_in' => true]);
         $request = Request::create(
-            "/api/token"
+            "/api/token/invalidate"
         );
         $response = WebRouter::getApiResponse($request, $core);
         $this->assertEquals([
