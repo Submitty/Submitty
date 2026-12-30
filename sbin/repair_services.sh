@@ -24,7 +24,8 @@ log_service_restart() {
     local log_file="/var/local/submitty/logs/services/${today}.txt"
 
     if [[ ! -f "${log_file}" ]]; then
-        sudo touch "${log_file}"
+        sudo mkdir -p "${log_file%/*}" || return 1
+        sudo touch "${log_file}" || return 1
     fi
 
     echo -e "${timestamp}: ${services["${service}"]}\n" | sudo tee -a "${log_file}"
@@ -35,12 +36,18 @@ log_service_restart() {
 repair_autograding() {
     local restart_script="/usr/local/submitty/sbin/restart_shipper_and_all_workers.py"
 
-    if ! sudo systemctl is-active --quiet "submitty_autograding_shipper"; then
+    # Do not interrupt systemd's automatic recovery.
+    local state
+    if ! state=$(sudo systemctl show "submitty_autograding_shipper" --property=ActiveState --value); then
+        return 1
+    fi
+
+    if [[ "${state}" == "failed" || "${state}" == "inactive" ]]; then
         local last_status
         last_status=$(sudo systemctl status "submitty_autograding_shipper")
 
         # Restart all autograding shippers and workers in the proper order
-        restart_output=$(sudo /usr/local/submitty/venv/bin/python3 "${restart_script}" 2>&1 /dev/null)
+        restart_output=$(sudo /usr/local/submitty/venv/bin/python3 "${restart_script}" 2>&1)
 
         log_service_restart "autograding" \
             "Failure detected within the Autograding Shipper" \
