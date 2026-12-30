@@ -58,7 +58,7 @@ class LateDays extends AbstractModel {
         foreach ($late_day_events as $event) {
             // Use index # for late day update
             if (isset($event['update'])) {
-                $id = $index++;
+                $id = 'update:' . $index++;
             }
             else {
                 $id = $event['gg']->getGradeableId();
@@ -153,12 +153,16 @@ class LateDays extends AbstractModel {
      * @return bool True if they are
      */
     public static function filterCanView(Core $core, Gradeable $gradeable) {
+        return self::filterIsVisible($core, $gradeable) && $gradeable->isLateSubmissionAllowed();
+    }
+
+    public static function filterIsVisible(Core $core, Gradeable $gradeable): bool {
         if ($gradeable->getType() !== GradeableType::ELECTRONIC_FILE) {
             return false;
         }
 
         // Don't show the students gradeables they don't submit for / don't have due dates
-        if (!$gradeable->isStudentSubmit() || !$gradeable->hasDueDate() || !$gradeable->isLateSubmissionAllowed()) {
+        if (!$gradeable->isStudentSubmit() || !$gradeable->hasDueDate()) {
             return false;
         }
 
@@ -187,13 +191,15 @@ class LateDays extends AbstractModel {
 
     /**
      * Create a new LateDay instance for a given user
+     * @param iterable<Gradeable>|null $all_gradeables
      * @return LateDays
      */
-    public static function fromUser(Core $core, User $user) {
+    public static function fromUser(Core $core, User $user, ?iterable $all_gradeables = null) {
         $gradeables = [];
         $graded_gradeables = [];
+        $all_gradeables ??= $core->getQueries()->getGradeableConfigs(null, ['submission_due_date', 'grade_released_date', 'g_id']);
         // TODO: filter out the gradeable at the QUERY level if possible
-        foreach ($core->getQueries()->getGradeableConfigs(null, ['submission_due_date', 'grade_released_date', 'g_id']) as $g) {
+        foreach ($all_gradeables as $g) {
             // User the 'core' user since it is the one permission checks are done for
             if (!LateDays::filterCanView($core, $g)) {
                 continue;
@@ -204,6 +210,24 @@ class LateDays extends AbstractModel {
             $graded_gradeables[] = $gg;
         }
         return new LateDays($core, $user, $graded_gradeables);
+    }
+
+    /**
+     * @param iterable<Gradeable> $all_gradeables
+     * @return Gradeable[]
+     */
+    public function getUnlistedGradeables(iterable $all_gradeables): array {
+        $unlisted = [];
+        foreach ($all_gradeables as $gradeable) {
+            if (!self::filterIsVisible($this->core, $gradeable) || !$gradeable->canView($this->core->getUser())) {
+                continue;
+            }
+            $info = $this->getLateDayInfoByGradeable($gradeable);
+            if ($info === null || $info->isLateDayUpdate()) {
+                $unlisted[] = $gradeable;
+            }
+        }
+        return $unlisted;
     }
 
     public function toArray() {

@@ -1529,7 +1529,7 @@ WHERE term=? AND course=? AND user_id=?",
                 $late_day_events[$row['g_id']] = $row;
             }
             else { // Late day update event
-                $late_day_events[$index] = $row;
+                $late_day_events['update:' . $index] = $row;
                 $index++;
             }
         }
