@@ -253,7 +253,7 @@ SELECT * FROM test ORDER BY pid");
         $this->setupDatabase($database);
         $result = $database->queryIterator('INSERT INTO test VALUES (?, ?)', [3, 'c']);
         $this->assertTrue($result);
-        $iterator = $database->queryIterator('SELECT * FROM test ORDER BY pid', [], function ($result) {
+        $iterator = $database->queryIterator('SELECT * FROM test ORDER BY pid', [], function ($result): array {
             return ['id' => $result['pid']];
         });
         $expected = [0 => ['id' => 1], 1 => ['id' => 2], 2 => ['id' => 3]];

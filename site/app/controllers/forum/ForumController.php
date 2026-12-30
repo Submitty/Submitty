@@ -753,7 +753,7 @@ class ForumController extends AbstractController {
             return $this->core->getOutput()->renderJsonFail("Invalid thread id: {$thread_id}");
         }
 
-        $post = $thread->getPosts()->filter(function ($x) use ($post_id) {
+        $post = $thread->getPosts()->filter(function ($x) use ($post_id): bool {
             return $x->getId() === $post_id;
         })->first();
 
@@ -841,7 +841,7 @@ class ForumController extends AbstractController {
             return $this->core->getOutput()->renderJsonFail("Invalid thread id: {$thread_id}");
         }
 
-        $post = $thread->getPosts()->filter(function ($x) use ($post_id) {
+        $post = $thread->getPosts()->filter(function ($x) use ($post_id): bool {
             return $x->getId() === $post_id;
         })->first();
 

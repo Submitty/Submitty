@@ -704,7 +704,7 @@ class CourseMaterialsController extends AbstractController {
                             for ($i = 0; $i < $zip->numFiles; $i++) {
                                 $entries[] = $zip->getNameIndex($i);
                                 //check to ensure that entry name doesn't have ..
-                                $dot_check = array_filter($double_dot, function ($dot) use ($entries) {
+                                $dot_check = array_filter($double_dot, function ($dot) use ($entries): bool {
                                     if (strpos($entries[count($entries) - 1], $dot) !== false) {
                                         return true;
                                     }
@@ -714,7 +714,7 @@ class CourseMaterialsController extends AbstractController {
                                     return JsonResponse::getErrorResponse("Uploaded zip archive contains at least one file with invalid name.");
                                 }
                             }
-                            $entries = array_filter($entries, function ($entry) use ($disallowed_folders, $disallowed_files) {
+                            $entries = array_filter($entries, function ($entry) use ($disallowed_folders, $disallowed_files): bool {
                                 $name = strtolower($entry);
                                 foreach ($disallowed_folders as $folder) {
                                     if (str_starts_with($folder, $name)) {
@@ -730,7 +730,7 @@ class CourseMaterialsController extends AbstractController {
                                 }
                                 return true;
                             });
-                            $zfiles = array_filter($entries, function ($entry) {
+                            $zfiles = array_filter($entries, function ($entry): bool {
                                 return substr($entry, -1) !== '/';
                             });
 

@@ -159,7 +159,7 @@ HTML;
             return Utils::isSafeLink($url ?? '') ? ($url ?? '') : '#';
         }));
 
-        $this->twig->addFunction(new \Twig\TwigFunction("add_twig_module_js", function ($name) {
+        $this->twig->addFunction(new \Twig\TwigFunction("add_twig_module_js", function ($name): void {
             $this->addInternalModuleTwigJs($name);
         }));
 
@@ -174,7 +174,7 @@ HTML;
                 return $this->core->getConfig()->checkFeatureFlagEnabled($flag);
             }));
         }
-        $this->twig->addFunction(new \Twig\TwigFunction('uniqid', function () {
+        $this->twig->addFunction(new \Twig\TwigFunction('uniqid', function (): string {
             // more entropy
             return str_replace('.', '-', uniqid('', true));
         }));

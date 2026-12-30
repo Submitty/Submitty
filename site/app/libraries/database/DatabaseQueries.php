@@ -314,7 +314,7 @@ class DatabaseQueries {
         $response = $this->course_db->row();
 
         return array_map(
-            function ($element) {
+            function ($element): ?string {
                 if (is_null($element)) {
                     return null;
                 }
@@ -485,7 +485,7 @@ INNER JOIN terms AS t ON c.term=t.term_id
 WHERE c.status = 1
 ORDER BY t.start_date DESC, c.course ASC
 SQL;
-        return $this->submitty_db->queryIterator($sql, [], function ($row) {
+        return $this->submitty_db->queryIterator($sql, [], function ($row): Course {
             return new Course($this->core, $row);
         });
     }
@@ -6483,7 +6483,7 @@ AND gc_id IN (
         foreach ($params as $id) {
             $result[$id] = array_filter(
                 $this->course_db->rows(),
-                function ($v) use ($id) {
+                function ($v) use ($id): bool {
                     return $v['grade_inquiry_id'] == $id;
                 }
             );
@@ -6741,7 +6741,7 @@ AND gc_id IN (
              $selector
              $order";
 
-        $gradeable_constructor = function ($row) {
+        $gradeable_constructor = function ($row): Gradeable {
             if (!isset($row['eg_g_id']) && $row['type'] === GradeableType::ELECTRONIC_FILE) {
                 throw new DatabaseException("Electronic gradeable didn't have an entry in the electronic_gradeable table!");
             }
@@ -6788,7 +6788,7 @@ AND gc_id IN (
                 'any_receivers'
             ];
             $component_mark_properties = array_map(
-                function ($value) {
+                function ($value): string {
                     return 'mark_' . $value;
                 },
                 $mark_properties
@@ -7299,7 +7299,7 @@ AND gc_id IN (
         // We only want the ids in our array
         $component_ids = array_values(
             array_map(
-                function (Component $component) {
+                function (Component $component): int {
                     return $component->getId();
                 },
                 $components
@@ -7497,7 +7497,7 @@ AND gc_id IN (
         $components = $gradeable->getComponents();
         usort(
             $components,
-            function (Component $a, Component $b) {
+            function (Component $a, Component $b): int {
                 return $a->getOrder() - $b->getOrder();
             }
         );
@@ -9415,7 +9415,7 @@ WHERE current_state IN
             $order";
 
 
-        $constructGradedGradeable = function ($row) use ($gradeables_by_id) {
+        $constructGradedGradeable = function ($row) use ($gradeables_by_id): GradedGradeable {
             /** @var Gradeable $gradeable */
             $gradeable = $gradeables_by_id[$row['g_id']];
 
@@ -9563,13 +9563,13 @@ WHERE current_state IN
                     $version_array_properties,
                     $comp_array_properties,
                     array_map(
-                        function ($elem) {
+                        function ($elem): string {
                             return 'grader_' . $elem;
                         },
                         $user_properties
                     ),
                     array_map(
-                        function ($elem) {
+                        function ($elem): string {
                             return 'verifier_' . $elem;
                         },
                         array_diff(
@@ -9854,7 +9854,7 @@ WHERE current_state IN
                         },
                         $sort_keys
                     ),
-                    function ($a) {
+                    function ($a): bool {
                         return $a !== '';
                     }
                 )

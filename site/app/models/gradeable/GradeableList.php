@@ -124,7 +124,7 @@ class GradeableList extends AbstractModel {
             'graded_gradeables' => 'getGradeReleasedDate'
         ];
         foreach ($sort_array as $list => $function) {
-            uasort($this->$list, function (Gradeable $a, Gradeable $b) use ($function) {
+            uasort($this->$list, function (Gradeable $a, Gradeable $b) use ($function): int {
                 $skip = false;
                 if ($a->hasDueDate() && !$b->hasDueDate()) {
                     return 1;

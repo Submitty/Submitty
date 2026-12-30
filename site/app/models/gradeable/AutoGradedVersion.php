@@ -319,7 +319,7 @@ class AutoGradedVersion extends AbstractModel {
         // Load the historical results (for early submission incentive)
         $history = FileUtils::readJsonFile(FileUtils::joinPaths($results_path, 'history.json'));
         if ($history !== false) {
-            $this->history = array_map(function ($data) {
+            $this->history = array_map(function ($data): AutoGradedVersionHistory {
                 return new AutoGradedVersionHistory($this->core, $data);
             }, $history);
         }

@@ -223,7 +223,7 @@ class CourseMaterial {
     }
 
     public function userHasViewed(string $user_id): bool {
-        return $this->accesses->filter(function (CourseMaterialAccess $courseMaterialAccess) use ($user_id) {
+        return $this->accesses->filter(function (CourseMaterialAccess $courseMaterialAccess) use ($user_id): bool {
                 return $courseMaterialAccess->getUserId() === $user_id;
         })->count() > 0;
     }

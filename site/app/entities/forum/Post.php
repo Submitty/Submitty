@@ -234,7 +234,7 @@ class Post {
      * Marks an attachment as deleted.
      */
     public function deleteAttachment(string $attachment_name, int $version): void {
-        $attachment = $this->attachments->filter(function ($x) use ($attachment_name) {
+        $attachment = $this->attachments->filter(function ($x) use ($attachment_name): bool {
             return $x->getFileName() === $attachment_name;
         })->first();
         if ($attachment !== false) {

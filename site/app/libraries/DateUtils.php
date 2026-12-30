@@ -186,13 +186,13 @@ class DateUtils {
         unset($available_time_zones[count($available_time_zones) - 1]);
 
         // sort the list with respect to UTC offset
-        usort($available_time_zones, function ($tz1, $tz2) {
+        usort($available_time_zones, function ($tz1, $tz2): int {
             $offset1 = intval(str_replace(":", "", DateUtils::getUTCOffset($tz1)));
             $offset2 = intval(str_replace(":", "", DateUtils::getUTCOffset($tz2)));
             return $offset1 === $offset2 ? 0 : ($offset2 > $offset1 ? 1 : -1);
         });
         // Attach the UTC offset value
-        $timezone_with_offset = array_map(function ($tz) {
+        $timezone_with_offset = array_map(function ($tz): string {
             return "(UTC" . DateUtils::getUTCOffset($tz) . ") " . $tz;
         }, $available_time_zones);
         // Add 'NOT_SET/NOT_SET' on top of the ordered list

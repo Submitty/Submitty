@@ -361,7 +361,7 @@ class LateController extends AbstractController {
             $row_number = $idx + 1;
             $fields = explode(',', $row);
             //Remove any extraneous whitespace at beginning/end of all fields.
-            $fields = array_map(function ($k) {
+            $fields = array_map(function ($k): string {
                 return trim($k);
             }, $fields);
 

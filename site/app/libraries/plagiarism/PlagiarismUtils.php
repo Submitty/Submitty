@@ -63,7 +63,7 @@ class PlagiarismUtils {
         }
 
         // sort array before returning
-        usort($resultArray, function (Interval $a, Interval $b) {
+        usort($resultArray, function (Interval $a, Interval $b): int {
             return $a->getStart() - $b->getStart();
         });
 

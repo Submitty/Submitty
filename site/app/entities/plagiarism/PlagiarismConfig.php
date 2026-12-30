@@ -291,7 +291,7 @@ class PlagiarismConfig {
     }
 
     public function userHasAccessed(string $user_id): bool {
-        return $this->access_times->filter(function (PlagiarismRunAccess $access) use ($user_id) {
+        return $this->access_times->filter(function (PlagiarismRunAccess $access) use ($user_id): bool {
             return $access->getUserId() === $user_id;
         })->count() > 0;
     }

@@ -679,7 +679,7 @@ class ReportController extends AbstractController {
                 if ($g->getType() === GradeableType::ELECTRONIC_FILE) {
                     $marks = [];
                     if ($gc !== null) {
-                        $marks = array_map(function (Mark $m) {
+                        $marks = array_map(function (Mark $m): array {
                             return ['points' => $m->getPoints(), 'note' => $m->getTitle()];
                         }, $gc->getMarks());
 
@@ -1255,7 +1255,7 @@ class ReportController extends AbstractController {
                 fn($b) => $b['id'],
                 array_filter(
                     $customization->getDisplayBenchmarks(),
-                    fn($b) => $b['isUsed'] && isset($b['id']) && is_string($b['id'])
+                    fn($b): bool => $b['isUsed'] && isset($b['id']) && is_string($b['id'])
                 )
             )),
             'messages' => $customization->getMessages(),
@@ -1263,7 +1263,7 @@ class ReportController extends AbstractController {
                 fn($d) => $d['id'],
                 array_filter(
                     $customization->getDisplay(),
-                    fn($d) => isset($d['isUsed'], $d['id']) && $d['isUsed'] && is_string($d['id'])
+                    fn($d): bool => isset($d['isUsed'], $d['id']) && $d['isUsed'] && is_string($d['id'])
                 )
             )),
             'benchmark_percent' => $customization->getBenchmarkPercent(),
@@ -1309,7 +1309,7 @@ class ReportController extends AbstractController {
                     $gradeable['curve'] = array_values(
                         array_filter(
                             $per_gradeable_curves[$bucket][$g['id']],
-                            fn($curve) => $curve !== ''
+                            fn($curve): bool => $curve !== ''
                         )
                     );
                 }

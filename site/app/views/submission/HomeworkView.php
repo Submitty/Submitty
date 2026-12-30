@@ -470,7 +470,7 @@ class HomeworkView extends AbstractView {
             }
         }
 
-        $component_names = array_map(function (Component $component) {
+        $component_names = array_map(function (Component $component): string {
             return $component->getTitle();
         }, $gradeable->getComponents());
 
@@ -1084,7 +1084,7 @@ class HomeworkView extends AbstractView {
         $active_version_number = $auto_graded_gradeable->getActiveVersion();
         $display_version = 0;
 
-        $version_data = array_map(function (AutoGradedVersion $version) use ($gradeable) {
+        $version_data = array_map(function (AutoGradedVersion $version) use ($gradeable): array {
             return [
                 'points' => $version->getNonHiddenPoints(),
                 'days_late' => $gradeable->isStudentSubmit() && $gradeable->hasDueDate() ? $version->getDaysLate() : 0
@@ -1363,7 +1363,7 @@ class HomeworkView extends AbstractView {
                 $grade_inquiries_twig_array[0]['posts'] = array_merge($grade_inquiries_twig_array[0]['posts'], $posts);
             }
             // sort "all" tab posts chronologically
-            usort($grade_inquiries_twig_array[0]['posts'], function ($post1, $post2) {
+            usort($grade_inquiries_twig_array[0]['posts'], function ($post1, $post2): int {
                 if ($post1['date_sort'] == $post2['date_sort']) {
                     return 0;
                 }

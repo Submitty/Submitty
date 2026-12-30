@@ -46,7 +46,7 @@ class WebRouter {
 
         // This will fetch the cache for routes. If it doesn't find it then it will
         // compile them, set the cache, and set compiledRoutes to that.
-        $compiledRoutes = $cache->get('routes', function (ItemInterface $item) {
+        $compiledRoutes = $cache->get('routes', function (ItemInterface $item): array {
             return $this->getCompiledRoutes();
         });
 
@@ -305,7 +305,7 @@ class WebRouter {
             $old_request_url = $this->request->getUriForPath($this->request->getPathInfo());
 
             $query_obj = $this->request->query->all();
-            $filtered_query_obj = array_filter($query_obj, function ($k) {
+            $filtered_query_obj = array_filter($query_obj, function ($k): bool {
                 return $k !== "url";
             }, ARRAY_FILTER_USE_KEY);
 
