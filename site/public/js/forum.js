@@ -1672,7 +1672,7 @@ function refreshCategories() {
             const category_diff = category[3];
             if (category_visible_date === '' || category_diff >= 0) {
                 const category_id = category[0];
-                const category_desc = category[1];
+                const category_desc = escapeSpecialChars(category[1]);
                 const category_color = category[2];
                 let selection_class = '';
                 if (selected_button.has(category_id)) {
