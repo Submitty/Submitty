@@ -206,14 +206,17 @@ class DockerUI extends AbstractModel {
 
         $most_recent = max($array_list);
         $content = file_get_contents(FileUtils::joinPaths($this->docker_logpath, $most_recent));
-        if ($content === false || strlen($content) <= 35) {
-            //the docker log file is probably being written or is in the process of being written, exit now
-            //and the next time the user loads the page it will be attempted to be read again
+        if ($content === false) {
             return;
         }
 
         //each subsequent update on the same day will append to the same docker log, navigate to the last update block and parse that
         $content = rtrim($content);
+        if (strlen($content) <= 35) {
+            //the docker log file is probably being written or is in the process of being written, exit now
+            //and the next time the user loads the page it will be attempted to be read again
+            return;
+        }
         $contentStart = strrpos($content, "[Last ran", -35);
         $contentStart = $contentStart === false ? 0 : $contentStart;
         $content = substr($content, $contentStart + 10);
@@ -331,14 +334,17 @@ class DockerUI extends AbstractModel {
         $sysinfo_most_recent = max($sysinfo_files);
         $sysinfo_content = file_get_contents(FileUtils::joinPaths($this->sysinfo_filepath, $sysinfo_most_recent));
 
-        if ($sysinfo_content === false || strlen($sysinfo_content) <= 45) {
-            //the system info log file is probably being written or is in the process of being written, exit now
-            //and the next time the user loads the page it will be attempted to be read again
+        if ($sysinfo_content === false) {
             return;
         }
 
         //each subsequent update on the same day will append to the same docker log, navigate to the last update block and parse that
         $sysinfo_content = rtrim($sysinfo_content);
+        if (strlen($sysinfo_content) <= 45) {
+            //the system info log file is probably being written or is in the process of being written, exit now
+            //and the next time the user loads the page it will be attempted to be read again
+            return;
+        }
         $contentStart = strrpos($sysinfo_content, "[Last ran", -45);
         $contentStart = $contentStart === false ? 0 : $contentStart;
         $sysinfo_content = substr($sysinfo_content, $contentStart + 10);

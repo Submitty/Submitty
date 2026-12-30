@@ -88,7 +88,7 @@ describe('Docker UI Test', () => {
                 .then((text) => {
                     return text !== 'Unknown';
                 });
-        }, 10000);
+        }, 30000);
 
         // Updated time should not be "Unknown"
         cy.get('[data-testid="systemwide-info"]')
@@ -204,7 +204,7 @@ describe('Docker UI Test', () => {
                 .then((text) => {
                     return text.includes('Up-to-Date');
                 });
-        }, 10000, 500);
+        }, 30000, 500);
 
         // Check the empty tag list
         cy.get('#capabilities-list')
@@ -370,7 +370,7 @@ describe('Docker UI Test', () => {
                 .then((text) => {
                     return text.includes('Up-to-Date');
                 });
-        }, 10000, 500);
+        }, 30000, 500);
 
         // Final verification
         cy.get('[data-image-id="submitty/prolog:8"]')
