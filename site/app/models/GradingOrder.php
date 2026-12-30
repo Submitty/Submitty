@@ -327,7 +327,7 @@ class GradingOrder extends AbstractModel {
      */
     private function getFilterFunction(Submitter $submitter, int $component_id, string $filter) {
         if ($filter === 'default') {
-            return function (Submitter $sub) {
+            return function (Submitter $sub): bool {
                 return $this->getHasSubmission($sub);
             };
         }
@@ -370,7 +370,7 @@ class GradingOrder extends AbstractModel {
                 return in_array($sub->getId(), $this->grade_inquiry_users) && $this->getHasSubmission($sub);
             };
         }
-        return function (Submitter $sub) {
+        return function (Submitter $sub): bool {
             return $this->getHasSubmission($sub);
         };
     }
