@@ -1,5 +1,5 @@
 /* exported addToTable, deleteRow manageWarningsGradeables ResetPerGradeablePercents */
-/* global buildCourseUrl csrfToken displayErrorMessage displaySuccessMessage */
+/* global buildCourseUrl csrfToken displayErrorMessage displaySuccessMessage studentFullData */
 
 const benchmarks_with_input_fields = ['lowest_a-', 'lowest_b-', 'lowest_c-', 'lowest_d'];
 const allowed_grades = ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D+', 'D', 'F'];
@@ -439,7 +439,6 @@ function addToTable(table) {
     const thirdInput = document.getElementById(tableMap[table][3]).value.trim();
 
     // Check whether input is allowed
-    // eslint-disable-next-line no-undef
     const studentFullDataValues = studentFullData.map((item) => item.value);
     const tableBody = document.getElementById(tableMap[table][0]);
     const rows = tableBody.getElementsByTagName('tr');

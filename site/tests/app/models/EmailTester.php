@@ -10,8 +10,7 @@ use app\models\Email;
 use app\models\User;
 
 class EmailTester extends \PHPUnit\Framework\TestCase {
-    /** @var Core */
-    private $core;
+    private Core $core;
 
     public function setUp(): void {
         $this->core = new Core();

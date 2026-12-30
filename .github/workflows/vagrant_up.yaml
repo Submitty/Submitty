@@ -10,17 +10,43 @@ permissions:
 
 jobs:
   vagrant-up:
-    runs-on: macos-15-intel
-
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: brew install --cask vagrant
-      - name: install virtual box 7.0.20
+
+      - name: Install Vagrant
         run: |
-          curl -LO https://download.virtualbox.org/virtualbox/7.0.20/VirtualBox-7.0.20-163906-OSX.dmg
-          hdiutil mount VirtualBox-7.0.20-163906-OSX.dmg
-          sudo installer -pkg /Volumes/VirtualBox/VirtualBox.pkg -target /
-          hdiutil unmount /Volumes/VirtualBox
+          curl -fsSL https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp.gpg
+          echo "deb [signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" \
+            | sudo tee /etc/apt/sources.list.d/hashicorp.list
+          sudo apt-get update
+          sudo apt-get install -y vagrant
+
+      # Install Oracle's .deb directly rather than through their apt repo, whose signing key URL returns 410 on CI.
+      - name: Install VirtualBox
+        env:
+          VBOX_VERSION: 7.1.18
+          VBOX_DEB: virtualbox-7.1_7.1.18-173720~Ubuntu~noble_amd64.deb
+        run: |
+          cd "$RUNNER_TEMP"
+          BASE=https://download.virtualbox.org/virtualbox/$VBOX_VERSION
+          curl -fsSLO "$BASE/$VBOX_DEB"
+          curl -fsSL "$BASE/SHA256SUMS" | grep -F "*$VBOX_DEB" | sed 's/ \*/  /' | sha256sum -c -
+          sudo apt-get install -y "linux-headers-$(uname -r)" "./$VBOX_DEB"
+          VBoxManage --version
+
+      # VirtualBox can't use VT-x while KVM holds it.
+      - name: Unload KVM
+        run: sudo modprobe -r kvm_intel kvm_amd kvm || true
+
+      # The root disk is small; keep Vagrant's copy of the box and the VM on the larger /mnt disk.
+      - name: Use /mnt for the VM
+        run: |
+          sudo mkdir -p /mnt/vms
+          sudo chown "$USER" /mnt/vms
+          VBoxManage setproperty machinefolder /mnt/vms
+          echo "VAGRANT_HOME=/mnt/vms/.vagrant.d" >> "$GITHUB_ENV"
+
       # Installing this is skipped in CI as using it was causing some corruption in
       # attempting to mount the shared folder. The guest and host guest additions
       # versions are close enough that we are fine without it.

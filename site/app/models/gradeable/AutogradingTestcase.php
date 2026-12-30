@@ -63,7 +63,6 @@ class AutogradingTestcase extends AbstractModel {
     /**
      * GradeableTestcase constructor.
      *
-     * @param Core $core
      * @param array $testcase
      * @param int $idx
      */

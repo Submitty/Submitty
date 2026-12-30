@@ -29,9 +29,6 @@ class CourseMaterialSection {
         $this->course_material = $course_material;
     }
 
-    /**
-     * @return string
-     */
     public function getSectionId(): string {
         return $this->section_id;
     }

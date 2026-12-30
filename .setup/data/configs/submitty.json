@@ -15,7 +15,7 @@
   "timezone": "America/New_York",
   "default_locale": "en_US",
   "duck_special_effects": false,
-  "course_material_file_upload_limit_mb": "100",
+  "course_material_file_upload_limit_mb": 100,
   "user_create_account": false,
   "user_id_requirements": {
     "any_user_id": true,

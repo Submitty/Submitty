@@ -30,15 +30,13 @@ class GlobalCalendarInfo extends AbstractModel {
      * 'show_due'     => bool     (whether to show the due date when mouse is hovering over),
      * 'icon'         => string   (the icon showed before the item),
      */
-    private $items_by_date = [];
+    private array $items_by_date = [];
 
-    /** @var string */
-    private $empty_message = "";
+    private string $empty_message = "";
 
     /**
      * Loads global calendar items.
      *
-     * @param Core $core
      * @return GlobalCalendarInfo with item infos
      */
     public static function loadGlobalCalendarInfo(Core $core) {

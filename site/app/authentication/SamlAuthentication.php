@@ -11,7 +11,7 @@ use OneLogin\Saml2\Error;
 use OneLogin\Saml2\ValidationError;
 
 class SamlAuthentication extends AbstractAuthentication {
-    private $auth;
+    private Auth $auth;
     private $valid_usernames = null;
 
     public function __construct(Core $core) {
@@ -61,9 +61,6 @@ class SamlAuthentication extends AbstractAuthentication {
     /**
      * Checks if provided username is valid
      * setValidUsernames must be called beforehand
-     *
-     * @param string $username
-     * @return bool
      */
     public function isValidUsername(string $username): bool {
         if ($this->valid_usernames === null) {
@@ -75,9 +72,6 @@ class SamlAuthentication extends AbstractAuthentication {
     /**
      * Checks if provided username is invalid
      * setValidUsernames must be called beforehand
-     *
-     * @param string $username
-     * @return bool
      */
     public function isInvalidUsername(string $username): bool {
         if ($this->valid_usernames === null) {

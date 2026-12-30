@@ -19,7 +19,6 @@ class CalendarView extends AbstractView {
      *
      * @param CalendarInfo $info the information used to fill the calendar
      * @param array<Course> $courses the courses that will be shown
-     * @return string
      * @see NavigationView::gradeableSections
      */
     public function showCalendar(CalendarInfo $info, GlobalCalendarInfo $global_info, array $courses, bool $in_course = false): string {

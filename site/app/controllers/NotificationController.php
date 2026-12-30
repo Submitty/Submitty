@@ -103,9 +103,6 @@ class NotificationController extends AbstractController {
         return new RedirectResponse($url);
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/notifications/mark_seen", methods: ["POST"])]
     public function markNotificationAsSeen(): JsonResponse {
         $nid = intval($_POST['notification_id'] ?? 0);
@@ -170,12 +167,15 @@ class NotificationController extends AbstractController {
         if (count($course_ids) === 0) {
             return JsonResponse::getFailResponse("No courses selected.");
         }
+        $user_course_ids = array_map(function ($course) {
+            return $course->getTerm() . '|' . $course->getTitle();
+        }, $this->core->getQueries()->getCourseForUserId($this->core->getUser()->getId()));
         foreach ($course_ids as $course_id) {
-            $parts = explode('|', $course_id);
-            if (count($parts) !== 2) {
+            // Only sync to the user's own courses
+            if (!in_array($course_id, $user_course_ids, true)) {
                 continue;
             }
-            [$semester, $course_name] = $parts;
+            [$semester, $course_name] = explode('|', $course_id);
             $this->core->loadCourseConfig($semester, $course_name);
             $this->core->loadCourseDatabase();
             if (!$this->changeSettings($new_settings)) {
@@ -185,9 +185,6 @@ class NotificationController extends AbstractController {
         return JsonResponse::getSuccessResponse("Notification settings have been synced successfully.");
     }
 
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/notifications/save_defaults", methods: ["POST"])]
     public function saveNotificationDefaults(): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -203,9 +200,6 @@ class NotificationController extends AbstractController {
 
         return JsonResponse::getSuccessResponse('This course is now set as your default for future courses.');
     }
-    /**
-     * @return JsonResponse
-     */
     #[Route("/courses/{_semester}/{_course}/notifications/clear_defaults", methods: ["POST"])]
     public function clearNotificationDefaults(): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -237,7 +231,6 @@ class NotificationController extends AbstractController {
     }
     /**
      * @param array<string, mixed> $new_settings
-     * @return bool
      */
     private function changeSettings(array $new_settings): bool {
         if ($this->validateNotificationSettings(array_keys($new_settings))) {

@@ -112,7 +112,7 @@ class Logger {
      *     4. Fatal Error
      * @param string $message message to log to the file
      */
-    private static function logError($level = 0, string $message = "") {
+    private static function logError($level = 0, string $message = ""): void {
         if (static::$log_path === null) {
             return;
         }
@@ -241,7 +241,7 @@ class Logger {
         static::logMessage('office_hours_queue', $log_message);
     }
 
-    private static function logMessage($folder, $log_message) {
+    private static function logMessage($folder, $log_message): void {
         $filename = static::getFilename();
         array_unshift($log_message, static::getTimestamp());
         $log_message[] = $_SERVER['HTTP_USER_AGENT'];

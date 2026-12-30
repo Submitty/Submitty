@@ -474,6 +474,9 @@ def prepare_directory_for_autograding(
     if os.path.exists(working_directory):
         # Make certain we can remove old instances of the working directory.
         if not is_test_environment:
+            # The old job's processes may still be running if it was interrupted.
+            with open(os.devnull, "w") as devnull:
+                killall(config, user_id_of_runner, devnull)
             untrusted_grant_rwx_access(
                 config.submitty["submitty_install_dir"], user_id_of_runner, working_directory
             )
@@ -848,19 +851,33 @@ def remove_test_input_files(overall_log, test_input_path, testcase_folder):
                 os.remove(my_file)
 
 
-def add_permissions(item, perms):
-    if os.getuid() == os.stat(item).st_uid:
-        os.chmod(item, os.stat(item).st_mode | perms)
-    # else, can't change permissions on this file/directory!
+def add_permissions(item, perms, dir_fd=None):
+    """
+    Add permissions to a file or directory, if we own it. Symlinks are skipped, because graded
+    code can create them and chmod would change the file or directory that they point to.
+    """
+    # O_PATH and O_NOFOLLOW open the item itself, even if it is a symlink or we can't read it.
+    # Checking and changing the opened item means it can't be swapped for another in between.
+    fd = os.open(item, os.O_PATH | os.O_NOFOLLOW, dir_fd=dir_fd)
+    try:
+        item_stat = os.fstat(fd)
+        if os.getuid() == item_stat.st_uid and not stat.S_ISLNK(item_stat.st_mode):
+            # fchmod doesn't accept O_PATH descriptors, so go through /proc
+            os.chmod(f"/proc/self/fd/{fd}", item_stat.st_mode | perms)
+        # else, can't change permissions on this file/directory!
+    finally:
+        os.close(fd)
 
 
 def add_permissions_recursive(top_dir, root_perms, dir_perms, file_perms):
-    for root, dirs, files in os.walk(top_dir):
-        add_permissions(root, root_perms)
+    # Unlike walk, fwalk gives us an open descriptor for each directory, so a parent directory
+    # can't be swapped for a symlink either.
+    for _root, dirs, files, root_fd in os.fwalk(top_dir):
+        add_permissions(".", root_perms, dir_fd=root_fd)
         for d in dirs:
-            add_permissions(os.path.join(root, d), dir_perms)
+            add_permissions(d, dir_perms, dir_fd=root_fd)
         for f in files:
-            add_permissions(os.path.join(root, f), file_perms)
+            add_permissions(f, file_perms, dir_fd=root_fd)
 
 
 # copy the files & directories from source to target
@@ -940,6 +957,26 @@ def pattern_copy(what, patterns, source, target, tmp_logs):
                     print("    COPY ", my_file, " -> ", os.path.join(target, relpath), file=f)
                 else:
                     print("skip this directory (will recurse into it later)", my_file, file=f)
+
+
+def killall(config, which_untrusted, log_file):
+    """Killall removes any stray processes belonging to the untrusted user"""
+    INSTALL_DIR = config.submitty["submitty_install_dir"]
+    VENV_PYTHON = os.path.join(INSTALL_DIR, "venv", "bin", "python3")
+
+    killall_success = subprocess.call(
+        [
+            os.path.join(INSTALL_DIR, "sbin", "untrusted_execute"),
+            which_untrusted,
+            VENV_PYTHON,
+            os.path.join(INSTALL_DIR, "sbin", "killall.py"),
+        ],
+        stdout=log_file,
+    )
+
+    if killall_success != 0:
+        print(f"KILLALL: had to kill {killall_success} process(es)", file=log_file)
+    log_file.flush()
 
 
 # give permissions to all created files to the DAEMON_USER

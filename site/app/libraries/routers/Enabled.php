@@ -24,8 +24,7 @@ use InvalidArgumentException;
  */
 #[Attribute]
 class Enabled {
-    /** @var string */
-    private $feature;
+    private ?string $feature = null;
 
     public function __construct(?string $feature = null) {
         if (empty($feature)) {

@@ -12,11 +12,9 @@ namespace app\libraries;
  */
 class CascadingIterator implements \Iterator {
     /** @var \Iterator[] */
-    private $iterators;
-    /** @var int */
-    private $iterator_key = 0;
-    /** @var int  */
-    private $key = 0;
+    private array $iterators;
+    private int $iterator_key = 0;
+    private int $key = 0;
 
     /**
      * MultiIterator constructor.
@@ -43,7 +41,7 @@ class CascadingIterator implements \Iterator {
     /**
      * Loads the next iterator with contents or keeps the current if still valid
      */
-    private function seek() {
+    private function seek(): void {
         // If we aren't valid, try to get the next one
         while (count($this->iterators) > 0 && $this->iterator_key < count($this->iterators) && !$this->valid()) {
             $this->iterator_key++;
