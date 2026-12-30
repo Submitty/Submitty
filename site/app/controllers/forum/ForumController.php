@@ -1266,8 +1266,6 @@ class ForumController extends AbstractController {
             return;
         }
 
-        $merge_thread_options = $repo->getMergeThreadOptions($thread);
-
         $block_number = 0;
         $threads = $repo->getAllThreads(
             $category_ids,
@@ -1279,6 +1277,8 @@ class ForumController extends AbstractController {
             $user,
             $block_number
         );
+        // This loads only some of each thread's posts, and Doctrine won't load the rest later, so get the full list first
+        $merge_thread_options = $repo->getMergeThreadOptions($thread);
         if (!empty($_REQUEST["ajax"])) {
             $this->core->getOutput()->renderTemplate('forum\ForumThread', 'showForumThreads', $user, $thread, $threads, $merge_thread_options, $show_deleted, $show_merged_thread, $option, $block_number, true);
         }

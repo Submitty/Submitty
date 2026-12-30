@@ -66,7 +66,8 @@ class ThreadRepository extends EntityRepository {
             ->addSelect('postUpducker')
             ->join('thread.categories', 'categories')
             ->leftJoin('thread.viewers', 'viewers', Join::WITH, 'viewers.user_id = :user_id')
-            ->leftJoin('thread.posts', 'post')
+            // The search and the post counts use these, so leave out deleted posts unless they were asked for
+            ->leftJoin('thread.posts', 'post', Join::WITH, $get_deleted ? null : 'post.deleted = false')
             ->leftJoin('post.history', 'postHistory')
             ->leftJoin('post.upduckers', 'postUpducker')
             ->leftJoin('thread.favorers', 'favorers', Join::WITH, 'favorers.user_id = :user_id')
@@ -192,7 +193,10 @@ class ThreadRepository extends EntityRepository {
             ->where('post.timestamp < :timestamp')
             ->setParameter('timestamp', $thread->getFirstPost()->getTimestamp())
             ->andWhere('thread.merged_thread = -1')
-            ->andWhere('thread.deleted = false');
+            ->andWhere('thread.deleted = false')
+            // The merge form only uses the first post
+            ->andWhere('post.parent = -1')
+            ->andWhere('post.deleted = false');
         return $qb->getQuery()->getResult();
     }
 
