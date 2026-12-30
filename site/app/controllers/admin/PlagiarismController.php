@@ -1181,7 +1181,7 @@ class PlagiarismController extends AbstractController {
         $this->core->getOutput()->useFooter(false);
         try {
             $result = $this->getJsonForConfig($gradeable_id, intval($config_id));
-            echo json_encode($result, JSON_PRETTY_PRINT);
+            echo json_encode($result, JSON_PRETTY_PRINT | JSON_HEX_TAG);
         }
         catch (Exception $e) {
             echo $e->getMessage();
