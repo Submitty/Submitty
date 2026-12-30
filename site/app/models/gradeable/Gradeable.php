@@ -508,7 +508,7 @@ class Gradeable extends AbstractModel {
     private function parseDates(array $dates) {
         $parsedDates = [];
         foreach (self::date_properties as $date) {
-            if (isset($dates[$date]) && $dates[$date] !== null && $dates[$date] !== '') {
+            if (isset($dates[$date]) && $dates[$date] !== null && ($date !== 'peer_grade_due_date' || $dates[$date] !== '')) {
                 try {
                     $user = $this->core->getUser();
                     $time_zone = is_null($user) ? $this->core->getConfig()->getTimezone() : $user->getUsableTimeZone();

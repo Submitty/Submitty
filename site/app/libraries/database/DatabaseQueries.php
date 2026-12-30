@@ -5372,7 +5372,7 @@ AND gc_id IN (
                 AND u.registration_type != 'withdrawn'
             LEFT JOIN (
                 SELECT
-                    gd.gd_user_id AS user_id,
+                    COALESCE(gd.gd_user_id, t.user_id) AS user_id,
                     gcd.gcd_grader_id
                 FROM gradeable_data AS gd
                 INNER JOIN gradeable_component_data AS gcd
@@ -5381,8 +5381,12 @@ AND gc_id IN (
                     ON gc.gc_id = gcd.gc_id
                     AND gc.g_id = gd.g_id
                     AND gc.gc_is_peer = TRUE
+                LEFT JOIN teams AS t
+                    ON t.team_id = gd.gd_team_id
+                    AND t.state = 1
                 WHERE gd.g_id = ?
-                GROUP BY gd.gd_user_id, gcd.gcd_grader_id
+                    AND COALESCE(gd.gd_user_id, t.user_id) IS NOT NULL
+                GROUP BY COALESCE(gd.gd_user_id, t.user_id), gcd.gcd_grader_id
                 HAVING COUNT(DISTINCT gc.gc_id) = (
                     SELECT COUNT(*)
                     FROM gradeable_component

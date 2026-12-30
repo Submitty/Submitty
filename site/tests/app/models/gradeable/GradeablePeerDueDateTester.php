@@ -18,7 +18,7 @@ class GradeablePeerDueDateTester extends BaseUnitTest {
         $tz = $core->getConfig()->getTimezone();
         $core->getUser()->method('getUsableTimeZone')->willReturn($tz);
 
-        $details = array_merge([
+        $defaults = [
             'id' => 'peer_hw',
             'title' => 'Peer Homework',
             'instructions_url' => '',
@@ -65,11 +65,9 @@ class GradeablePeerDueDateTester extends BaseUnitTest {
             'any_manual_grades' => false,
             'score_notifications_sent' => 0,
             'release_notifications_sent' => false,
-        ],
-            $overrides
-        );
+        ];
 
-        return new Gradeable($core, $details);
+        return new Gradeable($core, array_merge($defaults, $overrides));
     }
 
     public function testPeerGradeDueDateDefaultsToNull(): void {
@@ -103,5 +101,14 @@ class GradeablePeerDueDateTester extends BaseUnitTest {
 
         $this->assertNull($gradeable->getPeerGradeDueDate());
         $this->assertNull($gradeable->getDateStrings(false)['peer_grade_due_date']);
+    }
+
+    public function testClearingRequiredDateDoesNotBecomeNull(): void {
+        $gradeable = $this->createElectronicGradeable();
+        $dates = $gradeable->getDates();
+        $dates['ta_view_start_date'] = '';
+        $gradeable->setDates($dates);
+
+        $this->assertInstanceOf(\DateTime::class, $gradeable->getTaViewStartDate());
     }
 }

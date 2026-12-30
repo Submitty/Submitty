@@ -79,6 +79,9 @@
                             $('#page_4_nav').addClass("hidden-no-peers");
                             $('#peer_grading_date_container').hide();
                         }
+                        if (typeof checkWarningBanners === 'function') {
+                            checkWarningBanners();
+                        }
                     });
 
                     observer.observe(componentContainer, {
