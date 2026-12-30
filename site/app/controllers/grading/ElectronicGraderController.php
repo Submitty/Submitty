@@ -2601,9 +2601,9 @@ class ElectronicGraderController extends AbstractController {
         Logger::logTAGrading($logger_params);
 
         try {
+            $submitters_to_grade = [];
+            $active_versions = [];
             if ($ta_grading_cluster_mode) {
-                $submitters_to_grade = [];
-                $active_versions = [];
                 $cluster = $this->core->getCourseEntityManager()->getRepository(\app\entities\grading_cluster\GradingCluster::class)->findClusterBySubmitter($gradeable_id, $submitter_id);
                 if ($cluster !== null) {
                     $member_ids = [];
@@ -2629,16 +2629,19 @@ class ElectronicGraderController extends AbstractController {
                         }
                     }
                 }
-                //if the student is "Unclustered" that means he just needs to be graded individually, so we add to the submitters_to_grade array
-                //this happens when either cluster is Null or this student is not a valid member
-                if (count($submitters_to_grade) === 0) {
-                    $submitters_to_grade[] = $submitter_id;
-                }
-                //running a for-loop to assign marks to all members in submitters_to_grade
+            }
+
+            // An unclustered or invalid member follows the ordinary individual save path.
+            if (count($submitters_to_grade) !== 0) {
+                // Validate all eligible members before modifying any grades.
                 // Wrap in a transaction so either all cluster members are graded or none are
                 $this->core->getCourseDB()->beginTransaction();
+                // Lock the candidate submitters' active versions before loading their grades.
+                // Keep the locks until commit so submissions cannot change during the save.
+                $locked_versions = $this->core->getQueries()->getActiveVersionsForUpdate($gradeable, $submitters_to_grade);
+                $cluster_grades = [];
                 foreach ($submitters_to_grade as $s_id) {
-                    $gg = $this->tryGetGradedGradeable($gradeable, $s_id);
+                    $gg = $this->tryGetGradedGradeable($gradeable, $s_id, false);
                     if ($gg === false) {
                         Logger::error("Cluster Grading: Could not find graded gradeable for submitter {$s_id} in gradeable {$gradeable_id}");
                         continue;
@@ -2649,11 +2652,26 @@ class ElectronicGraderController extends AbstractController {
                         continue;
                     }
 
-                    //the fallback component_version will be used/triggered only for the current student the TA is on, two cases this might happen-
-                    // 1) current Student is not in a cluster at all, when $cluster=== null
-                    //2) the current student was in a cluster, but deleted all of their submissions
                     $member_version = $active_versions[$s_id] ?? $component_version;
 
+                    if ($gg->getTaGradedGradeable()?->hasVersionConflict() === true) {
+                        throw new \InvalidArgumentException('Resolve version conflicts before saving in cluster grading mode, or turn off cluster grading to grade individually.');
+                    }
+
+                    $active_version = $gg->getAutoGradedGradeable()->getActiveVersion();
+                    if (
+                        !array_key_exists($s_id, $locked_versions)
+                        || $locked_versions[$s_id] !== $active_version
+                        || $member_version !== $active_version
+                        || ($s_id === $submitter_id && $component_version !== $active_version)
+                    ) {
+                        throw new \InvalidArgumentException('Submission version changed. Refresh the page before saving in cluster grading mode.');
+                    }
+
+                    $cluster_grades[] = [$gg, $member_version];
+                }
+
+                foreach ($cluster_grades as [$gg, $member_version]) {
                     $ta_gg = $gg->getOrCreateTaGradedGradeable();
                     $gc = $ta_gg->getOrCreateGradedComponent($component, $grader, true);
 

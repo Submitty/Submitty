@@ -38,7 +38,7 @@ Required Input:
     {% endif %}
     <span class="col-no-gutters mark-points" data-points="{{ mark.points }}">
         {% if edit_marks_enabled %}
-            <input id="mark-editor-{{ mark.id }}" type="number" onchange="onMarkPointsChange(this),changeMarkColor(this,document.getElementById('mark-editor-{{ mark.id }}').getAttribute('overall'))" onmouseup="onMarkPointsChange(this),changeMarkColor(this,document.getElementById('mark-editor-{{ mark.id }}').getAttribute('overall'))" step="{{ precision }}" aria-label="mark value" value="{{ mark.points|round(decimal_precision) }}" {{ first_mark ? 'disabled' : '' }}/>
+            <input id="mark-editor-{{ mark.id }}" type="number" onchange="onMarkPointsChange(this),changeMarkColor(this,this.getAttribute('overall'))" onmouseup="onMarkPointsChange(this),changeMarkColor(this,this.getAttribute('overall'))" step="{{ precision }}" aria-label="mark value" value="{{ mark.points|round(decimal_precision) }}" {{ first_mark ? 'disabled' : '' }}/>
             <script>
                 {% if first_mark %}
                     var overall_title = "{{ mark.title|e('js') }}";

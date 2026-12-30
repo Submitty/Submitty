@@ -8210,6 +8210,39 @@ AND gc_id IN (
     }
 
     /**
+     * Lock existing active-version rows for the given submitters until the course transaction ends.
+     * Missing rows are omitted, since a row that does not exist cannot be locked.
+     *
+     * @param string[] $submitter_ids
+     * @return array<string, int> Map of submitter id to locked active version
+     */
+    public function getActiveVersionsForUpdate(Gradeable $gradeable, array $submitter_ids): array {
+        if (!$this->course_db->inTransaction()) {
+            throw new \LogicException('Active versions must be locked in a transaction');
+        }
+        if (count($submitter_ids) === 0) {
+            return [];
+        }
+
+        $id_column = $gradeable->isTeamAssignment() ? 'team_id' : 'user_id';
+        $placeholders = $this->createParameterList(count($submitter_ids));
+        $this->course_db->query(
+            "SELECT {$id_column} AS id, COALESCE(active_version, 0) AS active_version
+            FROM electronic_gradeable_version
+            WHERE g_id = ? AND {$id_column} IN {$placeholders}
+            ORDER BY {$id_column}
+            FOR UPDATE",
+            array_merge([$gradeable->getId()], $submitter_ids)
+        );
+
+        $versions = [];
+        foreach ($this->course_db->rows() as $row) {
+            $versions[$row['id']] = (int) $row['active_version'];
+        }
+        return $versions;
+    }
+
+    /**
      * Gets a list of emails with user ids for all active particpants in a course
      */
     public function getEmailListWithIds() {
