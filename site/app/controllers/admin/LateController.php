@@ -399,11 +399,18 @@ class LateController extends AbstractController {
                 ];
             }
             //$fields[2]: Number of late days must be an integer >= 0
-            if (!ctype_digit($fields[2]) && intval($fields[2]) < 0) {
+            if (!ctype_digit($fields[2])) {
                 $data = null;
                 return [
                     "success" => false,
                     "error" => "Third column must be an integer greater or equal to zero, got '{$fields[2]}' on row {$row_number}",
+                ];
+            }
+            if ($fields[2] > 2147483647) {
+                $data = null;
+                return [
+                    "success" => false,
+                    "error" => "Third column must be within the range of integer values, got '{$fields[2]}' on row {$row_number}",
                 ];
             }
             //$fields[3] added if not present to extension type. Allows for backwards compatibility.
