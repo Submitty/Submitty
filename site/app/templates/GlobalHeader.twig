@@ -250,7 +250,10 @@
         </div>
         <div class="system-message warning" id="socket-server-system-message" hidden>
             Warning: Failed to connect to websocket server. This page will not dynamically update.
-            Manually reload this page to see updates.{% if sysadmin_email is not empty %} Notify the
+            <button type="button" class="btn btn-primary btn-sm" id="socket-reconnect-btn" data-testid="socket-reconnect-btn" style="margin: 0 8px;" onclick="if (window.socketClient) { window.socketClient.manualReconnect(); }">
+                Reconnect
+            </button>
+            or manually reload this page to see updates.{% if sysadmin_email is not empty %} Notify the
             sysadmin at <a href='mailto:{{ sysadmin_email }}'>{{ sysadmin_email }}</a>.{% endif %}
         </div>
         {% include 'Vue.twig' with {

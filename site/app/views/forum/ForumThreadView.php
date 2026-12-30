@@ -82,7 +82,9 @@ class ForumThreadView extends AbstractView {
 
         $generatePostContent = $this->generatePostList($thread, true, $display_option, $merge_thread_options, false);
 
-        $this->core->getQueries()->visitThread($user, $thread->getId());
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'HEAD') {
+            $this->core->getQueries()->visitThread($user, $thread->getId());
+        }
 
         $return = "";
 
