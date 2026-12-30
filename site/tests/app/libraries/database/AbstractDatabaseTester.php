@@ -117,7 +117,7 @@ SELECT * FROM test");
             $database->query("INSERT INTO test VALUES (?, ?)", [1, 'd']);
             $this->fail('Query should have thrown DatabaseException');
         }
-        catch (DatabaseException $exception) {
+        catch (DatabaseException) {
             // Do nothing
         }
         $database->commit();

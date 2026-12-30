@@ -138,7 +138,7 @@ class Server implements MessageComponentInterface {
             $this->log("New connection {$conn->resourceId} --> user_id: '" . $user_id . "' - page: '" . $authorized_page . "'");
             return true;
         }
-        catch (\Exception $exc) {
+        catch (\Exception) {
             return false;
         }
     }

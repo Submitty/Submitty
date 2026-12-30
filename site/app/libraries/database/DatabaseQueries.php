@@ -555,7 +555,7 @@ SQL;
                 'likesFromStaff' => $filteredLikesCount // Likes from staff
             ];
         }
-        catch (DatabaseException $dbException) {
+        catch (DatabaseException) {
             if ($this->course_db->inTransaction()) {
                 $this->course_db->rollback();
             }
@@ -649,7 +649,7 @@ SQL;
             }
             return $id;
         }
-        catch (DatabaseException $dbException) {
+        catch (DatabaseException) {
             if ($this->course_db->inTransaction()) {
                 $this->course_db->rollback();
             }
@@ -824,7 +824,7 @@ SQL;
             //retrieve generated thread_id
             $this->course_db->query("SELECT MAX(id) as max_id from threads where title=? and created_by=?", [$title, $user]);
         }
-        catch (DatabaseException $dbException) {
+        catch (DatabaseException) {
             $this->course_db->rollback();
         }
 
@@ -3863,7 +3863,7 @@ VALUES(?, ?, ?, ?, 0, 0, 0, 0, ?)",
                 [$team_id]
             );
         }
-        catch (\Exception $e) {
+        catch (\Exception) {
             $this->course_db->rollback();
             throw new \Exception("An error occurred while attempting to delete the team " . $team_id . ".");
         }
@@ -5600,7 +5600,7 @@ AND gc_id IN (
             $this->course_db->commit();
             return true;
         }
-        catch (DatabaseException $dbException) {
+        catch (DatabaseException) {
              $this->course_db->rollback();
         }
         return false;

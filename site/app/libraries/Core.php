@@ -516,7 +516,7 @@ class Core {
                         'platform' => $browser_info->platform,
                     ];
                 }
-                catch (\Exception $e) {
+                catch (\Exception) {
                     $browser_info = [
                         'browser' => 'Unknown',
                         'version' => '',
@@ -845,7 +845,7 @@ class Core {
                     }
                 }
             }
-            catch (\InvalidArgumentException $exc) {
+            catch (\InvalidArgumentException) {
                 // Invalid cookie data, delete it
                 Utils::setCookie($cookie_key, "", time() - 3600);
                 Utils::setCookie($websocket_cookie_key, "", time() - 3600);
@@ -868,7 +868,7 @@ class Core {
                 $api_key = $token->claims()->get('api_key');
                 $logged_in = $this->loadApiUser($api_key);
             }
-            catch (\InvalidArgumentException $exc) {
+            catch (\InvalidArgumentException) {
                 return false;
             }
         }
@@ -955,7 +955,7 @@ class Core {
                     }
                 }
             }
-            catch (\Exception $e) {
+            catch (\Exception) {
                 // Invalid cookie data, delete it
                 Utils::setCookie($cookie_key, "", time() - 3600);
             }
@@ -967,7 +967,7 @@ class Core {
             Utils::setCookie($cookie_key, $token->toString(), $expire_time);
             return $token->toString();
         }
-        catch (\Exception $e) {
+        catch (\Exception) {
             return null;
         }
     }

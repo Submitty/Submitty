@@ -488,7 +488,7 @@ class Gradeable extends AbstractModel {
             }
             return null;
         }
-        catch (\Throwable $e) {
+        catch (\Throwable) {
             // Don't throw an error, just don't make any data
             return null;
         }
@@ -509,7 +509,7 @@ class Gradeable extends AbstractModel {
                     $time_zone = is_null($user) ? $this->core->getConfig()->getTimezone() : $user->getUsableTimeZone();
                     $parsedDates[$date] = DateUtils::parseDateTime($dates[$date], $time_zone);
                 }
-                catch (\Throwable $e) {
+                catch (\Throwable) {
                     $parsedDates[$date] = null;
                 }
             }

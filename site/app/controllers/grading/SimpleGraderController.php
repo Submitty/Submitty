@@ -34,7 +34,7 @@ class SimpleGraderController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             return new WebResponse('Error', 'noGradeable');
         }
 
@@ -135,7 +135,7 @@ class SimpleGraderController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             return new WebResponse('Error', 'noGradeable', $gradeable_id);
         }
 
@@ -291,7 +291,7 @@ class SimpleGraderController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             return JsonResponse::getFailResponse("Invalid gradeable ID");
         }
 
@@ -412,7 +412,7 @@ class SimpleGraderController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             return JsonResponse::getFailResponse("Invalid gradeable ID");
         }
 
@@ -601,7 +601,7 @@ class SimpleGraderController extends AbstractController {
             $client = new Client($this->core);
             $client->json_send($msg_array);
         }
-        catch (WebSocket\ConnectionException $e) {
+        catch (WebSocket\ConnectionException) {
             $this->core->addNoticeMessage("WebSocket Server is down, page won't load dynamically.");
         }
     }

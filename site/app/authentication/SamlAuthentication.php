@@ -53,7 +53,7 @@ class SamlAuthentication extends AbstractAuthentication {
                 $this->valid_usernames = [];
             }
         }
-        catch (CurlException $e) {
+        catch (CurlException) {
             $this->valid_usernames = [];
         }
     }

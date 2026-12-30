@@ -258,7 +258,7 @@ class UserProfileController extends AbstractController {
                         'new_abbreviated_name' => $user->getDisplayAbbreviatedName()
                     ]);
                 }
-                catch (\InvalidArgumentException $e) {
+                catch (\InvalidArgumentException) {
                 }
             }
         }

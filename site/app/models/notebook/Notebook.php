@@ -198,7 +198,7 @@ class Notebook extends AbstractModel {
                                 $version_answer = $notebookVal['initial_value'] ?? "";
                             }
                         }
-                        catch (AuthorizationException $e) {
+                        catch (AuthorizationException) {
                             // If the user lacked permission then just set to default instructor provided string
                             $recentSubmission = $notebookVal['initial_value'] ?? "";
                             $version_answer = $notebookVal['initial_value'] ?? "";
@@ -232,7 +232,7 @@ class Notebook extends AbstractModel {
                                 $new_notebook[$notebookKey]['version_submission'] = '';
                             }
                         }
-                        catch (AuthorizationException $e) {
+                        catch (AuthorizationException) {
                             // If failed to get the most recent submission then skip
                             continue;
                         }

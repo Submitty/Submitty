@@ -125,7 +125,7 @@ class UserImagesController extends AbstractController {
                                 try {
                                     DisplayImage::saveUserImage($this->core, $user_id, $extension, $file, 'system_images');
                                 }
-                                catch (BadArgumentException | \ImagickException $e) {
+                                catch (BadArgumentException | \ImagickException) {
                                     $skipped_files[] = $meta['basename'];
                                 }
                             }

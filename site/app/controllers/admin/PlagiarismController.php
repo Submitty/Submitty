@@ -545,7 +545,7 @@ class PlagiarismController extends AbstractController {
         try {
             $rankings_data = $this->getOverallRankings($gradeable_id, $config_id);
         }
-        catch (Exception $e) {
+        catch (Exception) {
             $this->core->addErrorMessage("Plagiarism Detection job is already running for this gradeable.");
             return new RedirectResponse($error_return_url);
         }
@@ -725,7 +725,7 @@ class PlagiarismController extends AbstractController {
                 );
                 $em->persist($plagiarism_config);
             }
-            catch (ValidationException $e) {
+            catch (ValidationException) {
                 $this->core->addErrorMessage("Error: Unable to load source configuration");
                 return new RedirectResponse($return_url);
             }
@@ -927,7 +927,7 @@ class PlagiarismController extends AbstractController {
         try {
             $this->enqueueLichenJob("RunLichen", $gradeable_id, $config_id);
         }
-        catch (DatabaseException | FileWriteException $e) {
+        catch (DatabaseException | FileWriteException) {
             $this->core->addErrorMessage("Failed to add configuration to Lichen queue. Create the configuration again.");
             return new RedirectResponse($return_url);
         }
@@ -1282,7 +1282,7 @@ class PlagiarismController extends AbstractController {
         try {
             $rankings = $this->getOverallRankings($gradeable_id, $config_id);
         }
-        catch (Exception $e) {
+        catch (Exception) {
             return JsonResponse::getErrorResponse("Rankings file not found or no matches found for selected user");
         }
 

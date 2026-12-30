@@ -497,7 +497,7 @@ class User extends AbstractModel implements \JsonSerializable {
         try {
             $result = new DisplayImage($this->core, $this->id, $this->display_image_state);
         }
-        catch (\Exception $exception) {
+        catch (\Exception) {
             $result = null;
         }
 

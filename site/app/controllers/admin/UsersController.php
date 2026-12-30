@@ -1010,7 +1010,7 @@ class UsersController extends AbstractController {
                         throw new ValidationException("Unknown DB operation", [$action, '$insert_or_update_user_function']);
                 }
             }
-            catch (DatabaseException $e) {
+            catch (DatabaseException) {
                 $this->core->addErrorMessage("Database Exception.  Please contact your sysadmin.");
                 $this->core->redirect($return_url);
             }

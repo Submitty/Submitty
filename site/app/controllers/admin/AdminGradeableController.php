@@ -33,7 +33,7 @@ class AdminGradeableController extends AbstractController {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
             $this->editPage($gradeable, $this->core->getConfig()->getTerm(), $this->core->getConfig()->getCourse(), intval($nav_tab));
         }
-        catch (\InvalidArgumentException $e) {
+        catch (\InvalidArgumentException) {
             // If the gradeable can't be found, redirect to new page
             $this->newPage();
         }
@@ -214,7 +214,7 @@ class AdminGradeableController extends AbstractController {
         try {
             $gradeable = $this->core->getQueries()->getGradeableConfig($gradeable_id);
         }
-        catch (\InvalidArgumentException $exception) {
+        catch (\InvalidArgumentException) {
             return new WebResponse('Error', 'noGradeable', $gradeable_id);
         }
 
@@ -1155,7 +1155,7 @@ class AdminGradeableController extends AbstractController {
         try {
             $file_iter = new \RecursiveDirectoryIterator($folder_path, \RecursiveDirectoryIterator::SKIP_DOTS);
         }
-        catch (\Exception $e) {
+        catch (\Exception) {
             return false;
         }
         while ($file_iter->valid()) {
@@ -1201,7 +1201,7 @@ class AdminGradeableController extends AbstractController {
             try {
                 $iter = new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS);
             }
-            catch (\Exception $e) {
+            catch (\Exception) {
                 $error_messages[] = "An error occurred when parsing repository #" . $repo_id_number . " entered on the \"Course Settings\" page";
                 return [];
             }

@@ -114,7 +114,7 @@ class DateUtils {
             try {
                 $date = new \DateTime($date, $time_zone);
             }
-            catch (\Exception $e) {
+            catch (\Exception) {
                 throw new \InvalidArgumentException('Invalid DateTime Format');
             }
         }

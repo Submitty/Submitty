@@ -149,10 +149,10 @@ class WebRouter {
                 return $check_post_max_size;
             }
         }
-        catch (ResourceNotFoundException $e) {
+        catch (ResourceNotFoundException) {
             return new MultiResponse(JsonResponse::getFailResponse("Endpoint not found."));
         }
-        catch (MethodNotAllowedException $e) {
+        catch (MethodNotAllowedException) {
             return new MultiResponse(JsonResponse::getFailResponse("Method not allowed."));
         }
         catch (\Exception $e) {
@@ -220,7 +220,7 @@ class WebRouter {
                 );
             }
         }
-        catch (ResourceNotFoundException | MethodNotAllowedException $e) {
+        catch (ResourceNotFoundException | MethodNotAllowedException) {
             // Redirect to login page or home page
             if (!$logged_in) {
                 return MultiResponse::RedirectOnlyResponse(
