@@ -190,9 +190,14 @@ class UserImagesController extends AbstractController {
     #[AccessControl(role: "FULL_ACCESS_GRADER")]
     #[Route("/courses/{_semester}/{_course}/flag_user_image", methods: ["POST"])]
     public function flagUserImage(): JsonResponse {
-        $user_id = $_POST['user_id'];
+        $user_id = $_POST['user_id'] ?? '';
 
-        if ($_POST['flag'] === 'true') {
+        $user = is_string($user_id) ? $this->core->getQueries()->getSubmittyUser($user_id) : null;
+        if ($user === null) {
+            return JsonResponse::getErrorResponse("Invalid user_id.");
+        }
+
+        if (($_POST['flag'] ?? '') === 'true') {
             $new_state = 'flagged';
             $icon_html = ImagesView::UNDO_ICON_HTML;
             $href = "javascript:flagUserImage('$user_id', false)";
@@ -204,7 +209,14 @@ class UserImagesController extends AbstractController {
         }
 
         $result = $this->core->getQueries()->updateUserDisplayImageState($user_id, $new_state);
+        if (!$result) {
+            return JsonResponse::getErrorResponse("An error occurred attempting to set $user_id's preferred photo to $new_state.");
+        }
+
         $user = $this->core->getQueries()->getSubmittyUser($user_id);
+        if ($user === null) {
+            return JsonResponse::getErrorResponse("Invalid user_id.");
+        }
 
         $image_data = '';
         $image_mime_type = '';
@@ -215,16 +227,12 @@ class UserImagesController extends AbstractController {
             $image_mime_type = $display_image->getMimeType();
         }
 
-        if ($result) {
-            return JsonResponse::getSuccessResponse([
-                'given_family_username' => $user->getDisplayedGivenName() . ' ' . $user->getDisplayedFamilyName(),
-                'image_data' => $image_data,
-                'image_mime_type' => $image_mime_type,
-                'icon_html' => $icon_html,
-                'href' => $href
-            ]);
-        }
-
-        return JsonResponse::getErrorResponse("An error occurred attempting to set $user_id's preferred photo to $new_state.");
+        return JsonResponse::getSuccessResponse([
+            'given_family_username' => $user->getDisplayedGivenName() . ' ' . $user->getDisplayedFamilyName(),
+            'image_data' => $image_data,
+            'image_mime_type' => $image_mime_type,
+            'icon_html' => $icon_html,
+            'href' => $href
+        ]);
     }
 }
