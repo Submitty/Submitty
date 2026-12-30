@@ -25,7 +25,7 @@
         Your instructor will be notified and can then choose to keep you in the course.
         {% if course_home_url != '' %}
             </br>   
-            Click <a href="{{ course_home_url }}"> here </a> to visit the course home page.
+            Click <a href="{{ course_home_url|safe_link }}"> here </a> to visit the course home page.
         {% endif %}
         </br>
         </br>

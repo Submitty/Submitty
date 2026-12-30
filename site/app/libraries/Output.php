@@ -154,6 +154,11 @@ HTML;
             return $plural;
         }, ["is_safe" => ["html"]]));
 
+        // For links that users set
+        $this->twig->addFilter(new \Twig\TwigFilter("safe_link", function (?string $url): string {
+            return Utils::isSafeLink($url ?? '') ? ($url ?? '') : '#';
+        }));
+
         $this->twig->addFunction(new \Twig\TwigFunction("add_twig_module_js", function ($name) {
             $this->addInternalModuleTwigJs($name);
         }));
@@ -294,7 +299,8 @@ HTML;
      * @param mixed $json
      */
     public function renderJson($json) {
-        $this->output_buffer = json_encode($json, JSON_PRETTY_PRINT);
+        // Responses are sent as text/html, so escape < and > in case a browser opens one as a page
+        $this->output_buffer = json_encode($json, JSON_PRETTY_PRINT | JSON_HEX_TAG);
         $this->useFooter(false);
         $this->useHeader(false);
     }

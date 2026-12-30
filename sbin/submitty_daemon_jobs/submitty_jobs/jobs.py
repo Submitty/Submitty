@@ -598,32 +598,42 @@ class DocxToPDF(AbstractJob):
                     )
 
                 client = docker.from_env(timeout=60)
+                # The documents come from students, so limit what the container can use and reach.
+                # This user isn't in the image, so give LibreOffice a home and a profile folder.
                 container = client.containers.run(
                     image="submitty/libreoffice-writer:latest",
                     command=[
                         "/bin/bash",
                         "-c",
-                        f'for x in /app/docx_files/*/; \
-                            do libreoffice --headless --convert-to pdf --outdir "$x"out "$x"*; done; \
-                            chown -R {os.getuid()}:{os.getgid()} /app/docx_files',
+                        'for x in /app/docx_files/*/; \
+                            do libreoffice -env:UserInstallation=file:///tmp/libreoffice \
+                            --headless --convert-to pdf --outdir "$x"out "$x"*; done',
                     ],
                     volumes={tmpdir: {"bind": "/app", "mode": "rw"}},
+                    user=f"{os.getuid()}:{os.getgid()}",
+                    environment={"HOME": "/tmp"},
+                    network="none",
+                    mem_limit="1g",
+                    memswap_limit="1g",
+                    pids_limit=256,
+                    cap_drop=["ALL"],
                     stdout=True,
                     stderr=True,
                     detach=True,
                 )
 
                 try:
-                    container.wait(timeout=8)
-                except requests.exceptions.ConnectionError:
-                    log.write("Container timed out...\n")
+                    try:
+                        container.wait(timeout=18)
+                    except requests.exceptions.ConnectionError:
+                        log.write("Container timed out...\n")
 
-                log.write(
-                    "Output from libreoffice container:\n----------------------------------\n"
-                    + container.logs().decode("utf-8")
-                )
-                container.stop()
-                container.remove()
+                    log.write(
+                        "Output from libreoffice container:\n----------------------------------\n"
+                        + container.logs().decode("utf-8")
+                    )
+                finally:
+                    container.remove(force=True)
 
                 stat_parent = os.stat(submissions_processed_path)
                 for i in range(len(docx_files)):

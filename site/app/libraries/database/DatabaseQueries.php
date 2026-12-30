@@ -5756,7 +5756,13 @@ AND gc_id IN (
             'all_gradeable_releases_email'
         ];
         $query = "SELECT user_id FROM notification_settings WHERE {$column} = 'true'";
-        $this->course_db->query($query);
+        $params = [];
+        if (in_array($column, ['all_modifications_forum', 'all_modifications_forum_email'], true)) {
+            // These can name the author of an anonymous post, so only full access graders and instructors get them
+            $query .= " AND user_id IN (SELECT user_id FROM users WHERE user_group <= ?)";
+            $params[] = User::GROUP_FULL_ACCESS_GRADER;
+        }
+        $this->course_db->query($query, $params);
         if (!in_array($column, $preferences)) {
             throw new DatabaseException("Given column, {$column}, is not a valid column", $query);
         }

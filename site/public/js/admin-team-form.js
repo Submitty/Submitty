@@ -108,7 +108,7 @@ function adminTeamForm(new_team, who_id, reg_section, rot_section, user_assignme
         }
 
         // eslint-disable-next-line eqeqeq
-        if (user_assignment_setting_json != false) {
+        if (user_assignment_setting_json != false && user_assignment_setting_json.team_history) {
             const team_history_len = user_assignment_setting_json.team_history.length;
             team_history_tbody.append(getTeamHistoryTableRowString('', user_assignment_setting_json.team_history[0].time, 'N/A', 'Team Formed'));
             team_history_tbody.append(getTeamHistoryTableRowString('', user_assignment_setting_json.team_history[team_history_len - 1].time, 'N/A', 'Last Edited'));
