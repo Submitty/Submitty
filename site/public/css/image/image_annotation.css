@@ -40,6 +40,7 @@
 }
 
 #image-viewer {
+    position: relative;
     width: 100%;
     height: 100%;
     max-width: 1200px;
@@ -178,25 +179,28 @@
 
 /* Annotation Editor CSS */
 
+/* Keep the annotator inside the submission image pane so the grading rubric remains usable. */
 #global-annotation-editor-wrapper {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
-    z-index: 10000;
-    background: rgb(0 0 0 / 80%);
+    position: absolute;
+    inset: 0;
+    z-index: 10;
     display: flex;
-    justify-content: center;
-    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    background: var(--background-blue);
 }
 
 #global-annotation-editor {
-    width: 90vw;
-    height: 90vh;
-    background: var(--always-default-white);
-    border-radius: 8px;
-    box-shadow: 0 4px 20px rgb(0 0 0 / 30%);
+    display: block;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    background: var(--default-white);
+    border: 1px solid var(--standard-light-medium-gray);
+    border-radius: 5px;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
 }
 
 /* Annotated Image Popup CSS */

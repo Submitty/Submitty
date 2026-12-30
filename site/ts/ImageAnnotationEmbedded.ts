@@ -94,7 +94,8 @@ function createEditorWrapper(): HTMLElement {
     if (annotationManager.globalAnnotationEditor) {
         editorWrapper.appendChild(annotationManager.globalAnnotationEditor);
     }
-    document.body.appendChild(editorWrapper);
+    const host = document.getElementById('image-viewer') ?? document.body;
+    host.appendChild(editorWrapper);
     editorWrapper.style.display = 'flex';
     return editorWrapper;
 }
@@ -164,8 +165,13 @@ function setupAnnotationEditor(): void {
         return;
     }
 
+    const editor = annotationManager.globalAnnotationEditor;
+
     // Set up event handlers for the annotation editor
-    annotationManager.globalAnnotationEditor.addEventListener('editorsave', (event) => {
+    editor.addEventListener('editorsave', (event) => {
+        if (editor !== annotationManager.globalAnnotationEditor) {
+            return;
+        }
         const detail = event.detail;
         if (detail.state && detail.dataUrl) {
             annotationManager.currentAnnotations = detail.state;
@@ -180,7 +186,10 @@ function setupAnnotationEditor(): void {
         renderAnnotationsOnImage();
     });
 
-    annotationManager.globalAnnotationEditor.addEventListener('editorclose', () => {
+    editor.addEventListener('editorclose', () => {
+        if (editor !== annotationManager.globalAnnotationEditor) {
+            return;
+        }
         // Hide the annotation editor
         hideEditorWrapper();
         $('#annotation-status').text('Annotation editor closed').css('color', 'blue');
@@ -216,6 +225,7 @@ function configureEditorForImage(): void {
 }
 
 function saveAnnotations(): void {
+    const requestImg = annotationManager.originalImg;
     const annotationData: AnnotationData = {
         user_id: annotationManager.userId,
         grader_id: annotationManager.graderId,
@@ -231,6 +241,9 @@ function saveAnnotations(): void {
         data: annotationData,
         dataType: 'json',
         success: function (response: ApiResponse) {
+            if (annotationManager.originalImg !== requestImg) {
+                return;
+            }
             if (response.status === 'success') {
                 $('#annotation-status').text('Annotations saved successfully!').css('color', 'green');
             }
@@ -239,6 +252,9 @@ function saveAnnotations(): void {
             }
         },
         error: function (xhr: unknown, status: string, error: string) {
+            if (annotationManager.originalImg !== requestImg) {
+                return;
+            }
             $('#annotation-status').text(`Error saving annotations: ${error}`).css('color', 'red');
         },
     });
@@ -249,10 +265,8 @@ function clearAnnotations(): void {
         annotationManager.currentAnnotations = null;
         annotationManager.annotatedImageDataUrl = null;
 
-        // Hide any open annotation editor instead of removing it
-        hideEditorWrapper();
-
-        restoreOriginalImage();
+        // Destroy the active editor so any pending editorsave cannot restore cleared markers
+        cleanupAnnotationEditor();
 
         $('#annotation-status').text('Annotations cleared (not saved)').css('color', 'red');
     }
@@ -265,7 +279,13 @@ function downloadImage(): void {
         return;
     }
 
-    if (annotationManager.annotatedImageDataUrl && annotationManager.currentAnnotations && annotationManager.currentAnnotations.markers && annotationManager.currentAnnotations.markers.length > 0) {
+    const hasMarkers = Boolean(annotationManager.currentAnnotations?.markers?.length);
+    if (hasMarkers && !annotationManager.annotatedImageDataUrl) {
+        console.error('Annotated image raster is unavailable for download');
+        $('#annotation-status').text('Error: Annotated image is not ready to download').css('color', 'red');
+        return;
+    }
+    if (annotationManager.annotatedImageDataUrl && hasMarkers) {
         // Download annotated version
         const downloadFilename = generateAnnotatedFilename(annotationManager.filename);
         triggerDownload(annotationManager.annotatedImageDataUrl, downloadFilename);
@@ -550,15 +570,19 @@ async function generateAnnotatedImageDataURL(): Promise<void> {
     }
 
     try {
+        const requestImg = annotationManager.originalImg;
+        const requestState = annotationManager.currentAnnotations;
         // Create a Renderer instance to generate the annotated image
         const renderer = new window.markerjs3.Renderer();
-        renderer.targetImage = annotationManager.originalImg;
+        renderer.targetImage = requestImg;
 
-        // Generate the annotated image dataURL using the current annotations
-        const dataUrl: string = await renderer.rasterize(annotationManager.currentAnnotations);
+        // Generate the annotated image dataURL using the snapshot annotations
+        const dataUrl: string = await renderer.rasterize(requestState);
 
-        // Store the annotated image data URL
-        annotationManager.annotatedImageDataUrl = dataUrl;
+        // Store the annotated image data URL only if the image and state are still current
+        if (annotationManager.originalImg === requestImg && annotationManager.currentAnnotations === requestState) {
+            annotationManager.annotatedImageDataUrl = dataUrl;
+        }
     }
     catch (error) {
         console.error('Error generating annotated image dataURL:', error);
@@ -943,6 +967,7 @@ function initImageAnnotation(gId: string, uId: string, grId: string, fname: stri
     annotationManager.filePath = fPath;
     annotationManager.csrfToken = token;
     annotationManager.isStudent = isStud;
+    annotationManager.annotatedImageDataUrl = null;
 
     // Wait for DOM to be ready
     $(document).ready(() => {
