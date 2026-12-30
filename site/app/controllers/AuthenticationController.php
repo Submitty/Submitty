@@ -247,7 +247,9 @@ class AuthenticationController extends AbstractController {
         }
 
         $user = $this->core->getQueries()->getUserById($_POST['user_id']);
-        if ($user === null) {
+        $access_args = ["user" => $user, "semester" => $this->core->getConfig()->getTerm(), "course" => $this->core->getConfig()->getCourse()];
+        // The router doesn't check access to the course for the authentication pages, so do it here
+        if ($user === null || !$this->core->getAccess()->canI("course.view", $access_args)) {
             $msg = "Could not find that user for that course";
             return MultiResponse::JsonOnlyResponse(JsonResponse::getFailResponse($msg));
         }
