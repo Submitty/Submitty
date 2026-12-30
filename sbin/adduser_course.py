@@ -111,12 +111,24 @@ def main():
     else:
         query = (
             update(courses_u_table)
-            .where(courses_u_table.c.user_id == bindparam("b_user_id"))
+            .where(
+                and_(
+                    courses_u_table.c.term == bindparam("b_term"),
+                    courses_u_table.c.course == bindparam("b_course"),
+                    courses_u_table.c.user_id == bindparam("b_user_id"),
+                )
+            )
             .values(registration_section=bindparam("registration_section"))
         )
 
         connection.execute(
-            query, {"b_user_id": user_id, "registration_section": registration_section}
+            query,
+            {
+                "b_term": semester,
+                "b_course": course,
+                "b_user_id": user_id,
+                "registration_section": registration_section,
+            },
         )
     connection.commit()
 
