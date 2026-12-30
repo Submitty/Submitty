@@ -93,7 +93,7 @@
                         onclick='newEditCourseMaterialsForm(this)'
                         data-id="{{ course_material.getId }}"
                         data-priority="{{ course_material.getPriority }}"
-                        data-sections={{course_material.getSections|map(s => s.getSectionId)|json_encode|raw}}
+                        data-sections="{{ course_material.getSections|map(s => s.getSectionId)|json_encode }}"
                         data-hidden-state="{{course_material.isHiddenFromStudents}}"
                         data-release-time="{{ course_material.getReleaseDate|date(date_format) }}"
                         data-is-link="{{ course_material.isLink }}" data-title="{{ title_name }}"
