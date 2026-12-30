@@ -78,9 +78,7 @@ class SimpleGraderController extends AbstractController {
         //Are you currently showing all
         $show_all = ($view === 'all' || $grading_count === 0) && $can_show_all;
         //Should the button be shown
-
         $show_all_sections_button = $can_show_all;
-
         //Checks to see if the Grader has access to all users in the course,
         //Will only show the sections that they are graders for if not TA or Instructor
         if ($show_all) {
@@ -94,27 +92,18 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
-        if (!$this->core->getUser()->accessFullGrading()) {
-            $students = array_values(array_filter(
-                $students,
-                static fn(User $user) => $user->getRegistrationType() !== "withdrawn"
-            ));
-        }
+       $students = $this->filterStudentsForGrader($students);
         $student_ids = array_map(function (User $user) {
             return $user->getId();
         }, $students);
 
         $student_full = Utils::getAutoFillData($students);
-
-
-
         if ($gradeable->isGradeByRegistration()) {
             $section_key = "registration_section";
         }
         else {
             $section_key = "rotating_section";
         }
-
         $graders = [];
         foreach ($sections as $section) {
             $graders[$section->getName()] = $section->getGraders();
@@ -625,5 +614,22 @@ class SimpleGraderController extends AbstractController {
         catch (WebSocket\ConnectionException $e) {
             $this->core->addNoticeMessage("WebSocket Server is down, page won't load dynamically.");
         }
+    }
+
+    /**
+     * Filter out withdrawn students for limited-access graders.
+     *
+     * @param User[] $users
+     * @return User[]
+     */
+    private function filterStudentsForGrader(array $users): array {
+        if ($this->core->getUser()->accessFullGrading()) {
+            return $users;
+        }
+
+        return array_values(array_filter(
+            $users,
+            static fn(User $user): bool => $user->getRegistrationType() !== 'withdrawn'
+        ));
     }
 }
