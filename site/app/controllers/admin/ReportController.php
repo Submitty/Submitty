@@ -1221,7 +1221,7 @@ class ReportController extends AbstractController {
         }
         else {
             // Handle the case where the file does not exist
-            $this->core->getOutput()->showError($csvFilePath . " was not found or was not readable.\nMaybe you have not <a\thref='./rainbow_grades_customization'>generated the rainbow grades</a> yet?");
+            $this->core->getOutput()->showError($csvFilePath . " was not found or was not readable.\nMaybe you have not generated the rainbow grades yet? Open Grades Configuration in the course sidebar and select Build to generate Rainbow Grades.");
             return null;
         }
     }
