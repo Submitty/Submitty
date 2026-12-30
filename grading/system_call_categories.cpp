@@ -168,6 +168,7 @@ void allow_system_calls(scmp_filter_ctx sc, const std::set<std::string> &categor
   ALLOW_SYSCALL(faccessat2, "SAFELIST:FILE_MANAGEMENT");
   ALLOW_SYSCALL(_llseek, "SAFELIST:FILE_MANAGEMENT");
   ALLOW_SYSCALL(close, "SAFELIST:FILE_MANAGEMENT");
+  ALLOW_SYSCALL(copy_file_range, "SAFELIST:FILE_MANAGEMENT");
   ALLOW_SYSCALL(creat, "SAFELIST:FILE_MANAGEMENT");
   ALLOW_SYSCALL(dup, "SAFELIST:FILE_MANAGEMENT");
   ALLOW_SYSCALL(dup2, "SAFELIST:FILE_MANAGEMENT");
@@ -487,7 +488,6 @@ void allow_system_calls(scmp_filter_ctx sc, const std::set<std::string> &categor
   ALLOW_SYSCALL(vm86old, "RESTRICTED:UNKNOWN");
   ALLOW_SYSCALL(vmsplice, "RESTRICTED:UNKNOWN");
   ALLOW_SYSCALL(vserver, "RESTRICTED:UNKNOWN");
-  ALLOW_SYSCALL(copy_file_range, "RESTRICTED:UNKNOWN");
 
   // RESTRICTED : UNKNOWN_MODULE
   ALLOW_SYSCALL(create_module, "RESTRICTED:UNKNOWN_MODULE");

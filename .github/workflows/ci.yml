@@ -22,7 +22,7 @@ env:
   POSTGRES_HOST: localhost
   PHP_VER: 8.3
   NODE_VERSION: 26
-  PYTHON_VERSION: "3.10"
+  PYTHON_VERSION: "3.12"
 
 concurrency:
   # If this is a PR, cancel all previously running jobs on source branch
@@ -33,7 +33,7 @@ concurrency:
 jobs:
   verify-migration-freshness:
     name: Verify Migration Datestamp
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout code
@@ -53,7 +53,7 @@ jobs:
 
   ansible-lint:
     name: Ansible Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - name: Run ansible-lint
@@ -64,7 +64,7 @@ jobs:
 
   css-lint:
     name: CSS Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -89,7 +89,7 @@ jobs:
 
   js-lint:
     name: JavaScript Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -114,7 +114,7 @@ jobs:
 
   js-unit:
     name: JavaScript Unit
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -142,7 +142,7 @@ jobs:
 
   cypress-component:
     name: Cypress Component
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -183,7 +183,7 @@ jobs:
 
   twig-lint:
     name: Twig Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -210,7 +210,7 @@ jobs:
 
   php-lint:
     name: PHP Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -246,7 +246,7 @@ jobs:
 
   php-unit:
     name: PHP Unit
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: site
@@ -282,7 +282,7 @@ jobs:
 
   python-lint:
     name: Python Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -304,7 +304,7 @@ jobs:
 
   python-unit:
     name: Python Unit
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -390,7 +390,7 @@ jobs:
 
   yaml-lint:
     name: YAML Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - name: install yamllint
@@ -401,7 +401,7 @@ jobs:
 
   shellcheck:
     name: Shell Lint
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - name: install ShellCheck
@@ -412,7 +412,7 @@ jobs:
 
   colors-css:
     name: colors.css Check
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout main branch
@@ -456,7 +456,7 @@ jobs:
 
   db-check:
     name: DB Check
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     env:
       PGPASSWORD: submitty_dbuser
       MAIN_INSTALL_PATH: ${{ github.WORKSPACE }}/main
@@ -468,7 +468,7 @@ jobs:
 
     services:
       postgres-main:
-        image: postgres:14
+        image: postgres:16
         env:
           POSTGRES_PASSWORD: submitty_dbuser
           POSTGRES_USER: postgres
@@ -478,7 +478,7 @@ jobs:
           - 5432
 
       postgres-branch:
-        image: postgres:14
+        image: postgres:16
         env:
           POSTGRES_PASSWORD: submitty_dbuser
           POSTGRES_USER: postgres
@@ -494,9 +494,9 @@ jobs:
           wget --quiet -O - https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo apt-key add -
 
           sudo apt-get update
-          sudo apt-get autoremove -y postgresql-14 postgresql-client-common
-          sudo apt-get install -y postgresql-14 postgresql-client-14
-          sudo rm /etc/postgresql/14 -rf
+          sudo apt-get autoremove -y postgresql-16 postgresql-client-common
+          sudo apt-get install -y postgresql-16 postgresql-client-16
+          sudo rm /etc/postgresql/16 -rf
 
       - name: Checkout Current Branch
         uses: actions/checkout@v7
@@ -718,10 +718,10 @@ jobs:
 
   Cypress-System:
     name: Cypress (System)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres
+        image: postgres:16
         env:
           POSTGRES_PASSWORD: submitty_dbuser
           POSTGRES_USER: postgres
@@ -918,14 +918,14 @@ jobs:
         run: sudo bash tests/test_site_error_log.sh
 
   Cypress:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         containers: ["Admin", "Feature", "Gradeable", "TAGrading", "UI", "Autograding-Development", "Autograding-Tutorial"]
     services:
       postgres:
-        image: postgres
+        image: postgres:16
         env:
           POSTGRES_PASSWORD: submitty_dbuser
           POSTGRES_USER: postgres
@@ -1029,13 +1029,13 @@ jobs:
 
   Integration:
     name: Integration
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     # Postgres should not be needed for the integration tests.
     # But unfortunately Configure test suite seems to use it at the moment, and
     # Configure test suite seems to be necessary for the Integration tests
     services:
       postgres:
-        image: postgres
+        image: postgres:16
         env:
           POSTGRES_PASSWORD: submitty_dbuser
           POSTGRES_USER: postgres
@@ -1058,7 +1058,7 @@ jobs:
 
   ansible-ci:
     name: Ansible Install
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - name: Setup SSH

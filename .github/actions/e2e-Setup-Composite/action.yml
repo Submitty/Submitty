@@ -64,12 +64,6 @@ runs:
         done
       shell: bash
 
-    - name: Disable php8.1-fpm before setup
-      run: |
-        sudo systemctl stop php8.1-fpm
-        sudo systemctl disable php8.1-fpm
-      shell: bash
-
     - uses: shivammathur/setup-php@2.40.0
       with:
         php-version: ${{ env.PHP_VER }}

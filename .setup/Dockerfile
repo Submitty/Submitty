@@ -1,4 +1,4 @@
-FROM ubuntu:22.04
+FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 
 # =====================================================
@@ -21,7 +21,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Install NodeJS
-# Node 26 manually installed since it's not avb in default Ubuntu 22.04 packages
+# Node 26 manually installed since it's not avb in default Ubuntu 24.04 packages
 RUN apt-get update \
     && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
@@ -29,8 +29,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Install PHP
-# PHP 8.3 manually installed since it's not avb in default Ubuntu 22.04 packages,
-# from packages.sury.org with its keyring package, see https://packages.sury.org/php/README.txt
+# PHP 8.3 manually installed from packages.sury.org with its keyring package,
+# see https://packages.sury.org/php/README.txt
 RUN curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb \
     && dpkg -i /tmp/debsuryorg-archive-keyring.deb \
     && rm /tmp/debsuryorg-archive-keyring.deb \
@@ -50,10 +50,16 @@ RUN curl -fsSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/de
 # Install Python
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
+    python3-venv \
     python3-pip \
     python3-setuptools \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# Set up Submitty global Python venv
+ENV VIRTUAL_ENV=/usr/local/submitty/venv
+RUN python3 -m venv $VIRTUAL_ENV
+ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 
 # Install Composer
 RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer

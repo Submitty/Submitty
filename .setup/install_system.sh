@@ -391,7 +391,7 @@ rm -rf "${TCLAP_TMP_DIR}"
 
 #Set up website if not in worker mode
 if [ ${WORKER} == 0 ]; then
-    PHP_VERSION=$(php -r 'print PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+    PHP_VERSION=8.3
 
     # install composer which is needed for the website
     COMPOSER_SETUP="$(mktemp)"

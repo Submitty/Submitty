@@ -155,14 +155,14 @@ Vagrant.configure(2) do |config|
   use_local_box = !custom_box && !local_box_env.empty?
   # SUBMITTY_BOX_VERSION is the Ubuntu release of the SubmittyBot boxes, e.g. 24 for SubmittyBot/ubuntu24-dev.
   submitty_box_version = ENV.fetch('SUBMITTY_BOX_VERSION', '')
-  submitty_box_version = '22' if submitty_box_version.empty?
+  submitty_box_version = '24' if submitty_box_version.empty?
   unless submitty_box_version.match?(/\A\d{2}\z/)
     abort "SUBMITTY_BOX_VERSION must be an Ubuntu LTS release such as 24, not #{submitty_box_version}"
   end
   submitty_box = "SubmittyBot/ubuntu#{submitty_box_version}"
   config.vm.box = ENV.fetch('VAGRANT_BOX', "#{submitty_box}-dev")
   # LOCAL_BOX is the Ubuntu major release, e.g. 24; any other value (such as 1) means 22.
-  local_box_version = local_box_env.match?(/\A\d{2}\z/) ? local_box_env : '22'
+  local_box_version = local_box_env.match?(/\A\d{2}\z/) ? local_box_env : '24'
   local_box_file = File.join(__dir__, '.setup', 'vagrant', 'base-box', 'output',
                              "ubuntu-#{local_box_version}-#{(arm || apple_silicon) ? 'arm64' : 'amd64'}-virtualbox.box")
   if use_local_box && !File.file?(local_box_file)
@@ -201,7 +201,7 @@ Vagrant.configure(2) do |config|
       end
     end
   else
-    vm_name = 'ubuntu-22.04'
+    vm_name = 'ubuntu-24.04'
     config.vm.define vm_name, primary: true do |ubuntu|
       ubuntu.vm.network 'forwarded_port', guest: 1511, host: ENV.fetch('VM_PORT_SITE', 1511)
       ubuntu.vm.network 'forwarded_port', guest: 8443, host: ENV.fetch('VM_PORT_WS',   8443)
