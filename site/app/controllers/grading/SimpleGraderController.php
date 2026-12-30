@@ -317,6 +317,7 @@ class SimpleGraderController extends AbstractController {
 
         // Return ids and scores of updated components in success response so frontend can validate
         $return_data = [];
+        $checkpoint_messages = [];
         $elem = isset($_POST['elem']) ? (int) $_POST['elem'] : null;
         $total = 0;
         $value = null;
@@ -334,8 +335,8 @@ class SimpleGraderController extends AbstractController {
             $time = $this->core->getDateTimeNow();
 
             if ($gradeable->getType() === GradeableType::CHECKPOINTS) {
-                // Send websocket message for each checkpoint update
-                $this->sendSocketMessage([
+                // Collect websocket message for each checkpoint update to send after saving
+                $checkpoint_messages[] = [
                     'type' => 'update_checkpoint',
                     'g_id' => $gradeable_id,
                     'user' => $anon_id,
@@ -344,7 +345,7 @@ class SimpleGraderController extends AbstractController {
                     'value' => $data,
                     'is_text' => $component->isText(),
                     'date' => $removing ? "" : $time->format('Y-m-d H:i:s')
-                ]);
+                ];
             }
             elseif ($index === $elem) {
                 // Store the value of the updating component for the websocket message
@@ -384,9 +385,17 @@ class SimpleGraderController extends AbstractController {
 
         $this->core->getQueries()->saveTaGradedGradeable($ta_graded_gradeable);
 
+        $version = (int) (microtime(true) * 1000000);
         $return_data['date'] = $this->core->getDateTimeNow()->format('Y-m-d H:i:s');
+        $return_data['version'] = $version;
 
-        if ($gradeable->getType() === GradeableType::NUMERIC_TEXT) {
+        if ($gradeable->getType() === GradeableType::CHECKPOINTS) {
+            foreach ($checkpoint_messages as $msg) {
+                $msg['version'] = $version;
+                $this->sendSocketMessage($msg);
+            }
+        }
+        else {
             $this->sendSocketMessage([
                 'type' => 'update_numeric',
                 'g_id' => $gradeable_id,
