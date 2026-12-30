@@ -40,6 +40,7 @@ declare global {
         registerKeyHandler(parameters: object, fn: Function): void;
         updateCookies (): void;
         openFrame(html_file: string, url_file: string, num: string, pdf_full_panel: boolean, panel: string): void;
+        changeImagePage(delta: number): void;
         rotateImage(url: string | undefined, rotateBy: string): void;
         viewFileFullPanel(name: string, path: string, page_num: number, panelStr: string): JQueryXHR | undefined;
     }
@@ -835,18 +836,86 @@ export function viewFileFullPanel(name: string, path: string, page_num = 0, pane
 }
 window.viewFileFullPanel = viewFileFullPanel;
 
+let currentImagePath: string | null = null;
+// incremented on every file load so stale image responses can be discarded
+let imageLoadId = 0;
+
+function safeDecode(value: string): string {
+    try {
+        return decodeURIComponent(value);
+    }
+    catch {
+        return value;
+    }
+}
+
+function hidePageControls() {
+    document.getElementById('file-page-controls')?.classList.add('hide');
+}
+
+function getPageLinks(): HTMLElement[] {
+    return Array.from(document.querySelectorAll<HTMLElement>(
+        '#file-container a.openable-element-submissions_processed.image-file',
+    ));
+}
+
+function findCurrentPageIndex(links: HTMLElement[]): number {
+    return links.findIndex(
+        (l) => safeDecode(l.getAttribute('file-url')!) === currentImagePath,
+    );
+}
+
+function updatePageControls() {
+    const controls = document.getElementById('file-page-controls');
+    if (!controls) {
+        return;
+    }
+    const links = getPageLinks();
+    const idx = findCurrentPageIndex(links);
+    if (idx === -1 || links.length < 2) {
+        controls.classList.add('hide');
+        return;
+    }
+    controls.classList.remove('hide');
+    document.getElementById('file-page-display')!.textContent = `Page ${idx + 1} / ${links.length}`;
+    (document.getElementById('file-page-prev') as HTMLButtonElement).disabled = idx === 0;
+    (document.getElementById('file-page-next') as HTMLButtonElement).disabled = idx === links.length - 1;
+}
+
+window.changeImagePage = function (delta: number) {
+    const links = getPageLinks();
+    const idx = findCurrentPageIndex(links);
+    if (idx === -1) {
+        return;
+    }
+    const target = links[idx + delta];
+    if (!target) {
+        return;
+    }
+    if (
+        $('#annotation-status').attr('data-unsaved') === 'true'
+        && !window.confirm('You have unsaved annotations. Leave this page?')
+    ) {
+        return;
+    }
+    const name = target.dataset.file_name!;
+    const path = target.getAttribute('file-url')!;
+    loadFileForFullView(name, path, 0, 'submission');
+};
+
 function loadFileForFullView(name: string, path: string, page_num: number, panelStr: string = 'submission') {
     const panel = panelStr as FileFullPanelOptions;
     // Store the file name of the last opened file for scrolling when switching between students
     localStorage.setItem('ta-grading-files-full-view-last-opened', name);
 
-    // Clean up any open annotation editor when loading a new file
-    if (typeof window.cleanupAnnotationEditor === 'function') {
-        window.cleanupAnnotationEditor();
-    }
-
     const extension = name.split('.').pop();
     if (fileFullPanelOptions[panel]['pdf'] && extension === 'pdf') {
+        if (typeof window.cleanupAnnotationEditor === 'function') {
+            window.cleanupAnnotationEditor();
+        }
+        hidePageControls();
+        currentImagePath = null;
+        const pdfLoadId = ++imageLoadId;
         const gradeable_id = document.getElementById(
             fileFullPanelOptions[panel]['panel'].substring(1),
         )!.dataset.gradeableId;
@@ -866,6 +935,9 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                 csrf_token: window.csrfToken,
             },
             success: function (data: string) {
+                if (pdfLoadId !== imageLoadId) {
+                    return;
+                }
                 // Clear previous PDF content before appending new content
                 $('#file-content').empty();
                 $('#file-content').append(data);
@@ -885,6 +957,9 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                 fileFullPanelOptions[panel]['panel'].substring(1),
             )!.dataset.anonSubmitterId;
             $(fileFullPanelOptions[panel]['saveStatus']).show();
+            const isSubmissionPanel = panel === 'submission';
+            const loadId = isSubmissionPanel ? ++imageLoadId : imageLoadId;
+            const requestedPath = safeDecode(path);
 
             return $.ajax({
                 type: 'POST',
@@ -896,7 +971,25 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     is_anon: true,
                     csrf_token: window.csrfToken,
                 },
-                success: function (data: string) {
+                success: function (data: string | { message?: string }) {
+                    if (isSubmissionPanel && loadId !== imageLoadId) {
+                        return;
+                    }
+                    if (typeof data !== 'string') {
+                        // The server sent a JSON failure instead of the image HTML; keep the current page
+                        $(fileFullPanelOptions[panel]['saveStatus'])
+                            .text(`Error: ${data.message ?? 'Could not load the image'}`)
+                            .css('color', 'red');
+                        return;
+                    }
+                    if (isSubmissionPanel) {
+                        currentImagePath = requestedPath;
+                    }
+                    $(fileFullPanelOptions[panel]['gradingFileName']).text(name);
+                    const saveStatus = $(fileFullPanelOptions[panel]['saveStatus']);
+                    if (saveStatus.text().startsWith('Error:')) {
+                        saveStatus.text('No changes').css('color', '');
+                    }
                     // Clean up annotation editor and reset manager before loading new content
                     if (typeof window.cleanupAnnotationEditor === 'function') {
                         window.cleanupAnnotationEditor();
@@ -908,11 +1001,22 @@ function loadFileForFullView(name: string, path: string, page_num: number, panel
                     if (panel === 'submission') {
                         window.initImageZoom();
                     }
+                    if (isSubmissionPanel) {
+                        updatePageControls();
+                    }
                 },
             });
         }
         else {
+            if (typeof window.cleanupAnnotationEditor === 'function') {
+                window.cleanupAnnotationEditor();
+            }
             $(fileFullPanelOptions[panel]['saveStatus']).hide();
+            if (panel === 'submission') {
+                hidePageControls();
+                currentImagePath = null;
+                imageLoadId++;
+            }
             // For other file types, use the original iframe approach
             $(fileFullPanelOptions[panel]['fileContent']).append(
                 `<div id="file_viewer_${fileFullPanelOptions[panel]['fullPanel']}" class="full_panel" data-file_name="" data-file_url=""></div>`,
@@ -952,6 +1056,11 @@ window.zoomFile = function (delta: number) {
 
 window.collapseFile = function (rawPanel: string = 'submission') {
     const panel: FileFullPanelOptions = rawPanel as FileFullPanelOptions;
+    if (panel === 'submission') {
+        currentImagePath = null;
+        imageLoadId++;
+        hidePageControls();
+    }
     // Removing these two to reset the full panel viewer.
     $(`#file_viewer_${fileFullPanelOptions[panel]['fullPanel']}`).remove();
     // Also remove image annotation containers
