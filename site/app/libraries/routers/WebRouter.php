@@ -149,10 +149,10 @@ class WebRouter {
                 return $check_post_max_size;
             }
         }
-        catch (ResourceNotFoundException $e) {
+        catch (ResourceNotFoundException) {
             return new MultiResponse(JsonResponse::getFailResponse("Endpoint not found."));
         }
-        catch (MethodNotAllowedException $e) {
+        catch (MethodNotAllowedException) {
             return new MultiResponse(JsonResponse::getFailResponse("Method not allowed."));
         }
         catch (\Exception $e) {

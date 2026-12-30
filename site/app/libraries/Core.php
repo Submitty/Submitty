@@ -516,7 +516,7 @@ class Core {
                         'platform' => $browser_info->platform,
                     ];
                 }
-                catch (\Exception $e) {
+                catch (\Exception) {
                     $browser_info = [
                         'browser' => 'Unknown',
                         'version' => '',
