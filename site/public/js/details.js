@@ -136,9 +136,9 @@ window.addEventListener('DOMContentLoaded', () => {
             }
         }
     }
-    // Grade Inquiry Only - students don't have permission
-    if (!is_student) {
-        const inquiryFilterBox = document.getElementById('toggle-inquiry-only');
+    // Grade Inquiry Only - only full access graders and instructors have permission
+    const inquiryFilterBox = document.getElementById('toggle-inquiry-only');
+    if (full_access_grader_permission && inquiryFilterBox !== null) {
         inquiryFilterBox.checked = (inquiryFilterStatus === 'on');
     }
     // Randomize Order

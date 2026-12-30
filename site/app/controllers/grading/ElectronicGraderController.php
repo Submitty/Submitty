@@ -1081,7 +1081,7 @@ class ElectronicGraderController extends AbstractController {
             (!isset($_COOKIE['anon_mode']) && $gradeable->getInstructorBlind() === Gradeable::SINGLE_BLIND_GRADING)
         ));
 
-        $inquiry_status = isset($_COOKIE['inquiry_status']) && $_COOKIE['inquiry_status'] === 'on';
+        $inquiry_status = $current_user->accessFullGrading() && isset($_COOKIE['inquiry_status']) && $_COOKIE['inquiry_status'] === 'on';
 
         $sort = $_COOKIE['sort'] ?? 'id';
         $direction = $_COOKIE['direction'] ?? 'ASC';
@@ -1933,6 +1933,9 @@ class ElectronicGraderController extends AbstractController {
             // For full access graders, pressing the single arrow should navigate to the next submission, regardless
             // of if that submission is in their assigned section
             // Limited access graders should only be able to navigate to submissions in their assigned sections
+            if (in_array($filter, ['inquiry', 'active-inquiry'], true) && !$this->core->getUser()->accessFullGrading()) {
+                $filter = 'default';
+            }
             $skip_withdrawn = !$this->core->getUser()->accessFullGrading()
                 || ($_COOKIE['include_withdrawn_students'] ?? 'omit') !== 'include';
             $goToStudent = null;

@@ -149,8 +149,10 @@
     <br />
     No Active Versions: {{ histograms['noActive'] }}
     <br />
-    Grade Inquiries: {{ histograms['GradeInq'] }}
-    <br />
+    {% if core.getUser().accessFullGrading() %}
+        Grade Inquiries: {{ histograms['GradeInq'] }}
+        <br />
+    {% endif %}
     Incomplete Grading: {{ histograms['IncompGrading'] }}
     <br />
     Cancelled Submissions: {{ histograms['cancelledSub'] }}

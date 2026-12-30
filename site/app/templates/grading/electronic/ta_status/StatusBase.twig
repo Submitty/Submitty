@@ -197,7 +197,9 @@
                 {% endif %}
                 {% if component_averages|length != 0 %}
                     <li>Manual Grading</li>
-                    <li>Grade Inquiries</li>
+                    {% if core.getUser().accessFullGrading() %}
+                        <li>Grade Inquiries</li>
+                    {% endif %}
                 {% endif %}
             </ul>
         {% endif %}
