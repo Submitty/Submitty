@@ -355,6 +355,9 @@ class CourseMaterialsController extends AbstractController {
         if ($course_material === null) {
             return JsonResponse::getErrorResponse("Course material not found");
         }
+        if (!Utils::isSafeLink($_POST['link_url'] ?? '')) {
+            return JsonResponse::getErrorResponse("Invalid url");
+        }
 
         if ($course_material->isDir()) {
             if (isset($_POST['sort_priority'])) {
@@ -571,7 +574,7 @@ class CourseMaterialsController extends AbstractController {
 
         $url_url = null;
         if (isset($_POST['url_url'])) {
-            if (!filter_var($_POST['url_url'], FILTER_VALIDATE_URL)) {
+            if (!filter_var($_POST['url_url'], FILTER_VALIDATE_URL) || !Utils::isSafeLink($_POST['url_url'])) {
                 return JsonResponse::getErrorResponse("Invalid url");
             }
             $url_url = $_POST['url_url'];
