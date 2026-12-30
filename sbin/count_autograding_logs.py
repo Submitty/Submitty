@@ -168,6 +168,6 @@ def anon_dir(indir):
         
 if len(sys.argv) != 2:
     print ("ERROR! 1 arguments required: log_directory")
-    exit();
+    sys.exit(1)
 
 anon_dir(sys.argv[1])
