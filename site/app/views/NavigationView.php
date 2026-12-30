@@ -662,16 +662,33 @@ class NavigationView extends AbstractView {
             }
             if (!$this->core->getUser()->accessGrading() && $gradeable->hasPeerComponent()) {
                 $peer_percent = $gradeable->getAssignedPeerGradingProgress($this->core->getUser());
+                $peer_complete = is_nan($peer_percent) || $peer_percent >= 1.0;
                 if (!is_nan($peer_percent)) {
                     $peer_progress = $peer_percent * 100;
                 }
+                $peer_due_date = $gradeable->getPeerGradeDueDate();
+                if ($peer_due_date !== null) {
+                    $date_text = 'due';
+                    $date_time = $peer_due_date;
+                }
+                if ($peer_complete) {
+                    $class = 'btn-default';
+                }
+                elseif ($peer_due_date !== null && $this->core->getDateTimeNow() > $peer_due_date) {
+                    $class = 'btn-danger';
+                }
+                else {
+                    $class = 'btn-primary';
+                }
                 return new Button($this->core, [
-                  "title" => "PEER GRADE",
-                  "href" => $href,
-                  "peer_progress" => $peer_progress,
-                  "peer_progress_class" => "peer-progress-bar",
-                  "class" => "btn btn-nav btn-nav-grade {$class}",
-                  "name" => "grade-btn"
+                    "title" => "PEER GRADE",
+                    "subtitle" => $date_text,
+                    "date" => $date_time,
+                    "href" => $href,
+                    "peer_progress" => $peer_progress,
+                    "peer_progress_class" => "peer-progress-bar",
+                    "class" => "btn btn-nav btn-nav-grade {$class}",
+                    "name" => "grade-btn"
                 ]);
             }
             if ($gradeable->anyActiveGradeInquiries()) {

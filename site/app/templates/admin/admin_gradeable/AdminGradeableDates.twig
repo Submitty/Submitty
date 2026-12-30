@@ -8,6 +8,7 @@
     <p class="dates-warning" id="grading-due-after-grades-released-dates-warning" data-testid="grading-due-after-grades-released-dates-warning" hidden>Warning: Grades are released before grading is due. Grading may not be finished before students are able to view their grade.</p>
     <p class="dates-warning" id="grade-inquiry-dates-warning" data-testid="grade-inquiry-dates-warning" hidden>Warning: Grade Inquiry ends before it starts. Students will not be able to make Grade Inquires.</p>
     <p class="dates-warning" id="no-grade-inquiry-warning" data-testid="no-grade-inquiry-warning" hidden>Warning: Grade Inquiry ends before the assignment is released. Students will not be able to make Grade Inquires.</p>
+    <p class="dates-warning" id="grading-open-after-peer-grading-due-dates-warning" data-testid="grading-open-after-peer-grading-due-dates-warning" hidden>Warning: Peer grading is due before grading is open. Students will not be able to peer grade the assignment on time.</p>
 </div>
 <div id="gradeable-dates">
     <input data-testid="ta-view-start-date" name="ta_view_start_date" id="date_ta_view" class="date_picker" type="text" value="{{ gradeable.getTaViewStartDate()|date(date_format, timezone_string) }}">
@@ -54,6 +55,14 @@
 
             <input data-testid="grade_due_date" name="grade_due_date" id="date_grade_due" class="date_picker" type="text" value="{{ gradeable.getGradeDueDate()|date(date_format, timezone_string) }}">
             <label for="date_grade_due">TA/Instructor Manual Grading Due Date</label>
+
+            <br />
+        </div>
+    </div>
+    <div class="electronic_file electronic_file_dates">
+        <div id="peer_grading_date_container" class="peer_grading_dates" {{ not gradeable.hasPeerComponent() ? 'hidden' : '' }}>
+            <input data-testid="peer-grade-due-date" name="peer_grade_due_date" id="date_peer_grade_due" class="date_picker" type="text" value="{{ gradeable.getPeerGradeDueDate() is not null ? gradeable.getPeerGradeDueDate()|date(date_format, timezone_string) : '' }}">
+            <label for="date_peer_grade_due">Peer Grading Due Date</label>
 
             <br />
         </div>
@@ -163,6 +172,7 @@
         if (is_electronic) {
             onHasReleaseDate();
             onHasDueDate();
+            $('#peer_grading_date_container').toggle(!$('#page_4_nav').hasClass('hidden-no-peers'));
         }
     }
 

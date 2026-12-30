@@ -6663,7 +6663,8 @@ AND gc_id IN (
                   eg_hidden_files as hidden_files,
                   eg_depends_on as depends_on,
                   eg_depends_on_points as depends_on_points,
-                  eg_release_notifications_sent as release_notifications_sent
+                  eg_release_notifications_sent as release_notifications_sent,
+                  eg_peer_grade_due_date as peer_grade_due_date
                 FROM electronic_gradeable
               ) AS eg ON g.g_id=eg.eg_g_id
                 LEFT JOIN (
@@ -7401,7 +7402,9 @@ AND gc_id IN (
                 $gradeable->isDiscussionBased(),
                 $gradeable->getStringHiddenFiles(),
                 $gradeable->getDependsOn(),
-                $gradeable->getDependsOnPoints()
+                $gradeable->getDependsOnPoints(),
+                $gradeable->getPeerGradeDueDate() !== null ?
+                    DateUtils::dateTimeToString($gradeable->getPeerGradeDueDate()) : null
             ];
             $this->course_db->query(
                 "
@@ -7438,9 +7441,10 @@ AND gc_id IN (
                   eg_has_discussion,
                   eg_hidden_files,
                   eg_depends_on,
-                  eg_depends_on_points
+                  eg_depends_on_points,
+                  eg_peer_grade_due_date
                   )
-                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 $params
             );
             $params = [
@@ -7598,6 +7602,8 @@ AND gc_id IN (
                     $gradeable->getDependsOnPoints(),
                     // Reset the release notification state if the submission open date has changed to a future date
                     $gradeable->getReleaseNotificationsSent() ? $gradeable->isSubmissionOpen() : false,
+                    $gradeable->getPeerGradeDueDate() !== null ?
+                        DateUtils::dateTimeToString($gradeable->getPeerGradeDueDate()) : null,
                     $gradeable->getId()
                 ];
                 $this->course_db->query(
@@ -7636,7 +7642,8 @@ AND gc_id IN (
                       eg_hidden_files=?,
                       eg_depends_on=?,
                       eg_depends_on_points=?,
-                      eg_release_notifications_sent=?
+                      eg_release_notifications_sent=?,
+                      eg_peer_grade_due_date=?
                     WHERE g_id=?",
                     $params
                 );

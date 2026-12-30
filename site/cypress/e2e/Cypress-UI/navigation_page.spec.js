@@ -184,6 +184,79 @@ describe('tests navigation buttons for each level of access', () => {
         cy.get('[data-testid="grading_pdf_peer_homework"]').find('[data-testid="peer-grading-progress-bar"]')
             .should('exist');
     });
+    it('should configure peer grading due date and update student PEER GRADE button', () => {
+        // Hidden on non-peer gradeables
+        cy.login('instructor');
+        cy.visit(['sample', 'gradeable', 'open_homework', 'update?nav_tab=5']);
+        cy.get('[data-testid="peer-grade-due-date"]').should('not.be.visible');
+
+        // Visible on peer gradeables
+        cy.intercept('POST', '**/gradeable/grading_only_peer_team_homework/update').as('updateGradeable');
+        cy.visit(['sample', 'gradeable', 'grading_only_peer_team_homework', 'update?nav_tab=5']);
+        cy.get('[data-testid="peer-grade-due-date"]').should('be.visible');
+
+        // Setting a peer due date before grading open date shows warning banner
+        cy.get('[data-testid="peer-grade-due-date"]').clear();
+        cy.get('[data-testid="peer-grade-due-date"]').type('1972-01-01 23:59:59');
+        cy.get('body').click(0, 0);
+        cy.wait('@updateGradeable');
+        cy.get('[data-testid="grading-open-after-peer-grading-due-dates-warning"]').should('be.visible');
+
+        // Future peer due date hides warning, persists on reload, and shows blue button with due date
+        cy.get('[data-testid="peer-grade-due-date"]').clear();
+        cy.get('[data-testid="peer-grade-due-date"]').type('9998-12-31 23:59:59');
+        cy.get('body').click(0, 0);
+        cy.wait('@updateGradeable');
+        cy.get('[data-testid="grading-open-after-peer-grading-due-dates-warning"]').should('not.be.visible');
+
+        cy.reload();
+        cy.get('[data-testid="peer-grade-due-date"]').should('have.value', '9998-12-31 23:59:59');
+
+        cy.logout();
+        cy.login('student');
+        cy.visit(['sample']);
+        cy.get('[data-testid="grading_only_peer_team_homework"]').find('[data-testid="grade-btn"]')
+            .should('contain', 'PEER GRADE')
+            .and('contain', 'due 9998-12-31')
+            .and('have.class', 'btn-primary');
+
+        // Past peer due date turns incomplete button red
+        cy.logout();
+        cy.login('instructor');
+        cy.intercept('POST', '**/gradeable/grading_only_peer_team_homework/update').as('updatePastDate');
+        cy.visit(['sample', 'gradeable', 'grading_only_peer_team_homework', 'update?nav_tab=5']);
+        cy.get('[data-testid="peer-grade-due-date"]').clear();
+        cy.get('[data-testid="peer-grade-due-date"]').type('1975-01-01 23:59:59');
+        cy.get('body').click(0, 0);
+        cy.wait('@updatePastDate');
+
+        cy.logout();
+        cy.login('student');
+        cy.visit(['sample']);
+        cy.get('[data-testid="grading_only_peer_team_homework"]').find('[data-testid="grade-btn"]')
+            .should('contain', 'PEER GRADE')
+            .and('contain', 'due 1975-01-01')
+            .and('have.class', 'btn-danger');
+
+        // Clearing peer due date resets cleanly to blue with no due date subtitle
+        cy.logout();
+        cy.login('instructor');
+        cy.intercept('POST', '**/gradeable/grading_only_peer_team_homework/update').as('clearDate');
+        cy.visit(['sample', 'gradeable', 'grading_only_peer_team_homework', 'update?nav_tab=5']);
+        cy.get('[data-testid="peer-grade-due-date"]').clear();
+        cy.get('body').click(0, 0);
+        cy.wait('@clearDate');
+        cy.reload();
+        cy.get('[data-testid="peer-grade-due-date"]').should('have.value', '');
+
+        cy.logout();
+        cy.login('student');
+        cy.visit(['sample']);
+        cy.get('[data-testid="grading_only_peer_team_homework"]').find('[data-testid="grade-btn"]')
+            .should('contain', 'PEER GRADE')
+            .and('not.contain', 'due ')
+            .and('have.class', 'btn-primary');
+    });
 
     ['instructor', 'ta', 'grader', 'student'].forEach((user) => {
         it(`should show the correct alert message for team homework for ${user}`, () => {

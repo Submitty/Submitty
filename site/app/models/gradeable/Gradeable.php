@@ -231,6 +231,9 @@ class Gradeable extends AbstractModel {
      * @var ?\DateTime The deadline for submitting a grade inquiry */
     protected $grade_inquiry_due_date = null;
     /** @prop
+     * @var ?\DateTime The deadline for completing peer grading */
+    protected $peer_grade_due_date = null;
+    /** @prop
      * @var bool are grade inquiries allowed for this assignment*/
     protected $grade_inquiry_allowed = true;
     /** @prop
@@ -410,7 +413,8 @@ class Gradeable extends AbstractModel {
         'grade_due_date',
         'grade_released_date',
         'grade_inquiry_start_date',
-        'grade_inquiry_due_date'
+        'grade_inquiry_due_date',
+        'peer_grade_due_date'
     ];
 
     /**
@@ -426,7 +430,8 @@ class Gradeable extends AbstractModel {
         'team_lock_date' => 'Teams Locked',
         'late_days' => 'Late Days',
         'grade_inquiry_start_date' => 'Grade Inquiries Open',
-        'grade_inquiry_due_date' => 'Grade Inquiries Due'
+        'grade_inquiry_due_date' => 'Grade Inquiries Due',
+        'peer_grade_due_date' => 'Peer Grading Due'
     ];
 
     public function toArray() {
@@ -503,7 +508,7 @@ class Gradeable extends AbstractModel {
     private function parseDates(array $dates) {
         $parsedDates = [];
         foreach (self::date_properties as $date) {
-            if (isset($dates[$date]) && $dates[$date] !== null) {
+            if (isset($dates[$date]) && $dates[$date] !== null && $dates[$date] !== '') {
                 try {
                     $user = $this->core->getUser();
                     $time_zone = is_null($user) ? $this->core->getConfig()->getTimezone() : $user->getUsableTimeZone();
@@ -676,6 +681,7 @@ class Gradeable extends AbstractModel {
             $this->late_days = $dates['late_days'];
             $this->grade_inquiry_start_date = $dates['grade_inquiry_start_date'];
             $this->grade_inquiry_due_date = $dates['grade_inquiry_due_date'];
+            $this->peer_grade_due_date = $dates['peer_grade_due_date'];
         }
         $this->modified = true;
     }
@@ -2359,6 +2365,10 @@ class Gradeable extends AbstractModel {
 
     public function getGradeInquiryDueDate(): ?\DateTime {
         return $this->grade_inquiry_due_date;
+    }
+
+    public function getPeerGradeDueDate(): ?\DateTime {
+        return $this->peer_grade_due_date;
     }
 
     public function getSyllabusBucket(): string {

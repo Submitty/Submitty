@@ -166,7 +166,7 @@ function onItemPoolOptionChange(componentId) {
         $(`#component-itempool-${componentId}-cont`).removeClass('hide');
     }
     else {
-    // make all the rubric components available to each student
+        // make all the rubric components available to each student
         $(`#component-itempool-${componentId}-cont`).addClass('hide');
     }
 }
@@ -692,6 +692,19 @@ function checkWarningBanners() {
         else {
             $('#no-grade-inquiry-warning').hide();
         }
+    }
+    const peer_grading_due_date = $('#date_peer_grade_due').val();
+    if (!$('#page_4_nav').hasClass('hidden-no-peers') && peer_grading_due_date !== '' && manual_grading_start_date !== '') {
+        if (peer_grading_due_date < manual_grading_start_date) {
+            $('#grading-open-after-peer-grading-due-dates-warning').show();
+            $('#gradeable-dates-warnings-banner').show();
+        }
+        else {
+            $('#grading-open-after-peer-grading-due-dates-warning').hide();
+        }
+    }
+    else {
+        $('#grading-open-after-peer-grading-due-dates-warning').hide();
     }
 }
 

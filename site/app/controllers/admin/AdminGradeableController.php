@@ -149,6 +149,7 @@ class AdminGradeableController extends AbstractController {
             $values['submission_due_date'] = $dates['submission_due_date'] ?? null;
             $values['grade_inquiry_start_date'] = $dates['grade_inquiry_start_date'] ?? null;
             $values['grade_inquiry_due_date'] = $dates['grade_inquiry_due_date'] ?? null;
+            $values['peer_grade_due_date'] = $dates['peer_grade_due_date'] ?? null;
 
             // Bulk upload (scanned exam) gradeables default to no due date, matching the create form
             $values['has_due_date'] = $dates['has_due_date'] ?? !$values['bulk_upload'];
@@ -506,6 +507,7 @@ class AdminGradeableController extends AbstractController {
      *        submission_due_date: string|mixed,
      *        grade_inquiry_start_date: string|mixed,
      *        grade_inquiry_due_date: string|mixed,
+     *        peer_grade_due_date?: string|mixed,
      *        has_due_date: boolean,
      *        has_release_date: boolean,
      *        late_submission_allowed: boolean,
@@ -584,6 +586,9 @@ class AdminGradeableController extends AbstractController {
             $dates['submission_due_date'] = $gradeable->getSubmissionDueDate()->format('Y-m-d H:i:s');
             $dates['grade_inquiry_start_date'] = $gradeable->getGradeInquiryStartDate()->format('Y-m-d H:i:s');
             $dates['grade_inquiry_due_date'] = $gradeable->getGradeInquiryDueDate()->format('Y-m-d H:i:s');
+            if ($gradeable->getPeerGradeDueDate() !== null) {
+                $dates['peer_grade_due_date'] = $gradeable->getPeerGradeDueDate()->format('Y-m-d H:i:s');
+            }
 
             $dates['has_due_date'] = $gradeable->hasDueDate();
             $dates['has_release_date'] = $gradeable->hasReleaseDate();
@@ -1658,6 +1663,7 @@ class AdminGradeableController extends AbstractController {
                 ]
             );
         }
+        $gradeable_create_data['peer_grade_due_date'] = $details['peer_grade_due_date'] ?? null;
 
         // Finally, construct the gradeable
         $gradeable = new Gradeable($this->core, $gradeable_create_data);
@@ -1801,7 +1807,7 @@ class AdminGradeableController extends AbstractController {
                         $errors[$date_property] = 'Late days must be a positive number';
                     }
                 }
-                elseif ($dates[$date_property] > DateUtils::MAX_TIME) {
+                elseif ($dates[$date_property] !== '' && $dates[$date_property] > DateUtils::MAX_TIME) {
                     $errors[$date_property] = Gradeable::date_display_names[$date_property] . ' Date is higher than the max allowed date! (' . DateUtils::MAX_TIME . ')';
                 }
 
