@@ -24,7 +24,7 @@ class AuthenticationControllerTester extends BaseUnitTest {
     }
 
     private function getAuthenticationCore($authenticate = false, $queries = [], $user = "") {
-        $core = $this->createMockCore(['semester' => 'f18', 'course' => 'test'], null, $queries);
+        $core = $this->createMockCore(['semester' => 'f18', 'course' => 'test'], null, $queries, ['course.view']);
         $auth = $this->createMock(AbstractAuthentication::class);
         $auth->method('setUserId')->willReturn(null);
         $auth->method('setPassword')->willReturn(null);

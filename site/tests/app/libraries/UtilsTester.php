@@ -1072,4 +1072,35 @@ PDF);
     public function testBuildWebSocketPageIdentifier($params, $expected) {
         $this->assertEquals($expected, Utils::buildWebSocketPageIdentifier($params));
     }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function safeLinkProvider(): array {
+        return [
+            'https' => ['https://example.com/page?a=1&b=2#top', true],
+            'mailto' => ['mailto:instructor@example.com', true],
+            'app link' => ['zoommtg://example.com/join?confno=1', true],
+            'relative path' => ['/courses/s26/cs101', true],
+            'empty' => ['', true],
+            'script type in the path' => ['https://example.com/javascript:notes', true],
+            'file name with a script type' => ['files/data:notes.txt', true],
+            'longer type that starts the same' => ['database://example.com', true],
+            'javascript' => ['javascript:void(0)', false],
+            'vbscript' => ['vbscript:test', false],
+            'data' => ['data:text/html,test', false],
+            'mixed case' => ['JavaScript:void(0)', false],
+            'spaces before' => ['  javascript:void(0)', false],
+            'control character before' => ["\x01javascript:void(0)", false],
+            'tab inside' => ["java\tscript:void(0)", false],
+            'line breaks inside' => ["java\r\nscript\n:void(0)", false],
+        ];
+    }
+
+    /**
+     * @dataProvider safeLinkProvider
+     */
+    public function testIsSafeLink(string $url, bool $expected): void {
+        $this->assertSame($expected, Utils::isSafeLink($url));
+    }
 }

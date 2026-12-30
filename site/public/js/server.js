@@ -927,7 +927,7 @@ function downloadCourseMaterial(id) {
 }
 
 function downloadTestCaseResult(testcase, name, version, gradeable, user) {
-    window.location = `${buildCourseUrl(['gradeable', gradeable, 'downloadTestCaseResult'])}?version=${version}&test_case=${testcase + 1}&file_name=${name}&user_id=${user}`;
+    window.location = `${buildCourseUrl(['gradeable', gradeable, 'downloadTestCaseResult'])}?version=${version}&test_case=${testcase + 1}&file_name=${encodeURIComponent(name)}&user_id=${encodeURIComponent(user)}`;
 }
 
 function downloadStudentAnnotations(url) {

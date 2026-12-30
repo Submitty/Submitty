@@ -178,7 +178,7 @@
                                     <span>{{ b.getTitle() }}</span>
                                 {% endif %}
                                 {% if b.getExternalUrl() is not empty %}
-                                    <a class="external-breadcrumb" href="{{ b.getExternalUrl() }}" target="_blank" aria-label="Go to {{ b.getTitle() }}"><i class="fas fa-external-link-alt"></i></a>
+                                    <a class="external-breadcrumb" href="{{ b.getExternalUrl()|safe_link }}" target="_blank" aria-label="Go to {{ b.getTitle() }}"><i class="fas fa-external-link-alt"></i></a>
                                 {% endif %}
                             </div>
                         {% endfor %}
