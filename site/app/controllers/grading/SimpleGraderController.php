@@ -92,7 +92,7 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
-       $students = $this->filterStudentsForGrader($students);
+        $students = $this->filterStudentsForGrader($students);
         $student_ids = array_map(function (User $user) {
             return $user->getId();
         }, $students);
@@ -116,18 +116,7 @@ class SimpleGraderController extends AbstractController {
         }
 
         $rows = $this->core->getQueries()->getGradedGradeables([$gradeable], $student_ids, null, [$section_key, $sort_key, "u.user_id"]);
-        if (!$this->core->getUser()->accessFullGrading()) {
-            $rows = array_values(array_filter(
-                iterator_to_array($rows, false),
-                static function ($row) {
-                    $submitter = $row->getSubmitter();
-                    if ($submitter === null || $submitter->isTeam()) {
-                        return true;
-                    }
-                    return $submitter->getUser()->getRegistrationType() !== "withdrawn";
-                }
-            ));
-        }
+
         return new WebResponse(
             ['grading', 'SimpleGrader'],
             'simpleDisplay',
@@ -185,6 +174,7 @@ class SimpleGraderController extends AbstractController {
         foreach ($sections as $section) {
             $students = array_merge($students, $section->getUsers());
         }
+        $students = $this->filterStudentsForGrader($students);
 
         $student_ids = array_map(function (User $user) {
             return $user->getId();
@@ -311,6 +301,9 @@ class SimpleGraderController extends AbstractController {
         }
         elseif ($user === null) {
             return JsonResponse::getFailResponse("Invalid user ID");
+        }
+        elseif (!$grader->accessFullGrading() && $user->getRegistrationType() === 'withdrawn') {
+            return JsonResponse::getFailResponse("Cannot grade withdrawn student");
         }
         elseif (!isset($_POST['scores']) || empty($_POST['scores'])) {
             return JsonResponse::getFailResponse("Didn't submit any scores");
