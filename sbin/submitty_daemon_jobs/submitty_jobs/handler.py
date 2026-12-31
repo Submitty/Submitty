@@ -27,7 +27,7 @@ from . import QUEUE_DIR, DAEMON_USER
 from . import jobs
 
 from watchdog.observers import Observer
-from watchdog.events import FileCreatedEvent, FileSystemEventHandler
+from watchdog.events import FileCreatedEvent, FileMovedEvent, FileSystemEventHandler
 
 NUMBER_OF_DAEMON_JOBS_WORKERS = 5
 
@@ -61,12 +61,34 @@ class NewFileHandler(FileSystemEventHandler):
         """
         self.queue = queue
 
+    def _enqueue(self, path):
+        name = Path(path).name
+        # Staging files are not jobs: a producer writing atomically creates
+        # "<job>.json.tmp" first and then renames it, and only the rename marks
+        # the job as complete.
+        if name.startswith("PROCESSING_") or name.endswith(".tmp"):
+            return
+        # A worker already holds this filename. Its completion path compares the
+        # job file with its PROCESSING_ copy and requeues when they differ, so
+        # dispatching now would run the same job in two workers that share one
+        # marker, and let either delete the other's files.
+        if Path(QUEUE_DIR, "PROCESSING_" + name).exists():
+            logMessage(f"job {name} is already being processed; leaving it to the running worker")
+            return
+        self.queue.put(os.path.basename(path))
+        logMessage(f"queue put {path}")
+
     def on_created(self, event):
         logMessage(f"on_created for new file handler {event.src_path}")
         if isinstance(event, FileCreatedEvent):
-            if not Path(event.src_path).name.startswith("PROCESSING_"):
-                self.queue.put(os.path.basename(event.src_path))
-                logMessage(f"queue put {event.src_path}")
+            self._enqueue(event.src_path)
+
+    def on_moved(self, event):
+        # A job published by renaming a staging file into place arrives here and
+        # never raises a creation event for its final name.
+        logMessage(f"on_moved for new file handler {event.dest_path}")
+        if isinstance(event, FileMovedEvent):
+            self._enqueue(event.dest_path)
 
 
 def process_queue(queue):
@@ -199,6 +221,9 @@ def main():
     queue = multiprocessing.Queue()
     for entry in QUEUE_DIR.iterdir():
         if entry.is_file():
+            # A staging file is an interrupted publish, not a job to run.
+            if entry.name.endswith(".tmp"):
+                continue
             if entry.name.startswith("PROCESSING_"):
                 cleanup_job(entry.name)
                 name = entry.name.split("PROCESSING_")[1]
