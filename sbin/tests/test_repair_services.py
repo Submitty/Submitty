@@ -62,10 +62,7 @@ exit 0
                     check=True,
                 )
 
-                restarted = (
-                    "restart_shipper_and_all_workers.py"
-                    in trace.read_text()
-                )
+                restarted = "restart_shipper_and_all_workers.py" in trace.read_text()
 
                 self.assertEqual(restarted, should_restart)
 
