@@ -1,0 +1,26 @@
+{% import "misc/TableSortComponents.twig" as table_sort %}
+<div class="content_upload_content">
+    <div style="padding-left:20px;padding-bottom: 10px;border-radius:3px;padding-right:20px;">
+        {{ table_sort.table_sort_manager('content_upload_table') }}
+        <table class="table table-striped table-bordered persist-area" id="content_upload_table">
+            <thead>
+                <tr>
+                    {{ table_sort.sortable_table_header('content_upload_table', 'User', 'user', 'string') }}
+                    {{ table_sort.sortable_table_header('content_upload_table', 'Upload Timestamp', 'upload_time', 'string') }}
+                    {{ table_sort.sortable_table_header('content_upload_table', 'Submission Timestamp', 'submit_time', 'string') }}
+                    {{ table_sort.sortable_table_header('content_upload_table', 'Filepath', 'filepath', 'string') }}
+                </tr>
+            </thead>
+            <tbody>
+            {% for user in users %}
+                <tr>
+                    <td>{{ user.family_name }}, {{ user.given_name }}</td>
+                    <td>{{ user.upload_time }}</td>
+                    <td>{{ user.submit_time }}</td>
+                    <td>{{ user.file }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
