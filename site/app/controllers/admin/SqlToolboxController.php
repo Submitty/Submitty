@@ -27,15 +27,19 @@ class SqlToolboxController extends AbstractController {
             ['schema' => 'public'],
             ['name' => 'ASC']
         );
+        $foreign_keys = $this->getForeignKeys();
 
         // need to map to json-encodeable format
-        $sql_structure_data = array_map(function ($sql_table) {
+        $sql_structure_data = array_map(function ($sql_table) use ($foreign_keys) {
+            $table_name = $sql_table->getName();
             return [
-                'name' => $sql_table->getName(),
-                'columns' => array_map(function ($column) {
+                'name' => $table_name,
+                'columns' => array_map(function ($column) use ($foreign_keys, $table_name) {
+                    $column_name = $column->getName();
                     return [
-                        'name' => $column->getName(),
+                        'name' => $column_name,
                         'type' => $column->getType(),
+                        'foreign_keys' => $foreign_keys[$table_name][$column_name] ?? [],
                     ];
                 }, $sql_table->getColumns()->toArray()),
             ];
@@ -50,6 +54,42 @@ class SqlToolboxController extends AbstractController {
             $sql_structure_data,
             $user_queries
         );
+    }
+
+    /**
+     * Fetch foreign key references for all public course tables, keyed by table and column name.
+     *
+     * @return array<string, array<string, array<int, string>>>
+     */
+    private function getForeignKeys(): array {
+        $course_db = $this->core->getCourseDB();
+        $course_db->query(
+            "SELECT DISTINCT
+                tc.relname AS table_name,
+                src.attname AS column_name,
+                fc.relname AS referenced_table,
+                tgt.attname AS referenced_column
+            FROM pg_constraint con
+            JOIN pg_class tc ON tc.oid = con.conrelid
+            JOIN pg_namespace tns ON tns.oid = tc.relnamespace
+            JOIN pg_class fc ON fc.oid = con.confrelid
+            JOIN pg_namespace fns ON fns.oid = fc.relnamespace
+            JOIN unnest(con.conkey) WITH ORDINALITY AS src_ord(attnum, n) ON true
+            JOIN pg_attribute src ON src.attrelid = con.conrelid AND src.attnum = src_ord.attnum
+            JOIN unnest(con.confkey) WITH ORDINALITY AS tgt_ord(attnum, n) ON tgt_ord.n = src_ord.n
+            JOIN pg_attribute tgt ON tgt.attrelid = con.confrelid AND tgt.attnum = tgt_ord.attnum
+            WHERE con.contype = 'f'
+                AND tns.nspname = 'public'
+                AND fns.nspname = 'public'
+            ORDER BY tc.relname, src.attname, fc.relname, tgt.attname"
+        );
+
+        $foreign_keys = [];
+        foreach ($course_db->rows() as $row) {
+            $foreign_keys[$row['table_name']][$row['column_name']][] =
+                $row['referenced_table'] . '.' . $row['referenced_column'];
+        }
+        return $foreign_keys;
     }
 
     #[Route("/courses/{_semester}/{_course}/sql_toolbox", methods: ["POST"])]

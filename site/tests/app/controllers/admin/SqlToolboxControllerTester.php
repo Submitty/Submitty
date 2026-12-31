@@ -9,6 +9,7 @@ use app\models\User;
 use app\libraries\database\DatabaseQueries;
 use app\libraries\response\WebResponse;
 use app\controllers\admin\SqlToolboxController;
+use app\entities\db\Column;
 use app\entities\db\Table;
 use app\exceptions\DatabaseException;
 use app\libraries\database\AbstractDatabase;
@@ -113,6 +114,11 @@ class SqlToolboxControllerTester extends BaseUnitTest {
 
         $this->core->setCourseEntityManager($entity_manager);
 
+        $course_db = $this->createMock(AbstractDatabase::class);
+        $course_db->expects($this->once())->method('query')->with($this->stringContains('pg_constraint'));
+        $course_db->expects($this->once())->method('rows')->willReturn([]);
+        $this->core->setCourseDatabase($course_db);
+
         $database_queries = $this->createMock(DatabaseQueries::class);
         $database_queries->method('getInstructorQueries')->willReturn($query_list);
         $this->core->setQueries($database_queries);
@@ -127,6 +133,109 @@ class SqlToolboxControllerTester extends BaseUnitTest {
         $this->assertSame(SqlToolboxView::class, $response->view_class);
         $this->assertSame('showToolbox', $response->view_function);
         $this->assertSame($response->parameters, [$table_data, $query_list]);
+    }
+
+    public function testShowToolboxIncludesForeignKeys(): void {
+        $col_reflection = new ReflectionClass(Column::class);
+        $make_column = function (string $name, string $type) use ($col_reflection): Column {
+            $column = $col_reflection->newInstanceWithoutConstructor();
+            foreach (['name' => $name, 'type' => $type] as $prop_name => $value) {
+                $prop = $col_reflection->getProperty($prop_name);
+                $prop->setAccessible(true);
+                $prop->setValue($column, $value);
+                $prop->setAccessible(false);
+            }
+            return $column;
+        };
+
+        $table_reflection = new ReflectionClass(Table::class);
+        $table = $table_reflection->newInstanceWithoutConstructor();
+        $name_prop = $table_reflection->getProperty('name');
+        $name_prop->setAccessible(true);
+        $name_prop->setValue($table, 'electronic_gradeable_version');
+        $name_prop->setAccessible(false);
+        $cols_prop = $table_reflection->getProperty('columns');
+        $cols_prop->setAccessible(true);
+        $cols_prop->setValue($table, new ArrayCollection([
+            $make_column('g_id', 'character varying'),
+            $make_column('user_id', 'character varying'),
+            $make_column('active_version', 'integer'),
+            $make_column('notes', 'text'),
+        ]));
+        $cols_prop->setAccessible(false);
+
+        $entity_manager = $this->createMock(EntityManager::class);
+        $repository = $this->createMock(EntityRepository::class);
+        $repository
+            ->expects($this->once())
+            ->method('findBy')
+            ->with(['schema' => 'public'], ['name' => 'ASC'])
+            ->willReturn([$table]);
+        $entity_manager
+            ->expects($this->once())
+            ->method('getRepository')
+            ->with(Table::class)
+            ->willReturn($repository);
+        $this->core->setCourseEntityManager($entity_manager);
+
+        $course_db = $this->createMock(AbstractDatabase::class);
+        $course_db->expects($this->once())->method('query')->with($this->stringContains('pg_constraint'));
+        $course_db->expects($this->once())->method('rows')->willReturn([
+            [
+                'table_name' => 'electronic_gradeable_version',
+                'column_name' => 'g_id',
+                'referenced_table' => 'electronic_gradeable_data',
+                'referenced_column' => 'g_id',
+            ],
+            [
+                'table_name' => 'electronic_gradeable_version',
+                'column_name' => 'g_id',
+                'referenced_table' => 'gradeable',
+                'referenced_column' => 'g_id',
+            ],
+            [
+                'table_name' => 'electronic_gradeable_version',
+                'column_name' => 'user_id',
+                'referenced_table' => 'users',
+                'referenced_column' => 'user_id',
+            ],
+        ]);
+        $this->core->setCourseDatabase($course_db);
+
+        $database_queries = $this->createMock(DatabaseQueries::class);
+        $database_queries->method('getInstructorQueries')->willReturn([]);
+        $this->core->setQueries($database_queries);
+
+        $response = $this->controller->showToolbox();
+        $expected_tables = [
+            [
+                'name' => 'electronic_gradeable_version',
+                'columns' => [
+                    [
+                        'name' => 'g_id',
+                        'type' => 'character varying',
+                        'foreign_keys' => ['electronic_gradeable_data.g_id', 'gradeable.g_id'],
+                    ],
+                    [
+                        'name' => 'user_id',
+                        'type' => 'character varying',
+                        'foreign_keys' => ['users.user_id'],
+                    ],
+                    [
+                        'name' => 'active_version',
+                        'type' => 'integer',
+                        'foreign_keys' => [],
+                    ],
+                    [
+                        'name' => 'notes',
+                        'type' => 'text',
+                        'foreign_keys' => [],
+                    ],
+                ],
+            ],
+        ];
+        $this->assertInstanceOf(WebResponse::class, $response);
+        $this->assertSame([$expected_tables, []], $response->parameters);
     }
 
     public function testRunQuery(): void {

@@ -10,6 +10,15 @@ export type ServerResponse<T>
         message: string;
     };
 
+export type SqlTableSchema = {
+    name: string;
+    columns: {
+        name: string;
+        type: string;
+        foreign_keys: string[];
+    }[];
+};
+
 export type QueryListEntry = {
     id: number;
     query_name: string;
