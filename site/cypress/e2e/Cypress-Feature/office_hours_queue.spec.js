@@ -255,6 +255,10 @@ describe('test office hours queue', () => {
         cy.get('[data-testid="toggle-filter-settings"]').first().click();
         // Close the newly created queue
         cy.get('[data-testid="toggle-queue-checkbox"]').eq(2).click(); // closeFirstQueue
+        cy.contains('button', 'Exit and save').click();
+        // Wait for the reload, then reopen the popup
+        cy.get('#filter-settings').should('not.be.visible');
+        cy.get('[data-testid="toggle-filter-settings"]').first().click();
         // Empty newly created queue
         cy.get('[data-testid="empty-queue-btn"]').eq(2).click(); // emptyFirstQueue
 
@@ -328,6 +332,9 @@ describe('test office hours queue', () => {
             .then(($checkbox) => {
                 if (!$checkbox.is(':checked')) {
                     cy.wrap($checkbox).click();
+                    cy.contains('button', 'Exit and save').click();
+                    cy.get('#filter-settings').should('not.be.visible');
+                    cy.get('[data-testid="toggle-filter-settings"]').click();
                 }
             });
         cy.get('[data-testid="popup-window"]').should('be.visible');

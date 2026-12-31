@@ -1,6 +1,11 @@
 {% extends 'generic/Popup.twig' %}
 {% block popup_id %}filter-settings{% endblock %}
 {% block title %}Edit Queue{% endblock %}
+{% block close_click_action %}exitWithoutSaving();{% endblock %}
+{% block title_tag %}
+  <h1>{{ block('title') }}</h1>
+  <button data-testid="close-button" onclick="{{ block('close_click_action') }}" class="btn btn-default close-button" tabindex="-1" type="button">Exit without saving</button>
+{% endblock %}
 
 {% block body %}
   <span class="option-title">Modify access code</span>
@@ -101,7 +106,8 @@
   </div>
 {% endblock %}
 {% block buttons %}
-    <button type="button" class="btn btn-primary" onclick="window.location.reload()">Close</button>
+    <button type="button" class="btn btn-default" onclick="exitWithoutSaving()">Exit without saving</button>
+    <button type="button" class="btn btn-primary" onclick="exitAndSave()">Exit and save</button>
     <script>
         $(document).keyup(function(e) {
             if (e.key == "Escape" && $("#{{ block('popup_id') }}").is(":visible")) {
