@@ -2099,34 +2099,42 @@ class ElectronicGraderController extends AbstractController {
             $display_version = $graded_gradeable->getAutoGradedGradeable()->getActiveVersion();
         }
 
-        $late_days_users = [];
-        if ($gradeable->isTeamAssignment()) {
-            // If its a team assignment, use the leader for late days...
-            $late_days_users = $graded_gradeable->getSubmitter()->getTeam()->getMemberUsers();
-        }
-        else {
-            $late_days_users[] = $graded_gradeable->getSubmitter()->getUser();
-        }
-
         $late_status = null;  // Assume its good
         $rollback_submission = PHP_INT_MAX;
 
-        // Get the "worst" status from all users in the submission
-        foreach ($late_days_users as $user) {
-            $ld = new LateDays($this->core, $user, [$graded_gradeable]);
-            $ldi = $ld->getLateDayInfoByGradeable($gradeable);
-
-            // Skip null entries
-            if ($ldi === null) {
-                continue;
+        if ($gradeable->hasDueDate()) {
+            $late_days_users = [];
+            if ($gradeable->isTeamAssignment()) {
+                // If its a team assignment, use the leader for late days...
+                $late_days_users = $graded_gradeable->getSubmitter()->getTeam()?->getMemberUsers() ?? [];
+            }
+            else {
+                $submitter_user = $graded_gradeable->getSubmitter()->getUser();
+                if ($submitter_user !== null) {
+                    $late_days_users[] = $submitter_user;
+                }
             }
 
-            $late_status = max($ldi->getStatus(), $late_status ?? 0);
-            $rollback_submission = min($rollback_submission, $ld->getLatestValidVersion($graded_gradeable));
+            // Get the "worst" status from all users in the submission
+            foreach ($late_days_users as $user) {
+                $ld = LateDays::fromUser($this->core, $user, $graded_gradeable, true);
+                $ldi = $ld->getLateDayInfoByGradeable($gradeable);
+
+                // Skip null entries
+                if ($ldi === null) {
+                    continue;
+                }
+
+                $late_status = max($ldi->getStatus(), $late_status ?? 0);
+                $rollback_submission = min($rollback_submission, $ld->getLatestValidVersion($graded_gradeable));
+            }
         }
 
         if ($late_status === null) {
             $late_status = LateDayInfo::STATUS_GOOD;  // Assume its good
+        }
+        if ($rollback_submission === PHP_INT_MAX) {
+            $rollback_submission = 0;
         }
 
         $logger_params = [
