@@ -16,7 +16,14 @@ SYSTEMCTL_SERVICES = (
 
 
 class TestRepairServices(unittest.TestCase):
-    def run_repair(self, state, failed_service="", fail_restart=False, fail_logging=False):
+    def run_repair(
+        self,
+        state,
+        failed_service="",
+        fail_restart=False,
+        fail_logging=False,
+        shipper_restored=True,
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             trace = directory / "trace"
@@ -30,10 +37,7 @@ if [[ "$1" == systemctl && "$2" == show ]]; then
     echo "$STATE"
 elif [[ "$1" == systemctl && "$2" == is-active ]]; then
     if [[ "$4" == submitty_autograding_shipper ]]; then
-        case "$STATE" in
-            active|reloading) ;;
-            *) exit 3 ;;
-        esac
+        [[ "$SHIPPER_RESTORED" == 1 ]] || exit 3
     elif [[ "$4" == "$FAILED_SERVICE" ]]; then
         exit 3
     fi
@@ -56,6 +60,7 @@ exit 0
                 **os.environ,
                 "PATH": f"{tmp}:{os.environ['PATH']}",
                 "STATE": state,
+                "SHIPPER_RESTORED": str(int(shipper_restored)),
                 "TRACE": str(trace),
                 "FAILED_SERVICE": failed_service,
                 "FAIL_RESTART": str(int(fail_restart)),
@@ -78,6 +83,15 @@ exit 0
             commands,
         )
         return result.returncode, commands
+
+    def test_helper_succeeds_but_shipper_stays_down(self):
+        code, commands = self.run_repair("inactive", shipper_restored=False)
+        self.assertEqual(code, 1)
+        restart = next(
+            i for i, cmd in enumerate(commands) if "restart_shipper_and_all_workers.py" in cmd
+        )
+        check = "systemctl is-active --quiet submitty_autograding_shipper"
+        self.assertIn(check, commands[restart + 1 :])
 
     def test_autograding_recovery_states(self):
         cases = {

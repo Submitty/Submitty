@@ -50,6 +50,8 @@ repair_autograding() {
         # Restart all autograding shippers and workers in the proper order
         local restart_output
         restart_output=$(sudo /usr/local/submitty/venv/bin/python3 "${restart_script}" 2>&1) || result=1
+        # The helper can exit successfully even if the shipper failed to start.
+        sudo systemctl is-active --quiet submitty_autograding_shipper || result=1
 
         log_service_restart "autograding" \
             "Failure detected within the Autograding Shipper" \
