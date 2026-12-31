@@ -164,6 +164,35 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
         $this->assertEquals($expected_files, $files);
     }
 
+    public function testCourseMaterialsUploadEmptyFile() {
+        $this->getFunctionMock('app\controllers\course', 'is_uploaded_file')
+            ->expects($this->any())
+            ->willReturn(true);
+
+        $name = "empty.txt";
+        file_put_contents($this->upload_path . "/" . $name, '');
+        $this->buildFakeFile($name);
+
+        $this->core->getCourseEntityManager()
+            ->expects($this->never())
+            ->method('persist');
+
+        $_POST['requested_path'] = '';
+        $_POST['hide_from_students'] = false;
+        $_POST['sort_priority'] = 0;
+
+        $controller = new CourseMaterialsController($this->core);
+        $ret = $controller->ajaxUploadCourseMaterialsFiles();
+
+        $this->assertEquals(
+            [
+                'status' => 'error',
+                'message' => 'The file "empty.txt" is empty. Please check that you selected the correct file.'
+            ],
+            $ret->json
+        );
+    }
+
     public function testZipCourseUpload() {
         $this->getFunctionMock('app\controllers\course', 'is_uploaded_file')
             ->expects($this->any())

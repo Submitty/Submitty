@@ -609,7 +609,6 @@ class FileUtils {
             $tmp_name = $file['tmp_name'];
 
             $type = mime_content_type($tmp_name);
-            $zip_status = FileUtils::getZipFileStatus($tmp_name);
             $errors = [];
 
             //check if its a zip file
