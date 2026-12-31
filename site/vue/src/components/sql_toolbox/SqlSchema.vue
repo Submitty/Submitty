@@ -1,12 +1,8 @@
 <script setup lang="ts">
+import type { SqlTableSchema } from '@/ts/sql-toolbox';
+
 const { data } = defineProps<{
-    data: {
-        name: string;
-        columns: {
-            name: string;
-            type: string;
-        }[];
-    }[];
+    data: SqlTableSchema[];
 }>();
 
 function toggle(event: MouseEvent) {
@@ -51,7 +47,7 @@ function toggle(event: MouseEvent) {
                 v-for="column in row.columns"
                 :key="column.name"
               >
-                {{ column.name }} - {{ column.type }}
+                {{ column.name }} - {{ column.type }}{{ column.foreign_keys.length > 0 ? ` (FK: ${column.foreign_keys.join(', ')})` : '' }}
               </li>
             </ul>
           </div>

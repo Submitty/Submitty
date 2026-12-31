@@ -4,18 +4,12 @@ import SaveSQLQueries from '@/components/sql_toolbox/SaveSqlQuery.vue';
 import SqlSchema from '@/components/sql_toolbox/SqlSchema.vue';
 import RunQuery from '@/components/sql_toolbox/RunQuery.vue';
 import DownloadQuery from '@/components/sql_toolbox/DownloadQuery.vue';
-import type { QueryListEntry, RunQueryResults } from '@/ts/sql-toolbox';
+import type { QueryListEntry, RunQueryResults, SqlTableSchema } from '@/ts/sql-toolbox';
 import DisplayQueryResults from '@/components/sql_toolbox/DisplayQueryResults.vue';
 import ManageSqlQuery from '@/components/sql_toolbox/ManageSqlQuery.vue';
 
 const { sqlStructureData, userQueriesList } = defineProps<{
-    sqlStructureData: {
-        name: string;
-        columns: {
-            name: string;
-            type: string;
-        }[];
-    }[];
+    sqlStructureData: SqlTableSchema[];
     userQueriesList: QueryListEntry[];
 }>();
 
