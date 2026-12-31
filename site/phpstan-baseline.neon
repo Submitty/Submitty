@@ -91,12 +91,6 @@ parameters:
 			path: app/authentication/SamlAuthentication.php
 
 		-
-			rawMessage: Property app\authentication\SamlAuthentication::$auth has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/authentication/SamlAuthentication.php
-
-		-
 			rawMessage: Property app\authentication\SamlAuthentication::$valid_usernames has no type specified.
 			identifier: missingType.property
 			count: 1
@@ -1102,12 +1096,6 @@ parameters:
 			path: app/controllers/admin/AdminGradeableController.php
 
 		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::editPage() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::editPage() has parameter $course with no type specified.'
 			identifier: missingType.parameter
 			count: 1
@@ -1158,12 +1146,6 @@ parameters:
 		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::exportComponentsRequest() has parameter $gradeable_id with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::genBlankComponent() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/controllers/admin/AdminGradeableController.php
 
@@ -1258,32 +1240,14 @@ parameters:
 			path: app/controllers/admin/AdminGradeableController.php
 
 		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::parseCheckpoint() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::parseCheckpoint() has parameter $details with no type specified.'
 			identifier: missingType.parameter
 			count: 1
 			path: app/controllers/admin/AdminGradeableController.php
 
 		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::parseNumeric() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::parseNumeric() has parameter $details with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::parseText() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/controllers/admin/AdminGradeableController.php
 
@@ -1306,20 +1270,8 @@ parameters:
 			path: app/controllers/admin/AdminGradeableController.php
 
 		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::redirectToEdit() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::redirectToEdit() has parameter $gradeable_id with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::shufflePeerGrading() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/controllers/admin/AdminGradeableController.php
 
@@ -1348,12 +1300,6 @@ parameters:
 			path: app/controllers/admin/AdminGradeableController.php
 
 		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::updateGraders() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::updateGraders() has parameter $details with no type specified.'
 			identifier: missingType.parameter
 			count: 1
@@ -1368,12 +1314,6 @@ parameters:
 		-
 			rawMessage: 'Method app\controllers\admin\AdminGradeableController::updateGradersRequest() has parameter $gradeable_id with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/controllers/admin/AdminGradeableController.php
-
-		-
-			rawMessage: 'Method app\controllers\admin\AdminGradeableController::updateRubric() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/controllers/admin/AdminGradeableController.php
 
@@ -1933,12 +1873,6 @@ parameters:
 			path: app/controllers/admin/ReportController.php
 
 		-
-			rawMessage: 'Method app\controllers\admin\ReportController::saveUserToFile() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/admin/ReportController.php
-
-		-
 			rawMessage: 'Method app\controllers\admin\ReportController::showReportPage() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -2263,12 +2197,6 @@ parameters:
 			path: app/controllers/course/CourseMaterialsController.php
 
 		-
-			rawMessage: 'Method app\controllers\course\CourseMaterialsController::recursiveEditFolder() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/course/CourseMaterialsController.php
-
-		-
 			rawMessage: 'Method app\controllers\course\CourseMaterialsController::recursiveEditFolder() has parameter $course_materials with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -2277,12 +2205,6 @@ parameters:
 		-
 			rawMessage: 'Method app\controllers\course\CourseMaterialsController::resolveClashingMaterials() has parameter $file_names with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/controllers/course/CourseMaterialsController.php
-
-		-
-			rawMessage: 'Method app\controllers\course\CourseMaterialsController::setFileTimeStamp() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/controllers/course/CourseMaterialsController.php
 
@@ -3355,12 +3277,6 @@ parameters:
 			path: app/controllers/grading/ElectronicGraderController.php
 
 		-
-			rawMessage: 'Method app\controllers\grading\ElectronicGraderController::getStats() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/grading/ElectronicGraderController.php
-
-		-
 			rawMessage: 'Method app\controllers\grading\ElectronicGraderController::getStats() has parameter $total_graded with no type specified.'
 			identifier: missingType.parameter
 			count: 1
@@ -3931,12 +3847,6 @@ parameters:
 			path: app/controllers/student/GradeInquiryController.php
 
 		-
-			rawMessage: 'Method app\controllers\student\GradeInquiryController::notifyGradeInquiryEvent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/controllers/student/GradeInquiryController.php
-
-		-
 			rawMessage: 'Method app\controllers\student\GradeInquiryController::requestGradeInquiry() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -4281,12 +4191,6 @@ parameters:
 		-
 			rawMessage: 'Parameter #2 $array of function implode expects array<string>, array<app\models\User> given.'
 			identifier: argument.type
-			count: 1
-			path: app/controllers/student/SubmissionController.php
-
-		-
-			rawMessage: Property app\controllers\student\SubmissionController::$upload_details has no type specified.
-			identifier: missingType.property
 			count: 1
 			path: app/controllers/student/SubmissionController.php
 
@@ -5068,12 +4972,6 @@ parameters:
 			path: app/libraries/Access.php
 
 		-
-			rawMessage: 'Method app\libraries\Access::loadDirectories() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/Access.php
-
-		-
 			rawMessage: 'Method app\libraries\Access::requireArg() has parameter $args with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -5112,12 +5010,6 @@ parameters:
 		-
 			rawMessage: 'Method app\libraries\CascadingIterator::__construct() has parameter $iterators with generic interface Iterator but does not specify its types: TKey, TValue'
 			identifier: missingType.generics
-			count: 1
-			path: app/libraries/CascadingIterator.php
-
-		-
-			rawMessage: 'Method app\libraries\CascadingIterator::seek() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/libraries/CascadingIterator.php
 
@@ -5506,12 +5398,6 @@ parameters:
 			path: app/libraries/DiffViewer.php
 
 		-
-			rawMessage: Property app\libraries\DiffViewer::$built has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/DiffViewer.php
-
-		-
 			rawMessage: Property app\libraries\DiffViewer::$diff type has no value type specified in iterable type array.
 			identifier: missingType.iterableValue
 			count: 1
@@ -5884,12 +5770,6 @@ parameters:
 			path: app/libraries/GradingQueue.php
 
 		-
-			rawMessage: 'Method app\libraries\GradingQueue::ensureLoadedQueue() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/GradingQueue.php
-
-		-
 			rawMessage: 'Method app\libraries\GradingQueue::getAutogradingInfo() return type has no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -5987,18 +5867,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\libraries\Logger::logAccess() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/Logger.php
-
-		-
-			rawMessage: 'Method app\libraries\Logger::logError() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/Logger.php
-
-		-
-			rawMessage: 'Method app\libraries\Logger::logMessage() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/libraries/Logger.php
@@ -6562,24 +6430,6 @@ parameters:
 			path: app/libraries/Output.php
 
 		-
-			rawMessage: Property app\libraries\Output::$breadcrumbs has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
-			rawMessage: Property app\libraries\Output::$content_only has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
-			rawMessage: Property app\libraries\Output::$loaded_views has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
 			rawMessage: Property app\libraries\Output::$output_buffer has no type specified.
 			identifier: missingType.property
 			count: 1
@@ -6593,30 +6443,6 @@ parameters:
 
 		-
 			rawMessage: Property app\libraries\Output::$start_time has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
-			rawMessage: Property app\libraries\Output::$twig_loader has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
-			rawMessage: Property app\libraries\Output::$use_footer has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
-			rawMessage: Property app\libraries\Output::$use_header has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/Output.php
-
-		-
-			rawMessage: Property app\libraries\Output::$use_mobile_viewport has no type specified.
 			identifier: missingType.property
 			count: 1
 			path: app/libraries/Output.php
@@ -6867,12 +6693,6 @@ parameters:
 		-
 			rawMessage: 'Method app\libraries\database\DatabaseFactory::getDatabase() has parameter $connection_params with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/libraries/database/DatabaseFactory.php
-
-		-
-			rawMessage: Property app\libraries\database\DatabaseFactory::$driver has no type specified.
-			identifier: missingType.property
 			count: 1
 			path: app/libraries/database/DatabaseFactory.php
 
@@ -7225,31 +7045,7 @@ parameters:
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::createComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::createGradeable() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::createGradedComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::createGradedComponentMarks() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::createMark() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
@@ -7311,12 +7107,6 @@ parameters:
 		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::createPost() has parameter $user with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::createTaGradedGradeable() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
 
@@ -7429,12 +7219,6 @@ parameters:
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::deleteComponents() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::deleteComponents() has parameter $components with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -7459,25 +7243,7 @@ parameters:
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::deleteGradedComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::deleteGradedComponentMarks() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::deleteLateDays() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::deleteMarks() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
@@ -7599,12 +7365,6 @@ parameters:
 		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::filterCategoryDesc() has parameter $category_desc with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::findChildren() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
 
@@ -9739,18 +9499,6 @@ parameters:
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateComponentMarks() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateExtensions() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -9769,24 +9517,6 @@ parameters:
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateGradeableComponents() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateGradedComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateGradedComponents() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateGradingRegistration() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -9794,12 +9524,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateLateDays() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateMark() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
@@ -9817,12 +9541,6 @@ parameters:
 			path: app/libraries/database/DatabaseQueries.php
 
 		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateOverallComment() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateOverallComment() has parameter $comment with no type specified.'
 			identifier: missingType.parameter
 			count: 1
@@ -9831,12 +9549,6 @@ parameters:
 		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateOverallComment() has parameter $grader_id with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateOverallComments() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
 
@@ -9866,12 +9578,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateSeekingTeamMessageById() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/database/DatabaseQueries.php
-
-		-
-			rawMessage: 'Method app\libraries\database\DatabaseQueries::updateTaGradedGradeable() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/DatabaseQueries.php
@@ -10075,12 +9781,6 @@ parameters:
 			path: app/libraries/database/DatabaseRowIterator.php
 
 		-
-			rawMessage: Property app\libraries\database\DatabaseRowIterator::$valid has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/libraries/database/DatabaseRowIterator.php
-
-		-
 			rawMessage: 'Method app\libraries\database\DatabaseUtils::formatQuery() has parameter $params with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -10137,12 +9837,6 @@ parameters:
 		-
 			rawMessage: 'Method app\libraries\database\PostgresqlDatabase::fromPHPToDatabaseArray() has parameter $array with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/libraries/database/PostgresqlDatabase.php
-
-		-
-			rawMessage: 'Method app\libraries\database\PostgresqlDatabase::parsePGArrayValue() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/libraries/database/PostgresqlDatabase.php
 
@@ -10425,18 +10119,6 @@ parameters:
 		-
 			rawMessage: 'Construct empty() is not allowed. Use more strict comparison.'
 			identifier: empty.notAllowed
-			count: 1
-			path: app/libraries/socket/Server.php
-
-		-
-			rawMessage: 'Method app\libraries\socket\Server::log() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/libraries/socket/Server.php
-
-		-
-			rawMessage: 'Method app\libraries\socket\Server::logError() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/libraries/socket/Server.php
 
@@ -10741,12 +10423,6 @@ parameters:
 			path: app/models/Config.php
 
 		-
-			rawMessage: 'Method app\models\Config::setConfigValues() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/Config.php
-
-		-
 			rawMessage: 'Method app\models\Config::setConfigValues() has parameter $config with no type specified.'
 			identifier: missingType.parameter
 			count: 1
@@ -10990,12 +10666,6 @@ parameters:
 			rawMessage: 'Loose comparison via "==" between string and string is not allowed.'
 			identifier: equal.notAllowed
 			count: 17
-			path: app/models/GradingOrder.php
-
-		-
-			rawMessage: 'Method app\models\GradingOrder::initUsersNotFullyGraded() has no return type specified.'
-			identifier: missingType.return
-			count: 1
 			path: app/models/GradingOrder.php
 
 		-
@@ -11533,18 +11203,6 @@ parameters:
 			path: app/models/OfficeHoursQueueModel.php
 
 		-
-			rawMessage: Property app\models\OfficeHoursQueueModel::$code_to_index has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/models/OfficeHoursQueueModel.php
-
-		-
-			rawMessage: Property app\models\OfficeHoursQueueModel::$colors has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/models/OfficeHoursQueueModel.php
-
-		-
 			rawMessage: Property app\models\OfficeHoursQueueModel::$current_queue has no type specified.
 			identifier: missingType.property
 			count: 1
@@ -11557,12 +11215,6 @@ parameters:
 			path: app/models/OfficeHoursQueueModel.php
 
 		-
-			rawMessage: Property app\models\OfficeHoursQueueModel::$days has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/models/OfficeHoursQueueModel.php
-
-		-
 			rawMessage: Property app\models\OfficeHoursQueueModel::$full_history has no type specified.
 			identifier: missingType.property
 			count: 1
@@ -11570,18 +11222,6 @@ parameters:
 
 		-
 			rawMessage: Property app\models\OfficeHoursQueueModel::$last_queue_details has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/models/OfficeHoursQueueModel.php
-
-		-
-			rawMessage: Property app\models\OfficeHoursQueueModel::$niceNames has no type specified.
-			identifier: missingType.property
-			count: 1
-			path: app/models/OfficeHoursQueueModel.php
-
-		-
-			rawMessage: Property app\models\OfficeHoursQueueModel::$queue_occupancy has no type specified.
 			identifier: missingType.property
 			count: 1
 			path: app/models/OfficeHoursQueueModel.php
@@ -11810,18 +11450,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\models\User::isSuperUser() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/User.php
-
-		-
-			rawMessage: 'Method app\models\User::setDisplayedFamilyName() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/User.php
-
-		-
-			rawMessage: 'Method app\models\User::setDisplayedGivenName() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/models/User.php
@@ -12169,18 +11797,6 @@ parameters:
 			path: app/models/gradeable/AutoGradedVersion.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::loadSubmissionFiles() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/AutoGradedVersion.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::loadTestcases() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/AutoGradedVersion.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setAutogradingComplete() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -12189,12 +11805,6 @@ parameters:
 		-
 			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setAutogradingComplete() has parameter $complete with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/models/gradeable/AutoGradedVersion.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setAutogradingCompleteInternal() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/AutoGradedVersion.php
 
@@ -12247,12 +11857,6 @@ parameters:
 			path: app/models/gradeable/AutoGradedVersion.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setPointsInternal() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/AutoGradedVersion.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setPointsInternal() has parameter $points with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -12271,12 +11875,6 @@ parameters:
 			path: app/models/gradeable/AutoGradedVersion.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setSubmissionTimeInternal() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/AutoGradedVersion.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setVersion() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -12285,12 +11883,6 @@ parameters:
 		-
 			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setVersion() has parameter $version with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/models/gradeable/AutoGradedVersion.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\AutoGradedVersion::setVersionInternal() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/AutoGradedVersion.php
 
@@ -12541,12 +12133,6 @@ parameters:
 			path: app/models/gradeable/AutogradingConfig.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\AutogradingConfig::setTestCasePoints() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/AutogradingConfig.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\AutogradingConfig::setTotalHiddenExtraCredit() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -12691,12 +12277,6 @@ parameters:
 			path: app/models/gradeable/Component.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\Component::assertPoints() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Component.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\Component::assertPoints() has parameter $points with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
 			count: 1
@@ -12704,12 +12284,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\models\gradeable\Component::deleteMark() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Component.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Component::deleteMarkInner() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Component.php
@@ -12799,12 +12373,6 @@ parameters:
 			path: app/models/gradeable/Component.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\Component::setGradeable() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Component.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\Component::setId() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -12818,12 +12386,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\models\gradeable\Component::setIdFromDatabase() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Component.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Component::setIdInternal() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Component.php
@@ -12919,12 +12481,6 @@ parameters:
 			path: app/models/gradeable/GradeInquiry.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\GradeInquiry::setId() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/GradeInquiry.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\GradeInquiry::setStatus() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -12992,12 +12548,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\models\gradeable\Gradeable::deleteComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Gradeable::deleteComponentInner() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Gradeable.php
@@ -13147,12 +12697,6 @@ parameters:
 			path: app/models/gradeable/Gradeable.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\Gradeable::setGradeInquiryAllowedInternal() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\Gradeable::setGradeReleasedDate() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -13185,12 +12729,6 @@ parameters:
 		-
 			rawMessage: 'Method app\models\gradeable\Gradeable::setId() has parameter $id with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Gradeable::setIdInternal() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Gradeable.php
 
@@ -13297,12 +12835,6 @@ parameters:
 			path: app/models/gradeable/Gradeable.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\Gradeable::setTaGradingInternal() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\Gradeable::setTaViewStartDate() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -13323,12 +12855,6 @@ parameters:
 		-
 			rawMessage: 'Method app\models\gradeable\Gradeable::setTeamAssignment() has parameter $use_teams with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Gradeable::setTeamAssignmentInternal() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Gradeable.php
 
@@ -13365,12 +12891,6 @@ parameters:
 		-
 			rawMessage: 'Method app\models\gradeable\Gradeable::setType() has parameter $type with no type specified.'
 			identifier: missingType.parameter
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Gradeable::setTypeInternal() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Gradeable.php
 
@@ -13431,12 +12951,6 @@ parameters:
 		-
 			rawMessage: Property app\models\gradeable\Gradeable::$peer_grading_pairs type has no value type specified in iterable type array.
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/models/gradeable/Gradeable.php
-
-		-
-			rawMessage: Property app\models\gradeable\Gradeable::$rotating_grader_sections_modified has no type specified.
-			identifier: missingType.property
 			count: 1
 			path: app/models/gradeable/Gradeable.php
 
@@ -13551,12 +13065,6 @@ parameters:
 		-
 			rawMessage: 'Method app\models\gradeable\GradedComponent::__construct() has parameter $details with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/models/gradeable/GradedComponent.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\GradedComponent::setComponent() has no return type specified.'
-			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/GradedComponent.php
 
@@ -13981,12 +13489,6 @@ parameters:
 			path: app/models/gradeable/Mark.php
 
 		-
-			rawMessage: 'Method app\models\gradeable\Mark::setComponent() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Mark.php
-
-		-
 			rawMessage: 'Method app\models\gradeable\Mark::setId() has no return type specified.'
 			identifier: missingType.return
 			count: 1
@@ -14000,12 +13502,6 @@ parameters:
 
 		-
 			rawMessage: 'Method app\models\gradeable\Mark::setIdFromDatabase() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/models/gradeable/Mark.php
-
-		-
-			rawMessage: 'Method app\models\gradeable\Mark::setIdInternal() has no return type specified.'
 			identifier: missingType.return
 			count: 1
 			path: app/models/gradeable/Mark.php
@@ -14445,12 +13941,6 @@ parameters:
 		-
 			rawMessage: Property app\models\notebook\UserSpecificNotebook::$test_cases type has no value type specified in iterable type array.
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/models/notebook/UserSpecificNotebook.php
-
-		-
-			rawMessage: Property app\models\notebook\UserSpecificNotebook::$user_id has no type specified.
-			identifier: missingType.property
 			count: 1
 			path: app/models/notebook/UserSpecificNotebook.php
 
@@ -16131,12 +15621,6 @@ parameters:
 		-
 			rawMessage: PHPDoc tag @var for variable $working_dir has no value type specified in iterable type array.
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/views/grading/ElectronicGraderView.php
-
-		-
-			rawMessage: Property app\views\grading\ElectronicGraderView::$user_id_to_User_cache has no type specified.
-			identifier: missingType.property
 			count: 1
 			path: app/views/grading/ElectronicGraderView.php
 

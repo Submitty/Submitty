@@ -77,26 +77,6 @@ def get_testcases(
     return testcase_objs
 
 
-def killall(config, which_untrusted, log_file):
-    """Killall removes any stray processes belonging to the untrusted user"""
-    INSTALL_DIR = config.submitty["submitty_install_dir"]
-    VENV_PYTHON = os.path.join(INSTALL_DIR, "venv", "bin", "python3")
-
-    killall_success = subprocess.call(
-        [
-            os.path.join(INSTALL_DIR, "sbin", "untrusted_execute"),
-            which_untrusted,
-            VENV_PYTHON,
-            os.path.join(INSTALL_DIR, "sbin", "killall.py"),
-        ],
-        stdout=log_file,
-    )
-
-    if killall_success != 0:
-        print(f"KILLALL: had to kill {killall_success} process(es)", file=log_file)
-    log_file.flush()
-
-
 def run_compilation(testcases, config, which_untrusted, separator, log_file):
     # COMPILE THE SUBMITTED CODE
     print(f"{separator}COMPILATION STARTS", file=log_file)
@@ -104,7 +84,7 @@ def run_compilation(testcases, config, which_untrusted, separator, log_file):
     for tc in testcases:
         if tc.type != "Execution" and not os.path.exists(tc.secure_environment.directory):
             tc.execute()
-            killall(config, which_untrusted, log_file)
+            autograding_utils.killall(config, which_untrusted, log_file)
 
     log_file.flush()
     subprocess.call(["ls", "-lR", "."], stdout=log_file)
@@ -117,7 +97,7 @@ def generate_input(testcases, config, which_untrusted, separator, log_file):
     for tc in testcases:
         if tc.has_input_generator_commands:
             tc.generate_random_inputs()
-            killall(config, which_untrusted, log_file)
+            autograding_utils.killall(config, which_untrusted, log_file)
 
     subprocess.call(["ls", "-lR", "."], stdout=log_file)
     log_file.flush()
@@ -130,7 +110,7 @@ def run_execution(testcases, config, which_untrusted, separator, log_file):
     for tc in testcases:
         if tc.type == "Execution" and not os.path.exists(tc.secure_environment.directory):
             tc.execute()
-            killall(config, which_untrusted, log_file)
+            autograding_utils.killall(config, which_untrusted, log_file)
 
     subprocess.call(["ls", "-lR", "."], stdout=log_file)
     log_file.flush()
@@ -142,7 +122,7 @@ def generate_output(testcases, config, which_untrusted, separator, log_file):
     for tc in testcases:
         if tc.has_solution_commands:
             tc.generate_random_outputs()
-            killall(config, which_untrusted, log_file)
+            autograding_utils.killall(config, which_untrusted, log_file)
 
     subprocess.call(["ls", "-lR", "."], stdout=log_file)
     log_file.flush()
@@ -220,6 +200,7 @@ def run_validation(
         os.remove(submit_notebook_path)
 
     os.chdir(working_directory)
+    autograding_utils.killall(config, which_untrusted, log_file)
     autograding_utils.untrusted_grant_rwx_access(
         config.submitty["submitty_install_dir"], which_untrusted, tmp_work
     )

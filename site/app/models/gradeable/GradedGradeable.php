@@ -19,7 +19,7 @@ use app\models\User;
  */
 class GradedGradeable extends AbstractModel {
     /** @var Gradeable Reference to gradeable */
-    private $gradeable;
+    private ?Gradeable $gradeable = null;
     /** @prop
      * @var string Id of the gradeable this grade is attached to */
     protected $gradeable_id;

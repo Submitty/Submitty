@@ -973,10 +973,8 @@ function cancelEditPostForum() {
 }
 
 function changeDisplayOptions(option) {
-    // eslint-disable-next-line no-undef
-    thread_id = $('#current-thread').val();
+    const thread_id = $('#current-thread').val();
     Cookies.set('forum_display_option', option);
-    // eslint-disable-next-line no-undef
     window.location.replace(`${buildCourseUrl(['forum', 'threads', thread_id])}?option=${option}`);
 }
 
@@ -1451,22 +1449,15 @@ function showHistory(post_id) {
             json = json['data'];
             for (let i = json.length - 1; i >= 0; i -= 1) {
                 const post = json[i];
-                // eslint-disable-next-line no-undef
-                box = dummy_box.clone();
-                // eslint-disable-next-line no-undef
+                const box = dummy_box.clone();
                 box.show();
-                // eslint-disable-next-line no-undef
                 box.addClass('history_box');
-                // eslint-disable-next-line no-undef
                 box.find('.post_content').html(post['content']);
                 if (post.is_staff_post) {
-                    // eslint-disable-next-line no-undef
                     if (box.hasClass('new_post')) {
-                        // eslint-disable-next-line no-undef
                         box.addClass('important-new');
                     }
                     else {
-                        // eslint-disable-next-line no-undef
                         box.addClass('important');
                     }
                 }
@@ -1482,11 +1473,8 @@ function showHistory(post_id) {
                 if (!author_user_id) {
                     user_button_code = '';
                 }
-                // eslint-disable-next-line no-undef
                 box.find('span.edit_author').html(`<strong><span class="author-name">${visible_username}</span></strong> ${post['post_time']}`);
-                // eslint-disable-next-line no-undef
                 box.find('span.edit_author').before(user_button_code);
-                // eslint-disable-next-line no-undef
                 $('#popup-post-history .form-body').prepend(box);
             }
             $('.history-attachment-table').hide();
@@ -1527,25 +1515,15 @@ function addNewCategory(newCategory, visibleDate) {
             const category_id = json['data']['new_id'];
             const category_color_code = '#000080';
             const category_desc = escapeSpecialChars(newCategory);
-            // eslint-disable-next-line no-undef
-            newelement = $($('#ui-category-template li')[0]).clone(true);
-            // eslint-disable-next-line no-undef
+            const newelement = $($('#ui-category-template li')[0]).clone(true);
             newelement.attr('id', `categorylistitem-${category_id}`);
-            // eslint-disable-next-line no-undef
             newelement.css('color', category_color_code);
-            // eslint-disable-next-line no-undef
             newelement.find('.categorylistitem-desc span').text(category_desc);
-            // eslint-disable-next-line no-undef
             newelement.find('.category-color-picker').val(category_color_code);
-            // eslint-disable-next-line no-undef
             newelement.show();
-            // eslint-disable-next-line no-undef
             newelement.addClass('category-sortable');
-            // eslint-disable-next-line no-undef
-            newcatcolorpicker = newelement.find('.category-color-picker');
-            // eslint-disable-next-line no-undef
+            const newcatcolorpicker = newelement.find('.category-color-picker');
             newcatcolorpicker.css('background-color', newcatcolorpicker.val());
-            // eslint-disable-next-line no-undef
             $('#ui-category-list').append(newelement);
             $('.category-list-no-element').hide();
             refreshCategories();
@@ -1694,7 +1672,7 @@ function refreshCategories() {
             const category_diff = category[3];
             if (category_visible_date === '' || category_diff >= 0) {
                 const category_id = category[0];
-                const category_desc = category[1];
+                const category_desc = escapeSpecialChars(category[1]);
                 const category_color = category[2];
                 let selection_class = '';
                 if (selected_button.has(category_id)) {

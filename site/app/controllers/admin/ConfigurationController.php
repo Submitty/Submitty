@@ -172,7 +172,7 @@ class ConfigurationController extends AbstractController {
             $entry = $entry === "true";
         }
         elseif ($name === "course_home_url") {
-            if (!filter_var($entry, FILTER_VALIDATE_URL) && !empty($entry)) {
+            if (!empty($entry) && (!filter_var($entry, FILTER_VALIDATE_URL) || !Utils::isSafeLink($entry))) {
                 return JsonResponse::getFailResponse($entry . ' is not a valid URL');
             }
         }

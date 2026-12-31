@@ -102,6 +102,15 @@ class Utils {
     }
 
     /**
+     * Checks that a link doesn't run a script when someone clicks on it. Relative links are fine.
+     */
+    public static function isSafeLink(string $url): bool {
+        // Browsers ignore control characters and spaces before a URL, and tabs and line breaks anywhere in it
+        $url = preg_replace('/^[\x00-\x20]+|[\t\r\n]+/', '', $url);
+        return preg_match('/^(javascript|vbscript|data):/i', $url) !== 1;
+    }
+
+    /**
      * Generates a pseudo-random string that should be cryptographically secure for use
      * as tokens and other things where uniqueness is of absolute importance. The generated
      * string is twice as long as the given number of bytes as the parameter.

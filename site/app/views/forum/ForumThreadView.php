@@ -809,8 +809,8 @@ class ForumThreadView extends AbstractView {
             "jscriptAnonFix" => json_encode($post->isAnonymous() ? 'true' : 'false'),
             "full_name" => $show_author_details ? $author_display_info["given_name"] . " " . $author_display_info["family_name"] . " (" . $post->getAuthor()->getId() . ")" : "",
             "is_anonymous" => $post->isAnonymous(),
-            // Pronouns are never shown on anonymous posts
-            "pronouns" => $post->isAnonymous() ? "" : trim($author_display_info["pronouns"]),
+            // Only send pronouns if the author chose to display them on the forum, and never for anonymous posts
+            "pronouns" => ($author_display_info["display_pronouns"] && !$post->isAnonymous()) ? trim($author_display_info["pronouns"]) : "",
             "display_pronouns" => $author_display_info["display_pronouns"],
             "is_OP" => ($post->getAuthor()->getId() === $first_post->getAuthor()->getId()) && ($post->isAnonymous() === $first_post->isAnonymous()),
             // Author named in the delete confirmation
