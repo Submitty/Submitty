@@ -755,7 +755,8 @@ fi
 # errors, and delete them from the table.  A maximum of 10,000 email
 # receipts will be deleted.
 if [ "${IS_WORKER}" == 0 ]; then
-    python3 "${SUBMITTY_INSTALL_DIR}/sbin/cleanup_old_email.py" 360 10000
+    python3 "${SUBMITTY_INSTALL_DIR}/sbin/cleanup_old_email.py" 360 10000 \
+        || echo "WARNING: old email cleanup failed, continuing install"
 fi
 
 #############################################################################
