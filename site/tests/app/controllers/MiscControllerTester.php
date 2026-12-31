@@ -320,6 +320,31 @@ class MiscControllerTester extends BaseUnitTest {
         $this->assertSame('', $output);
     }
 
+    public static function notebookExtensionProvider() {
+        yield 'lowercase extension' => ['lesson.ipynb'];
+        yield 'uppercase extension' => ['lesson.IPYNB'];
+        yield 'mixed-case extension' => ['lesson.Ipynb'];
+    }
+
+    /**
+     * @dataProvider notebookExtensionProvider
+     */
+    public function testDisplayFileRendersNotebookWithAnyExtensionCase(string $filename): void {
+        $core = $this->createCourseCore(self::getUserDetails(User::GROUP_INSTRUCTOR));
+        $path = $this->writeCourseFile(
+            'uploads/course_materials/' . $filename,
+            '{"cells":[],"metadata":{},"nbformat":4,"nbformat_minor":5}'
+        );
+        $course_material = $this->addCourseMaterial($core, $path, new \DateTime('-1 day'));
+        $output = new NullOutput($core);
+        $core->setOutput($output);
+
+        $this->assertNotFalse($this->displayCourseMaterial($core, $course_material, 'id'));
+
+        $twig_output = $output->getTwigOutput();
+        $this->assertSame('notebook/Notebook.twig', $twig_output[0][0] ?? null);
+    }
+
     public static function restrictedCourseMaterialProvider() {
         foreach (['id', 'path'] as $lookup) {
             yield "not released, found by $lookup" => [$lookup, new \DateTime('+1 day'), null, 'You may not access this file until it is released.'];

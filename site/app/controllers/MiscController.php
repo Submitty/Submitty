@@ -228,7 +228,7 @@ class MiscController extends AbstractController {
             header('Content-Disposition: inline; filename="' . $file_name . '"');
             readfile($corrected_name);
         }
-        elseif (pathinfo($path, PATHINFO_EXTENSION) === 'ipynb') { // TODO: Do this "properly" by determining a better MIME type via FileUtils::getContentType()
+        elseif (strtolower(pathinfo($path, PATHINFO_EXTENSION)) === 'ipynb') { // TODO: Do this "properly" by determining a better MIME type via FileUtils::getContentType()
             $this->core->getOutput()->setContentOnly(true);
             CodeMirrorUtils::loadDefaultDependencies($this->core);
             $this->core->getOutput()->addInternalJs('gradeable-notebook.js');
