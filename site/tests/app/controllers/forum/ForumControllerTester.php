@@ -3,7 +3,9 @@
 namespace tests\app\controllers\forum;
 
 use app\controllers\forum\ForumController;
+use app\entities\forum\Category;
 use app\entities\forum\Post;
+use app\entities\forum\Thread;
 use app\libraries\Core;
 use app\libraries\Output;
 use app\libraries\database\AbstractDatabase;
@@ -11,6 +13,7 @@ use app\libraries\database\DatabaseQueries;
 use app\models\Config;
 use app\models\User;
 use app\repositories\forum\PostRepository;
+use Doctrine\Common\Collections\ArrayCollection;
 use tests\BaseUnitTest;
 
 class ForumControllerTester extends BaseUnitTest {
@@ -155,5 +158,30 @@ class ForumControllerTester extends BaseUnitTest {
 
         $this->expectExceptionMessage('post loaded');
         $controller->getSinglePost();
+    }
+
+    public static function categoryDateProvider(): array {
+        return [
+            'future date on a used category' => ['+30 days', true, false],
+            'future date on an unused category' => ['+30 days', false, true],
+            'past date on a used category' => ['-30 days', true, true],
+        ];
+    }
+
+    /**
+     * @dataProvider categoryDateProvider
+     */
+    public function testEditCategoryVisibleDate(string $offset, bool $has_threads, bool $saved): void {
+        $_POST = ['category_id' => '8', 'visibleDate' => (new \DateTime($offset))->format('Y-m-d')];
+        $core = $this->createMockCore([], ['access_admin' => true]);
+        $core->getUser()->method('getUsableTimeZone')->willReturn(new \DateTimeZone('America/New_York'));
+        $category = $this->createMock(Category::class);
+        $category->method('getThreads')->willReturn(new ArrayCollection($has_threads ? [$this->createMock(Thread::class)] : []));
+        $core->getCourseEntityManager()->method('find')->with(Category::class, 8)->willReturn($category);
+        $core->getQueries()->expects($saved ? $this->once() : $this->never())->method('editCategory');
+
+        $response = (new ForumController($core))->editCategory();
+
+        $this->assertSame($saved ? 'success' : 'fail', $response['status']);
     }
 }
