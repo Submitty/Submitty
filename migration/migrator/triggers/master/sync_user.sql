@@ -11,6 +11,30 @@ CREATE OR REPLACE FUNCTION public.sync_user() RETURNS trigger
             query_string TEXT;
             preferred_name_change_details TEXT;
         BEGIN
+            -- Skip syncing to course DBs if none of the replicated columns changed.
+            IF OLD.user_numeric_id IS NOT DISTINCT FROM NEW.user_numeric_id
+                AND OLD.user_pronouns IS NOT DISTINCT FROM NEW.user_pronouns
+                AND OLD.display_pronouns IS NOT DISTINCT FROM NEW.display_pronouns
+                AND OLD.user_givenname IS NOT DISTINCT FROM NEW.user_givenname
+                AND OLD.user_preferred_givenname IS NOT DISTINCT FROM NEW.user_preferred_givenname
+                AND OLD.user_familyname IS NOT DISTINCT FROM NEW.user_familyname
+                AND OLD.user_preferred_familyname IS NOT DISTINCT FROM NEW.user_preferred_familyname
+                AND OLD.user_last_initial_format IS NOT DISTINCT FROM NEW.user_last_initial_format
+                AND OLD.user_email IS NOT DISTINCT FROM NEW.user_email
+                AND OLD.user_email_secondary IS NOT DISTINCT FROM NEW.user_email_secondary
+                AND OLD.user_email_secondary_notify IS NOT DISTINCT FROM NEW.user_email_secondary_notify
+                AND OLD.user_linkedin_username IS NOT DISTINCT FROM NEW.user_linkedin_username
+                AND OLD.user_github_username IS NOT DISTINCT FROM NEW.user_github_username
+                AND OLD.user_personal_webpage IS NOT DISTINCT FROM NEW.user_personal_webpage
+                AND OLD.time_zone IS NOT DISTINCT FROM NEW.time_zone
+                AND OLD.user_preferred_locale IS NOT DISTINCT FROM NEW.user_preferred_locale
+                AND OLD.display_image_state IS NOT DISTINCT FROM NEW.display_image_state
+                AND OLD.display_name_order IS NOT DISTINCT FROM NEW.display_name_order
+                AND OLD.user_updated IS NOT DISTINCT FROM NEW.user_updated
+                AND OLD.instructor_updated IS NOT DISTINCT FROM NEW.instructor_updated
+            THEN
+                RETURN NULL;
+            END IF;
             -- Check for changes in users.user_preferred_givenname and users.user_preferred_familyname.
             IF coalesce(OLD.user_preferred_givenname, '') <> coalesce(NEW.user_preferred_givenname, '') THEN
                 preferred_name_change_details := format('PREFERRED_GIVENNAME OLD: "%s" NEW: "%s" ', OLD.user_preferred_givenname, NEW.user_preferred_givenname);

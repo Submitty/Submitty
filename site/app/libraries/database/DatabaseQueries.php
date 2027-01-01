@@ -1018,27 +1018,28 @@ SQL;
      * @param string|null $semester
      * @param string|null $course
      */
-    public function updateUser(User $user, $semester = null, $course = null, bool $is_registration_event = false) {
-        $params = [$user->getNumericId(), $user->getPronouns(), $user->getDisplayPronouns(), $user->getLegalGivenName(), $user->getPreferredGivenName(),
-                       $user->getLegalFamilyName(), $user->getPreferredFamilyName(), $user->getLastInitialFormat(), $user->getDisplayNameOrder(), $user->getEmail(),
-                       $user->getSecondaryEmail(), $this->submitty_db->convertBoolean($user->getEmailBoth()),
-                       $this->submitty_db->convertBoolean($user->isUserUpdated()),
-                       $this->submitty_db->convertBoolean($user->isInstructorUpdated())];
-        $extra = "";
-        if (!empty($user->getPassword())) {
-            $params[] = $user->getPassword();
-            $extra = ", user_password=?";
-        }
-        $params[] = $user->getId();
+    public function updateUser(User $user, $semester = null, $course = null, bool $is_registration_event = false, bool $update_user_table = true) {
+        if ($update_user_table) {
+            $params = [$user->getNumericId(), $user->getPronouns(), $user->getDisplayPronouns(), $user->getLegalGivenName(), $user->getPreferredGivenName(),
+                           $user->getLegalFamilyName(), $user->getPreferredFamilyName(), $user->getLastInitialFormat(), $user->getDisplayNameOrder(), $user->getEmail(),
+                           $user->getSecondaryEmail(), $this->submitty_db->convertBoolean($user->getEmailBoth()),
+                           $this->submitty_db->convertBoolean($user->isUserUpdated()),
+                           $this->submitty_db->convertBoolean($user->isInstructorUpdated())];
+            $extra = "";
+            if (!empty($user->getPassword())) {
+                $params[] = $user->getPassword();
+                $extra = ", user_password=?";
+            }
+            $params[] = $user->getId();
 
-        // User preferred name tracking: Master DB cannot tell who is logged
-        // into Submitty, so the AUTH token and $logged_in var embedded as a SQL
-        // comment will be noted in Postgresql's logs as who has issued a change
-        // in user's preferred name.
-        $logged_in = $this->core->getUser()->getId();
+            // User preferred name tracking: Master DB cannot tell who is logged
+            // into Submitty, so the AUTH token and $logged_in var embedded as a SQL
+            // comment will be noted in Postgresql's logs as who has issued a change
+            // in user's preferred name.
+            $logged_in = $this->core->getUser()->getId();
 
-        $this->submitty_db->query(
-            "
+            $this->submitty_db->query(
+                "
 UPDATE users
 SET
   user_numeric_id=?, user_pronouns=?, display_pronouns=?, user_givenname=?, user_preferred_givenname=?,
@@ -1046,8 +1047,9 @@ SET
   user_email=?, user_email_secondary=?, user_email_secondary_notify=?,
   user_updated=?, instructor_updated=?{$extra}
 WHERE user_id=? /* AUTH: \"{$logged_in}\" */",
-            $params
-        );
+                $params
+            );
+        }
 
         if (!empty($semester) && !empty($course)) {
             $params = [$user->getGroup(), $user->getRegistrationSection(),
