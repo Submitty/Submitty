@@ -189,7 +189,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.40.0
+      - uses: shivammathur/setup-php@2.41.0
         with:
           php-version: ${{ env.PHP_VER }}
       - name: Cache Composer
@@ -216,7 +216,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.40.0
+      - uses: shivammathur/setup-php@2.41.0
         with:
           php-version: ${{ env.PHP_VER }}
       - name: Cache Composer
@@ -252,7 +252,7 @@ jobs:
         working-directory: site
     steps:
       - uses: actions/checkout@v7
-      - uses: shivammathur/setup-php@2.40.0
+      - uses: shivammathur/setup-php@2.41.0
         with:
           php-version: ${{ env.PHP_VER }}
           extensions: imagick
