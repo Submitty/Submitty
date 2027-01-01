@@ -36,7 +36,7 @@ def main(args):
         pdfPages = PdfReader(filename, strict=False)
         pdf_writer = PdfWriter()
         i = id_index = 0
-        page_count = 1
+        page_count = 0
         prev_file = data = "BLANK"
         output = {"filename": filename, "is_qr": True, "use_ocr": use_ocr}
         json_file = os.path.join(split_path, "decoded.json")

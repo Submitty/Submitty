@@ -153,6 +153,7 @@ class TestBulkPdfSplit(BaseTestCase):
                     self.assertTrue(len(user_id) < 10)
                 else:
                     self.assertEqual(metadata[split_filename]["id"], "BLANK")
+                    self.assertEqual(metadata[split_filename]["page_count"], 5)
 
     def test_split_qr_ocr(self):
         split_path_dir = self.working_dir.joinpath("split")
