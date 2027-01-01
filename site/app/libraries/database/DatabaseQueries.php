@@ -5073,14 +5073,41 @@ SQL;
     }
 
     /**
-     * Get the peer feedback from a student left for others on a gradeable, grouped by the student they graded
+     * Resolve assigned students to distinct teams they have joined on this gradeable.
      *
-     * @return array<string, array{overall_comment: ?string, components: array<int, array{title: string, score: ?float, max: float}>}>
+     * @param string[] $grader_ids
+     * @return array<string, string[]> Team IDs by grader
      */
-    public function getPeerParticipationForGrader(string $grader_id, string $gradeable_id): array {
+    public function getPeerTeamAssignments(string $gradeable_id, array $grader_ids): array {
+        $graders = $this->createParameterList(count($grader_ids));
+        $this->course_db->query(
+            "SELECT DISTINCT pa.grader_id, gt.team_id
+             FROM peer_assign pa
+             JOIN teams t ON t.user_id = pa.user_id AND t.state = 1
+             JOIN gradeable_teams gt ON gt.team_id = t.team_id AND gt.g_id = pa.g_id
+             WHERE pa.g_id = ? AND pa.grader_id IN {$graders}",
+            array_merge([$gradeable_id], $grader_ids)
+        );
+        $assignments = [];
+        foreach ($this->course_db->rows() as $row) {
+            $assignments[$row['grader_id']][] = $row['team_id'];
+        }
+        return $assignments;
+    }
+
+    /**
+     * Get peer feedback by grader and target submitter, including work no longer assigned.
+     *
+     * @param string[] $grader_ids
+     * @return array<string, array<string, array{overall_comment: ?string, components: array<int, array{title: string, score: ?float, max: float}>}>>
+     */
+    public function getPeerParticipationForGraders(string $gradeable_id, array $grader_ids, bool $is_team): array {
+        $submitter = $is_team ? 'team_id' : 'user_id';
+        $graders = $this->createParameterList(count($grader_ids));
+        $params = array_merge([$gradeable_id], $grader_ids);
         $result = [];
         $this->course_db->query(
-            "SELECT gd.gd_user_id, gc.gc_id, gc.gc_title, gc.gc_max_value, 
+            "SELECT gcd.gcd_grader_id, gd.gd_{$submitter} AS submitter_id, gc.gc_id, gc.gc_title, gc.gc_max_value,
                 CASE
                     WHEN COUNT(gcm.gcm_id) = 0 AND gcd.gcd_score = 0 THEN NULL
                     ELSE LEAST(GREATEST(
@@ -5094,18 +5121,18 @@ SQL;
                 ON gcmd.gc_id = gcd.gc_id AND gcmd.gd_id = gcd.gd_id
                 AND gcmd.gcd_grader_id = gcd.gcd_grader_id
             LEFT JOIN gradeable_component_mark gcm ON gcm.gcm_id = gcmd.gcm_id
-            WHERE gcd.gcd_grader_id = ? AND gd.g_id = ? AND gc.gc_is_peer = true
-                AND gd.gd_user_id IS NOT NULL
-            GROUP BY gd.gd_user_id, gc.gc_id, gc.gc_title, gc.gc_max_value, gc.gc_order,
+            WHERE gd.g_id = ? AND gcd.gcd_grader_id IN {$graders} AND gc.gc_is_peer = true
+                AND gd.gd_{$submitter} IS NOT NULL
+            GROUP BY gcd.gcd_grader_id, gd.gd_{$submitter}, gc.gc_id, gc.gc_title, gc.gc_max_value, gc.gc_order,
                 gc.gc_default, gc.gc_lower_clamp, gc.gc_upper_clamp,
                 gcd.gcd_score
-            ORDER BY gd.gd_user_id, gc.gc_order",
-            [$grader_id, $gradeable_id]
+            ORDER BY gc.gc_order",
+            $params
         );
 
         foreach ($this->course_db->rows() as $row) {
-            $result[$row['gd_user_id']]['overall_comment'] ??= null;
-            $result[$row['gd_user_id']]['components'][] = [
+            $result[$row['gcd_grader_id']][$row['submitter_id']]['overall_comment'] ??= null;
+            $result[$row['gcd_grader_id']][$row['submitter_id']]['components'][] = [
                 'title' => $row['gc_title'],
                 'score' => $row['total_score'] !== null ? (float) $row['total_score'] : null,
                 'max' => (float) $row['gc_max_value'],
@@ -5113,19 +5140,17 @@ SQL;
         }
 
         $this->course_db->query(
-            "SELECT goc_user_id, goc_overall_comment
+            "SELECT goc_grader_id, goc_{$submitter} AS submitter_id, goc_overall_comment
             FROM gradeable_data_overall_comment
-            WHERE goc_grader_id = ? AND g_id = ? AND goc_user_id IS NOT NULL
-            ORDER BY goc_user_id",
-            [$grader_id, $gradeable_id]
+            WHERE g_id = ? AND goc_grader_id IN {$graders} AND goc_{$submitter} IS NOT NULL",
+            $params
         );
 
         foreach ($this->course_db->rows() as $row) {
-            $result[$row['goc_user_id']]['overall_comment'] = $row['goc_overall_comment'];
-            $result[$row['goc_user_id']]['components'] ??= [];
+            $result[$row['goc_grader_id']][$row['submitter_id']]['overall_comment'] = $row['goc_overall_comment'];
+            $result[$row['goc_grader_id']][$row['submitter_id']]['components'] ??= [];
         }
 
-        ksort($result);
         return $result;
     }
 
