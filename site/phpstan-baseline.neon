@@ -15388,12 +15388,6 @@ parameters:
 			path: app/views/grading/ElectronicGraderView.php
 
 		-
-			rawMessage: Foreach key variable $user is never read.
-			identifier: foreach.unusedKey
-			count: 1
-			path: app/views/grading/ElectronicGraderView.php
-
-		-
 			rawMessage: Foreach overwrites $section with its value variable.
 			identifier: foreach.valueOverwrite
 			count: 1
@@ -15588,18 +15582,6 @@ parameters:
 		-
 			rawMessage: 'Method app\views\grading\ElectronicGraderView::renderSolutionTaNotesPanel() has parameter $submitter_itempool_map with no value type specified in iterable type array.'
 			identifier: missingType.iterableValue
-			count: 1
-			path: app/views/grading/ElectronicGraderView.php
-
-		-
-			rawMessage: 'Method app\views\grading\ElectronicGraderView::statPage() has no return type specified.'
-			identifier: missingType.return
-			count: 1
-			path: app/views/grading/ElectronicGraderView.php
-
-		-
-			rawMessage: 'Method app\views\grading\ElectronicGraderView::statPage() has parameter $users with no type specified.'
-			identifier: missingType.parameter
 			count: 1
 			path: app/views/grading/ElectronicGraderView.php
 

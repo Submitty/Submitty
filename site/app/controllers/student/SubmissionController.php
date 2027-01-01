@@ -2590,11 +2590,15 @@ class SubmissionController extends AbstractController {
             if (!is_dir($user_path)) {
                 continue;
             }
-            $files = scandir($user_path);
-            $num_files = count($files) - 3;
-            $json_path = FileUtils::joinPaths($user_path, $num_files, ".bulk_upload_data.json");
+            // The versions are the numeric directories, other files (settings, lock) can also be in this folder
+            $versions = array_map('intval', array_filter(scandir($user_path), 'ctype_digit'));
+            if (count($versions) === 0) {
+                continue;
+            }
+            $latest_version = max($versions);
+            $json_path = FileUtils::joinPaths($user_path, $latest_version, ".bulk_upload_data.json");
             if (!file_exists($json_path)) {
-                $json_path = FileUtils::joinPaths($user_path, $num_files, "bulk_upload_data.json");
+                $json_path = FileUtils::joinPaths($user_path, $latest_version, "bulk_upload_data.json");
                 if (!file_exists($json_path)) {
                     continue;
                 }

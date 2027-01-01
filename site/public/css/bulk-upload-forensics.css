@@ -1,0 +1,154 @@
+#bulk-upload-forensics-table {
+    margin-top: 20px;
+    border: 1px solid var(--standard-light-gray);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 6px;
+    text-align: left;
+}
+
+#bulk-upload-forensics-table td:nth-of-type(2)::before {
+    content: "Upload Timestamp";
+}
+
+#bulk-upload-forensics-table td:nth-of-type(3)::before {
+    content: "Submission Timestamp";
+}
+
+#bulk-upload-forensics-table td:nth-of-type(4)::before {
+    content: "Filepath";
+}
+
+#bulk-upload-forensics-table .sortable-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-black);
+    white-space: nowrap;
+}
+
+#bulk-upload-forensics-table .sortable-header:hover {
+    text-decoration: underline;
+}
+
+#bulk-upload-forensics-table td {
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 831px) {
+    #bulk-upload-forensics-table th {
+        padding: 12px 6px;
+        background: var(--standard-hover-light-gray);
+        vertical-align: middle;
+    }
+
+    #bulk-upload-forensics-table th:first-child {
+        border-top-left-radius: 5px;
+    }
+
+    #bulk-upload-forensics-table th:last-child {
+        border-top-right-radius: 5px;
+    }
+
+    #bulk-upload-forensics-table td {
+        min-width: 88px;
+        padding: 12px 6px;
+        vertical-align: top;
+    }
+
+    #bulk-upload-forensics-table .forensics-timestamp {
+        min-width: 142px;
+    }
+}
+
+/* Not enough room for one line, so wrap both timestamp headers the same way */
+@media (min-width: 831px) and (max-width: 1199px) {
+    #bulk-upload-forensics-table .sortable-header {
+        width: min-content;
+        white-space: normal;
+    }
+}
+
+@media (min-width: 1200px) {
+    #bulk-upload-forensics-table th,
+    #bulk-upload-forensics-table td {
+        padding: 12px;
+    }
+
+    #bulk-upload-forensics-table .forensics-timestamp {
+        min-width: 185px;
+    }
+}
+
+@media (max-width: 830px) {
+    #bulk-upload-forensics-table {
+        border: none;
+    }
+
+    /* .mobile-table hides the headers, but they are needed here to sort */
+    #bulk-upload-forensics-table thead tr {
+        position: static;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        width: auto;
+        height: auto;
+        margin: 0;
+        overflow: visible;
+        clip-path: none;
+    }
+
+    #bulk-upload-forensics-table thead tr::before {
+        content: "Sort by";
+        flex-basis: 100%;
+    }
+
+    #bulk-upload-forensics-table th {
+        padding: 0;
+    }
+
+    #bulk-upload-forensics-table .sortable-header {
+        padding: 6px 12px;
+        border: 1px solid var(--standard-medium-gray);
+        border-radius: 4px;
+        font-weight: normal;
+    }
+
+    #bulk-upload-forensics-table .sortable-header.active-sort {
+        background: var(--standard-hover-light-gray);
+        border-color: var(--text-black);
+        font-weight: bold;
+    }
+
+    /* Each row becomes one card */
+    #bulk-upload-forensics-table tbody tr {
+        margin-top: 16px;
+        border: 1px solid var(--standard-light-gray);
+        border-radius: 6px;
+        overflow: hidden;
+    }
+
+    #bulk-upload-forensics-table td {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        gap: 2px 12px;
+        margin: 0;
+        padding: 8px 12px;
+        background: none;
+    }
+
+    #bulk-upload-forensics-table td:first-child {
+        background: var(--standard-hover-light-gray);
+        font-weight: bold;
+    }
+
+    #bulk-upload-forensics-table td::before {
+        flex: 0 0 170px;
+        padding-right: 0;
+    }
+
+    #bulk-upload-forensics-table .forensics-filepath::before {
+        flex-basis: 100%;
+    }
+}

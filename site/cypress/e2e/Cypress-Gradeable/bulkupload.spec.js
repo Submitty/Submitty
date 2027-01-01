@@ -85,6 +85,70 @@ describe('Test cases revolving around bulk uploading', () => {
             cy.get('[data-testid="grade-table"]').contains('adamsg').parent().get('[data-testid="grade-button"]').contains('Grade');
         });
     });
+
+    it('instructor should be able to sort the bulk upload forensics table', () => {
+        cy.login('instructor');
+        cy.visit(['sample', 'gradeable', 'bulk_upload_test']);
+
+        // Assign one page of the same bulk upload to each of two students
+        cy.get('[data-testid="radio-bulk-upload"]').click();
+        cy.get('[data-testid="split-by-page-count"]').type('1');
+        cy.get('[data-testid="select-files"]').selectFile('cypress/fixtures/bulk_upload.pdf', { force: true });
+        cy.get('[data-testid="submit-gradeable"]').click();
+        cy.get('[data-testid="assign-box"]').contains('2 files ready to assign', { timeout: 10000 });
+        cy.reload();
+        ['adamsg', 'aphacker'].forEach((student) => {
+            cy.intercept('**/gradeable/bulk_upload_test/verify*').as('verifyUser');
+            cy.intercept('**/gradeable/bulk_upload_test/split_pdf/upload*').as('assignUpload');
+            cy.get('[data-testid="bulk-user-id-1"]').clear();
+            cy.get('[data-testid="bulk-user-id-1"]').type(student);
+            cy.get('[data-testid="bulk-submit-1"]').click();
+            cy.wait('@verifyUser').then(({ response }) => {
+                const body = typeof response.body === 'string' ? JSON.parse(response.body) : response.body;
+                if (body.data.previous_submission !== false) {
+                    cy.get('[data-testid="previous-submission-new-files"]').check({ force: true });
+                    cy.get('[data-testid="previous-submission-submit"]').click();
+                }
+            });
+            cy.wait('@assignUpload').its('response.statusCode').should('eq', 200);
+            cy.reload();
+        });
+
+        cy.visit(['sample', 'gradeable', 'bulk_upload_test', 'bulk_stats']);
+        const shouldBeSorted = (column, direction) => {
+            cy.get(`[data-testid="forensics-row"] td:nth-child(${column})`).should(($cells) => {
+                const values = [...$cells].map((cell) => cell.textContent.trim());
+                expect(values).to.have.length.of.at.least(2);
+                const sorted = [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                expect(values).to.deep.equal(direction === 'ASC' ? sorted : sorted.reverse());
+            });
+        };
+
+        cy.get('[data-sort-key="user"]').click();
+        shouldBeSorted(1, 'ASC');
+        cy.get('[data-sort-key="user"]').click();
+        shouldBeSorted(1, 'DESC');
+        // The sort order should persist after a reload
+        cy.reload();
+        shouldBeSorted(1, 'DESC');
+
+        cy.get('[data-sort-key="filepath"]').click();
+        shouldBeSorted(4, 'ASC');
+        cy.get('[data-sort-key="filepath"]').click();
+        shouldBeSorted(4, 'DESC');
+
+        // On small screens the rows are shown as cards, sorting should still be available
+        cy.viewport('iphone-x');
+        cy.get('[data-sort-key="user"]').should('be.visible').click();
+        shouldBeSorted(1, 'ASC');
+        cy.get('[data-testid="forensics-row"]').first().should('have.css', 'display', 'block');
+
+        // Timestamps need to start with the year to be sortable
+        cy.get('[data-testid="forensics-row"]').each(($row) => {
+            cy.wrap($row).find('td').eq(1).invoke('text').should('match', /^\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+            cy.wrap($row).find('td').eq(2).invoke('text').should('match', /^\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+        });
+    });
 });
 describe('Mentor visibility of upload.pdf for bulk uploaded exams', () => {
     it('upload.pdf visibility should follow blind grading and page assignment rules', () => {
