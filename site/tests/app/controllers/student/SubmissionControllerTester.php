@@ -9,6 +9,7 @@ use app\exceptions\IOException;
 use app\libraries\Core;
 use app\libraries\FileUtils;
 use app\libraries\GradeableType;
+use app\libraries\Output;
 use app\libraries\Utils;
 use app\libraries\database\DatabaseQueries;
 use app\models\Config;
@@ -1872,5 +1873,54 @@ class SubmissionControllerTester extends BaseUnitTest {
         $json = $controller->checkRefresh('test', 1)->json;
 
         $this->assertTrue($json['data']);
+    }
+
+    /**
+     * @return array<string, array{array<string>, array<string>, string|null}>
+     */
+    public static function bulkStatsProvider(): array {
+        return [
+            'single version' => [['1'], [], '1.pdf'],
+            'single version with lock file' => [['1'], ['submission.lock'], '1.pdf'],
+            'two digit version with lock file' => [['2', '9', '10'], ['submission.lock'], '10.pdf'],
+            'no versions' => [[], ['submission.lock'], null],
+        ];
+    }
+
+    /**
+     * @param array<string> $versions
+     * @param array<string> $extra_files
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('bulkStatsProvider')]
+    public function testShowBulkStatsUsesLatestVersion(array $versions, array $extra_files, ?string $expected_file): void {
+        $user_path = FileUtils::joinPaths($this->config['course_path'], "submissions", "test", "testUser");
+        $this->assertTrue(FileUtils::createDir($user_path, true));
+        touch(FileUtils::joinPaths($user_path, "user_assignment_settings.json"));
+        foreach ($extra_files as $extra_file) {
+            touch(FileUtils::joinPaths($user_path, $extra_file));
+        }
+        foreach ($versions as $version) {
+            $version_path = FileUtils::joinPaths($user_path, $version);
+            $this->assertTrue(FileUtils::createDir($version_path));
+            FileUtils::writeJsonFile(FileUtils::joinPaths($version_path, ".bulk_upload_data.json"), [
+                "submit_timestamp" => "2026-01-15 09:00:00-0500 America/New_York",
+                "upload_timestamp" => "01-15-2026_08:50:00-0500 America/New_York",
+                "filepath" => "{$version}.pdf"
+            ]);
+        }
+
+        $this->core->getQueries()->method('getUserById')->willReturn($this->core->getUser());
+        $output = $this->createMock(Output::class);
+        $output->expects($this->once())
+            ->method('renderOutput')
+            ->with(
+                'grading\ElectronicGrader',
+                'statPage',
+                $this->callback(fn(array $users) => ($users['testUser']['file'] ?? null) === $expected_file)
+            );
+        $this->core->setOutput($output);
+
+        $controller = new SubmissionController($this->core);
+        $controller->showBulkStats('test');
     }
 }
