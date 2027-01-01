@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "026164dee419807d718a50bf1f54aaba",
+    "content-hash": "ef2a26ad31eb8409fb46437b9f10f8a9",
     "packages": [
         {
             "name": "brick/math",
@@ -6258,16 +6258,16 @@
         },
         {
             "name": "php-mock/php-mock-phpunit",
-            "version": "2.16.0",
+            "version": "2.17.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-mock/php-mock-phpunit.git",
-                "reference": "b10a6eff57cd1636f8f06abe5c8d28a0ec2bf8b3"
+                "reference": "a2537a13e7e9e3e486742f155eba0e8cc2829fe8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-mock/php-mock-phpunit/zipball/b10a6eff57cd1636f8f06abe5c8d28a0ec2bf8b3",
-                "reference": "b10a6eff57cd1636f8f06abe5c8d28a0ec2bf8b3",
+                "url": "https://api.github.com/repos/php-mock/php-mock-phpunit/zipball/a2537a13e7e9e3e486742f155eba0e8cc2829fe8",
+                "reference": "a2537a13e7e9e3e486742f155eba0e8cc2829fe8",
                 "shasum": ""
             },
             "require": {
@@ -6314,7 +6314,7 @@
             ],
             "support": {
                 "issues": "https://github.com/php-mock/php-mock-phpunit/issues",
-                "source": "https://github.com/php-mock/php-mock-phpunit/tree/2.16.0"
+                "source": "https://github.com/php-mock/php-mock-phpunit/tree/2.17.0"
             },
             "funding": [
                 {
@@ -6322,7 +6322,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-10-02T09:10:45+00:00"
+            "time": "2026-12-09T22:57:53+00:00"
         },
         {
             "name": "phpstan/phpdoc-parser",
@@ -9218,5 +9218,5 @@
     "platform-overrides": {
         "php": "8.3"
     },
-    "plugin-api-version": "2.6.0"
+    "plugin-api-version": "2.9.0"
 }
