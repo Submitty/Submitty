@@ -364,16 +364,20 @@ class UsersController extends AbstractController {
         $is_edit = $_POST['edit_user'] == "true";
         $before_global_fields = null;
         if ($is_edit) {
+            $master_user = $this->core->getQueries()->getSubmittyUser($user->getId()) ?? $user;
+            if (!isset($_POST['display_pronouns'])) {
+                $user->setDisplayPronouns($master_user->getDisplayPronouns());
+            }
             $before_global_fields = [
-                $user->getNumericId() ?? '',
-                $user->getLegalGivenName(),
-                $user->getPreferredGivenName() ?? '',
-                $user->getLegalFamilyName(),
-                $user->getPreferredFamilyName() ?? '',
-                $user->getPronouns(),
-                $user->getDisplayPronouns(),
-                $user->getEmail(),
-                $user->getSecondaryEmail(),
+                $master_user->getNumericId() ?? '',
+                $master_user->getLegalGivenName(),
+                $master_user->getPreferredGivenName() ?? '',
+                $master_user->getLegalFamilyName(),
+                $master_user->getPreferredFamilyName() ?? '',
+                $master_user->getPronouns(),
+                $master_user->getDisplayPronouns(),
+                $master_user->getEmail(),
+                $master_user->getSecondaryEmail(),
             ];
         }
 
