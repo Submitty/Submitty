@@ -361,6 +361,22 @@ class UsersController extends AbstractController {
             $user->setId(trim($_POST['user_id']));
         }
 
+        $is_edit = $_POST['edit_user'] == "true";
+        $before_global_fields = null;
+        if ($is_edit) {
+            $before_global_fields = [
+                $user->getNumericId() ?? '',
+                $user->getLegalGivenName(),
+                $user->getPreferredGivenName() ?? '',
+                $user->getLegalFamilyName(),
+                $user->getPreferredFamilyName() ?? '',
+                $user->getPronouns(),
+                $user->getDisplayPronouns(),
+                $user->getEmail(),
+                $user->getSecondaryEmail(),
+            ];
+        }
+
         $user->setNumericId(trim($_POST['user_numeric_id']));
 
         $user->setLegalGivenName(trim($_POST['user_givenname']));
@@ -375,13 +391,16 @@ class UsersController extends AbstractController {
 
         $user->setPronouns(trim($_POST['user_pronouns']));
 
-        $user->setDisplayPronouns($_POST['display_pronouns']);
+        if (isset($_POST['display_pronouns'])) {
+            $user->setDisplayPronouns($_POST['display_pronouns']);
+        }
 
         $user->setEmail(trim($_POST['user_email']));
 
         $user->setSecondaryEmail(trim($_POST['user_email_secondary']));
 
-        if (!empty($_POST['user_password'])) {
+        $password_changed = !empty($_POST['user_password']);
+        if ($password_changed) {
             $user->setPassword($_POST['user_password']);
         }
 
@@ -405,8 +424,25 @@ class UsersController extends AbstractController {
 
         $user->setGroup(intval($_POST['user_group']));
         $user->setRegistrationType(intval($_POST['user_group']) == 4 ? $_POST['registration_type'] : 'staff');
-        //Instructor updated flag tells auto feed to not clobber some of the users data.
-        $user->setInstructorUpdated(true);
+        $global_fields_changed = true;
+        if ($is_edit) {
+            $after_global_fields = [
+                $user->getNumericId() ?? '',
+                $user->getLegalGivenName(),
+                $user->getPreferredGivenName() ?? '',
+                $user->getLegalFamilyName(),
+                $user->getPreferredFamilyName() ?? '',
+                $user->getPronouns(),
+                $user->getDisplayPronouns(),
+                $user->getEmail(),
+                $user->getSecondaryEmail(),
+            ];
+            $global_fields_changed = $before_global_fields !== $after_global_fields || $password_changed;
+        }
+        if ($global_fields_changed) {
+            //Instructor updated flag tells auto feed to not clobber some of the users data.
+            $user->setInstructorUpdated(true);
+        }
         $user->setManualRegistration(isset($_POST['manual_registration']));
         if (isset($_POST['grading_registration_section'])) {
             $user->setGradingRegistrationSections($_POST['grading_registration_section']);
@@ -415,8 +451,8 @@ class UsersController extends AbstractController {
             $user->setGradingRegistrationSections([]);
         }
 
-        if ($_POST['edit_user'] == "true") {
-            $this->core->getQueries()->updateUser($user, $semester, $course);
+        if ($is_edit) {
+            $this->core->getQueries()->updateUser($user, $semester, $course, false, $global_fields_changed);
             $this->core->addSuccessMessage("User '{$user->getId()}' updated");
         }
         else {
