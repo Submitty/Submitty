@@ -1,0 +1,30 @@
+{% import "misc/TableSortComponents.twig" as table_sort %}
+
+<div class="content">
+    <h1>Bulk Upload Forensics</h1>
+    {% if rows is empty %}
+        <p>No bulk uploaded submissions were found for this gradeable.</p>
+    {% else %}
+        <table class="table mobile-table" id="bulk-upload-forensics-table">
+            <thead>
+                <tr>
+                    {{ table_sort.sortable_table_header('bulk-upload-forensics-table', 'User', 'user', 'string') }}
+                    {{ table_sort.sortable_table_header('bulk-upload-forensics-table', 'Upload Timestamp', 'upload_timestamp', 'string') }}
+                    {{ table_sort.sortable_table_header('bulk-upload-forensics-table', 'Submission Timestamp', 'submission_timestamp', 'string') }}
+                    {{ table_sort.sortable_table_header('bulk-upload-forensics-table', 'Filepath', 'filepath', 'string') }}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    <tr data-testid="forensics-row">
+                        <td>{{ row.family_name }}, {{ row.given_name }}</td>
+                        <td class="forensics-timestamp">{{ row.upload_time }}</td>
+                        <td class="forensics-timestamp">{{ row.submit_time }}</td>
+                        <td class="forensics-filepath">{{ row.file }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {{ table_sort.table_sort_manager('bulk-upload-forensics-table') }}
+    {% endif %}
+</div>
