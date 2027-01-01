@@ -70,9 +70,16 @@ class AbstractBuilder {
     load(data) {
         if (data.item_pool) {
             data.item_pool.forEach((item) => {
-                const widget = new ItempoolWidget();
-                widget.load(item);
-                this.widgetAdd(widget);
+                try {
+                    const widget = new ItempoolWidget();
+                    widget.load(item);
+                    this.widgetAdd(widget);
+                }
+                catch (error) {
+                    AbstractBuilder.load_failed = true;
+                    console.error('Failed to load itempool item:', error);
+                    displayErrorMessage('An error occurred loading an itempool item.  Check browser developer console for details.');
+                }
             });
         }
 
@@ -104,8 +111,15 @@ class AbstractBuilder {
                 }
 
                 if (widget) {
-                    widget.load(cell);
-                    this.widgetAdd(widget);
+                    try {
+                        widget.load(cell);
+                        this.widgetAdd(widget);
+                    }
+                    catch (error) {
+                        AbstractBuilder.load_failed = true;
+                        console.error(`Failed to load notebook cell of type "${cell.type}":`, error);
+                        displayErrorMessage(`An error occurred loading a "${cell.type}" cell.  Check browser developer console for details.`);
+                    }
                 }
             });
         }
@@ -167,8 +181,10 @@ class AbstractBuilder {
             widgets_div = this.reorderable_widgets_div;
         }
 
+        const rendered_widget = widget.render();
+
         widgets_array.push(widget);
-        widgets_div.appendChild(widget.render());
+        widgets_div.appendChild(rendered_widget);
 
         // Codeboxes won't render correctly unless refreshed AFTER appended to the dom
         const codebox = widget.dom_pointer.querySelector('.CodeMirror');
@@ -254,3 +270,6 @@ class AbstractBuilder {
         }
     }
 }
+
+// True once any part of the config failed to load
+AbstractBuilder.load_failed = false;

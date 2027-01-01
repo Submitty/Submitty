@@ -1,4 +1,4 @@
-/* global Widget, notebook_builder, csrfToken, builder_data, buildCourseUrl, uploadFiles, getBadItemNames, getBadImageInputs, getBadMarkdownContents, getBadFileSubmissionDirectories */
+/* global Widget, notebook_builder, csrfToken, builder_data, AbstractBuilder, buildCourseUrl, uploadFiles, getBadItemNames, getBadImageInputs, getBadMarkdownContents, getBadFileSubmissionDirectories */
 /* exported FormOptionsWidget */
 
 class FormOptionsWidget extends Widget {
@@ -53,6 +53,12 @@ class FormOptionsWidget extends Widget {
         // Clear any previous validation errors
         this.clearStatusMessages();
         this.resetInputColors();
+
+        // Saving now would permanently drop whatever failed to load
+        if (AbstractBuilder.load_failed) {
+            this.appendStatusMessage('Saving is disabled because part of this configuration failed to load. Fix and re-upload config.json, then reload this page.');
+            return;
+        }
 
         // Only continue if validation passed
         if (!this.validate()) {
