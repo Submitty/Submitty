@@ -414,11 +414,98 @@ function initializeStudentSocketClient(poll_id) {
     });
 }
 
-function initializeStudentIndexSocketClient() {
+function initializeStudentIndexSocketClient(pollsBaseUrl) {
     window.socketClient = new WebSocketClient();
+
+    function applyPollState(msg) {
+        const row = $(`tr[data-poll-id="${msg.poll_id}"]`);
+        if (row.length === 0) {
+            return;
+        }
+
+        const actionCell = row.find('.poll-action-cell');
+        const countdownCell = row.find('.poll-countdown-cell');
+
+        // Server is the source of truth for state; apply it to the row.
+        if (msg.is_open) {
+            if (msg.has_response) {
+                actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
+            }
+            else {
+                actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
+            }
+        }
+        else if (msg.is_ended) {
+            actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">View Poll</button></a>`);
+        }
+        else {
+            actionCell.html('<a style="color:inherit ; pointer-events: none ; cursor: default;">Closed</a>');
+        }
+        countdownCell.empty();
+        if (msg.is_open && msg.end_time) {
+            countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+        }
+    }
+
+    function reconcilePollRows() {
+        if (!pollsBaseUrl) {
+            return;
+        }
+        const fd = new FormData();
+        fd.append('csrf_token', csrfToken);
+        $.ajax({
+            url: `${pollsBaseUrl}/getPollStates`,
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: (data) => {
+                if (data.status !== 'success' || !Array.isArray(data.data)) {
+                    return;
+                }
+                data.data.forEach(applyPollState);
+            },
+            error: () => {},
+        });
+    }
+
+    window.socketClient.onopen = () => {
+        // Broadcasts missed while disconnected are not replayed; reconcile
+        // against current server state on every (re)connect.
+        reconcilePollRows();
+    };
     window.socketClient.onmessage = (msg) => {
         const row = $(`tr[data-poll-id="${msg.poll_id}"]`);
         if (row.length === 0) {
+            // Poll created/opened (or newly released) after this page
+            // loaded has no row yet: fetch its rendered row, then fall
+            // through to apply this event like any other row update.
+            if (!msg.poll_id || !pollsBaseUrl) {
+                return;
+            }
+            const fd = new FormData();
+            fd.append('csrf_token', csrfToken);
+            fd.append('poll_id', String(msg.poll_id));
+            $.ajax({
+                url: `${pollsBaseUrl}/getPollRow`,
+                type: 'POST',
+                data: fd,
+                processData: false,
+                contentType: false,
+                dataType: 'json',
+                success: (data) => {
+                    if (data.status !== 'success' || !data.data?.html) {
+                        return;
+                    }
+                    const tableId = data.data.release_date === 'today' ? '#today-table' : '#older-table';
+                    $(`${tableId} tbody`).append(data.data.html);
+                    // The fetched row already reflects current server
+                    // state; applying the event again would duplicate
+                    // the countdown/action updates.
+                },
+                error: () => {},
+            });
             return;
         }
 

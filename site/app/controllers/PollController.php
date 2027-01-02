@@ -529,6 +529,7 @@ class PollController extends AbstractController {
             'socket' => 'student',
             'message' => 'Poll opened',
             'end_time' => $end_time?->format('c'),
+            'release_date' => $poll->getReleaseDate()->format('Y-m-d') === $this->core->getDateTimeNow()->format('Y-m-d') ? 'today' : 'older',
         ];
         $this->sendSocketMessage($web_socket_message);
         $this->sendSocketMessage($web_socket_message, 'polls_student_index', false);
@@ -787,6 +788,51 @@ class PollController extends AbstractController {
             'viewResults',
             $poll
         );
+    }
+
+    #[Route("/courses/{_semester}/{_course}/polls/getPollStates", methods: ["POST"])]
+    public function getPollStates(): JsonResponse {
+        /** @var \app\repositories\poll\PollRepository $repo */
+        $repo = $this->core->getCourseEntityManager()->getRepository(Poll::class);
+        $states = [];
+        foreach ($repo->findAllByStudentIDWithAllOptions($this->core->getUser()->getId()) as $poll) {
+            $states[] = [
+                'poll_id' => $poll->getId(),
+                'is_open' => $poll->isOpen(),
+                'is_ended' => $poll->isEnded(),
+                'has_response' => count($poll->getUserResponses()) > 0,
+                'end_time' => $poll->getEndTime()?->format('c'),
+            ];
+        }
+        return JsonResponse::getSuccessResponse($states);
+    }
+
+    #[Route("/courses/{_semester}/{_course}/polls/getPollRow", methods: ["POST"])]
+    public function getPollRow(): JsonResponse {
+        $poll_id = intval($_POST['poll_id'] ?? 0);
+        if ($poll_id <= 0) {
+            return JsonResponse::getFailResponse('Invalid poll id');
+        }
+        /** @var \app\repositories\poll\PollRepository $repo */
+        $repo = $this->core->getCourseEntityManager()->getRepository(Poll::class);
+        $poll = $repo->findByStudentID($this->core->getUser()->getId(), $poll_id);
+        if ($poll === null) {
+            return JsonResponse::getFailResponse('Poll not found');
+        }
+        $html = $this->core->getOutput()->renderTwigTemplate('polls/PollStudentRow.twig', [
+            'poll' => $poll,
+            'csrf_token' => $this->core->getCsrfToken(),
+            'base_url' => $this->core->buildCourseUrl() . '/polls',
+        ]);
+        return JsonResponse::getSuccessResponse([
+            'html' => $html,
+            'poll_id' => $poll->getId(),
+            'is_open' => $poll->isOpen(),
+            'is_ended' => $poll->isEnded(),
+            'has_response' => count($poll->getUserResponses()) > 0,
+            'end_time' => $poll->getEndTime()?->format('c'),
+            'release_date' => $poll->getReleaseDate()->format('Y-m-d') === $this->core->getDateTimeNow()->format('Y-m-d') ? 'today' : 'older',
+        ]);
     }
 
     #[AccessControl(role: "INSTRUCTOR")]

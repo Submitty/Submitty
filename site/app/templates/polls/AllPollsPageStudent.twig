@@ -35,42 +35,7 @@
             </thead>
             <tbody>
                 {% for poll in todays_polls %}
-                    <tr data-poll-id="{{ poll.getId() }}" data-has-response="{{ poll.getUserResponses()|length > 0 ? 'true' : 'false' }}" data-poll-url="{{ base_url }}/{{ poll.getId() }}">
-                        <td style="text-align: left"> {{ poll.getName() }} </td>
-                        <td style="text-align: left">
-                            {% set response_label = poll.getUserResponses()|length == 0  ? "No Response" : poll.getUserResponses() | map(r => r.getOption().getResponse()) | join(', ') %}
-                            {% include 'Vue.twig' with {
-                                type: "component",
-                                name: "Markdown",
-                                args: {
-                                    content: response_label
-                                }
-                            } only %}
-                        </td>
-                        <td class="poll-action-cell">
-                            <a href="{{ base_url }}/{{ poll.getId() }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"/>
-                                <input type="hidden" name="poll_id" value="{{ poll.getId() }}"/>
-                                {% if poll.isOpen() %}
-                                    {% if poll.getUserResponses()|length == 0 %}
-                                        <button type="submit" class="btn btn-success"> Answer
-                                    {% else %}
-                                        <button type="submit" class="btn btn-primary"> Edit Answer
-                                    {% endif %}
-                                    </button>
-                                {% elseif poll.isEnded() %}
-                                    <button type="submit" class="btn btn-primary"> View Poll </button>
-                                {% else %}
-                                    <a style="color:inherit ; pointer-events: none ; cursor: default ;" >Closed</a>
-                                {% endif %}
-                            </a>
-                        </td>
-                        <td class="poll-countdown-cell">
-                            {% if poll.isOpen() and poll.isTimerEnabled() %}
-                                <span class="poll-countdown" data-end-time="{{ poll.getEndTime().format('c') }}"></span>
-                            {% endif %}
-                        </td>
-                    </tr>
+                    {% include 'polls/PollStudentRow.twig' with { 'poll': poll, 'csrf_token': csrf_token, 'base_url': base_url } only %}
                 {% endfor %}
             </tbody>
         </table>
@@ -99,42 +64,7 @@
             </thead>
             <tbody>
                 {% for poll in older_polls %}
-                    <tr data-poll-id="{{ poll.getId() }}" data-has-response="{{ poll.getUserResponses()|length > 0 ? 'true' : 'false' }}" data-poll-url="{{ base_url }}/{{ poll.getId() }}">
-                        <td style="text-align: left"> {{ poll.getName() }} </td>
-                        {% set response_label = poll.getUserResponses()|length == 0  ? "No Response" : poll.getUserResponses() | map(r => r.getOption().getResponse()) | join(', ') %}
-                        <td style="text-align: left">
-                            {% include 'Vue.twig' with {
-                                type: "component",
-                                name: "Markdown",
-                                args: {
-                                    content: response_label
-                                }
-                            } only %}
-                        </td>
-                        <td class="poll-action-cell">
-                            <a href="{{ base_url }}/{{ poll.getId() }}">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"/>
-                                <input type="hidden" name="poll_id" value="{{ poll.getId() }}"/>
-                                {% if poll.isOpen() %}
-                                    {% if poll.getUserResponses()|length == 0 %}
-                                        <button type="submit" class="btn btn-success"> Answer
-                                    {% else %}
-                                        <button type="submit" class="btn btn-primary"> Edit Answer
-                                    {% endif %}
-                                    </button>
-                                {% elseif poll.isEnded() %}
-                                    <button type="submit" class="btn btn-primary"> View Poll </button>
-                                {% else %}
-                                    <a style="color:inherit ; pointer-events: none ; cursor: default ;" >Closed</a>
-                                {% endif %}
-                            </a>
-                        </td>        
-                        <td class="poll-countdown-cell">
-                            {% if poll.isOpen() and poll.isTimerEnabled() %}
-                                <span class="poll-countdown" data-end-time="{{ poll.getEndTime().format('c') }}"></span>
-                            {% endif %}
-                        </td>                
-                  </tr>
+                    {% include 'polls/PollStudentRow.twig' with { 'poll': poll, 'csrf_token': csrf_token, 'base_url': base_url } only %}
                 {% endfor %}
             </tbody>
         </table>
@@ -144,6 +74,6 @@
 <script>
     $(document).ready(() => {
         initializePollCountdowns();
-        initializeStudentIndexSocketClient();
+        initializeStudentIndexSocketClient('{{ base_url }}');
     });
 </script>
