@@ -151,7 +151,9 @@ void AddGlobalDefaults(nlohmann::json &whole_config) {
   **************************************************/
 
   if (!whole_config["autograding_method"].is_string()) {
-    whole_config["autograding_method"] = "jailed_sandbox";
+    whole_config["autograding_method"] = "docker";
+    std::cout << "NOTE: 'autograding_method' is not specified, using 'docker'.  To grade directly on the worker\n"
+        << "  machine instead, add \"autograding_method\": \"jailed_sandbox\" to config.json." << std::endl;
   }else{
     assert(whole_config["autograding_method"] == "docker"
         || whole_config["autograding_method"]  == "jailed_sandbox");

@@ -11,7 +11,7 @@ use app\libraries\DateUtils;
 use tests\BaseUnitTest;
 
 class PlagiarismConfigTester extends BaseUnitTest {
-    private $my_config;
+    private ?PlagiarismConfig $my_config = null;
 
     public function setUp(): void {
         DateUtils::setTimezone(new \DateTimeZone("America/New_York"));

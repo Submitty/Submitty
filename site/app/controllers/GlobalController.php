@@ -3,6 +3,7 @@
 namespace app\controllers;
 
 use app\libraries\FileUtils;
+use app\libraries\Utils;
 use app\models\Button;
 use app\models\NavButton;
 use app\models\User;
@@ -112,7 +113,7 @@ class GlobalController extends AbstractController {
     // ==========================================================================================
     public function prep_course_sidebar(&$sidebar_buttons, $unread_notifications_count) {
 
-        if ($this->core->getConfig()->getCourseHomeUrl() != "") {
+        if ($this->core->getConfig()->getCourseHomeUrl() != "" && Utils::isSafeLink($this->core->getConfig()->getCourseHomeUrl())) {
             $sidebar_buttons[] = new NavButton($this->core, [
                 "href" => $this->core->getConfig()->getCourseHomeUrl(),
                 "title" => "Course Home",
@@ -237,7 +238,7 @@ class GlobalController extends AbstractController {
             if (is_array($links)) {
                 foreach ($links as $link) {
                     if (is_array($link)) {
-                        if (empty($link['title'])) {
+                        if (empty($link['title']) || !Utils::isSafeLink($link['link'] ?? '')) {
                             continue;
                         }
                         if (empty($link['icon'])) {

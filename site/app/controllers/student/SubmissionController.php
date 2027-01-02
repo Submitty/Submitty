@@ -28,7 +28,8 @@ use app\models\notebook\SubmissionMultipleChoice;
 use app\models\gradeable\AutoGradedTestcase;
 
 class SubmissionController extends AbstractController {
-    private $upload_details = [
+    /** @var array{version: int, version_path: string|null, user_path: string|null, assignment_settings: bool} */
+    private array $upload_details = [
         'version' => -1,
         'version_path' => null,
         'user_path' => null,
@@ -1260,7 +1261,6 @@ class SubmissionController extends AbstractController {
     }
     /**
      * function for counting the number of submissions to be regraded
-     * @return JsonResponse
      */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/regrade/count", methods: ["POST"])]
@@ -1290,7 +1290,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Function for regrading submissions
-     * @return array
      */
     #[AccessControl(role: "INSTRUCTOR")]
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/regrade", methods: ["POST"])]
@@ -1419,10 +1418,6 @@ class SubmissionController extends AbstractController {
         return $this->core->getOutput()->renderResultMessage($msg, true);
     }
 
-    /**
-     * @return JsonResponse
-     * @param string $gradeable_id
-     */
     #[Route('/api/{_semester}/{_course}/gradeable/{gradeable_id}/values', methods: ['GET'])]
     public function ajaxGetGradeableValues(string $gradeable_id): JsonResponse {
         $user_id = $this->core->getUser()->getId();
@@ -1658,6 +1653,11 @@ class SubmissionController extends AbstractController {
             }
         }
 
+        // Without this check, the path below could be built from an id that isn't a user in the course
+        if ($graded_gradeable === null) {
+            return $this->uploadResult("Failed to get graded gradeable for the user.", false);
+        }
+
         $user_path = FileUtils::joinPaths($gradeable_path, $who_id);
         $this->upload_details['user_path'] = $user_path;
         if (!FileUtils::createDir($user_path)) {
@@ -1867,8 +1867,10 @@ class SubmissionController extends AbstractController {
                             $current_files_base_set = array_map(fn($name) => pathinfo($name, PATHINFO_FILENAME), $uploaded_files[$i]["name"]);
                             $previous_files_src[$i] = [];
                             $previous_files_dst[$i] = [];
-                            $to_search = FileUtils::joinPaths($previous_part_path[$i], "*");
-                            $filenames = glob($to_search);
+                            // scandir instead of glob, since a notebook's folder name comes from its config and glob would
+                            // treat characters like * or [ in it as wildcards. Hidden files are skipped, as glob's * did.
+                            $names = scandir($previous_part_path[$i]);
+                            $filenames = $names === false ? [] : array_filter($names, fn($name) => !str_starts_with($name, "."));
                             $j = 0;
                             foreach ($filenames as $filename) {
                                 $file_base_name = basename($filename);
@@ -2508,8 +2510,6 @@ class SubmissionController extends AbstractController {
 
     /**
      * Check if the unbuilt gradeable has been built yet
-     * @param string $gradeable_id
-     * @return JsonResponse
      */
     #[Route("/courses/{_semester}/{_course}/gradeable/{gradeable_id}/check_refresh")]
     public function checkBuildRefresh(string $gradeable_id): JsonResponse {
@@ -2688,14 +2688,9 @@ class SubmissionController extends AbstractController {
             $this->core->buildCourseUrl(['gradeable', $gradeable_id])
         );
     }
-    #[Route("/api/{term}/{course}/gradeables", methods: ['GET'])]
-    public function viewUsersGradeableList(string $term, string $course): JsonResponse {
-        if (!$this->core->getQueries()->courseExists($term, $course)) {
-            return JsonResponse::getFailResponse("Course $course for term $term does not exist");
-        }
+    #[Route("/api/{_semester}/{_course}/gradeables", methods: ['GET'])]
+    public function viewUsersGradeableList(): JsonResponse {
         $user = $this->core->getUser();
-        $this->core->loadCourseConfig($term, $course);
-        $this->core->loadCourseDatabase();
         $gradeables = new GradeableList($this->core, $user);
         return JsonResponse::getSuccessResponse($gradeables->toJson());
     }

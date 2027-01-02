@@ -294,11 +294,7 @@ class ForumThreadView extends AbstractView {
 
     /**
      * Renders or formats a list of posts.
-     * @param Thread $thread
-     * @param bool $includeReply
-     * @param string $display_option
      * @param Thread[] $merge_thread_options
-     * @param bool $render
      * @return mixed[]|string
      */
     public function generatePostList(Thread $thread, bool $includeReply, string $display_option, array $merge_thread_options, bool $render = true): array|string {
@@ -394,7 +390,6 @@ class ForumThreadView extends AbstractView {
     /**
      * Renders scroll content or new posts from websocket.
      * @param Thread[] $threads
-     * @return string
      */
     public function showAlteredDisplayList(array $threads): string {
         return $this->displayThreadList($threads, true, true);
@@ -410,9 +405,6 @@ class ForumThreadView extends AbstractView {
     /**
      * Renders the main forum page
      * @param Thread[] $threads
-     * @param bool $show_deleted
-     * @param bool $show_merged_threads
-     * @return string
      */
     public function showFullThreadsPage(array $threads, bool $show_deleted, bool $show_merged_threads, int $block_number): string {
         $GLOBALS['totalAttachments'] = 0;
@@ -490,8 +482,6 @@ class ForumThreadView extends AbstractView {
     /**
      * Renders or formats a list of threads.
      * @param Thread[] $threads
-     * @param bool $render
-     * @param bool $is_full_page
      * @return mixed[]|string
      */
     public function displayThreadList(array $threads, bool $render, bool $is_full_page = false): array|string {
@@ -692,14 +682,6 @@ class ForumThreadView extends AbstractView {
 
     /**
      * Renders or formats a single post.
-     * @param Post $first_post
-     * @param Thread $thread
-     * @param Post $post
-     * @param bool $first
-     * @param string $display_option
-     * @param bool $includeReply
-     * @param int $post_box_id
-     * @param bool $render
      * @return mixed[]|string
      */
     public function createPost(Post $first_post, Thread $thread, Post $post, bool $first, string $display_option, bool $includeReply, int $post_box_id, bool $render = false): array|string {
@@ -827,8 +809,8 @@ class ForumThreadView extends AbstractView {
             "jscriptAnonFix" => json_encode($post->isAnonymous() ? 'true' : 'false'),
             "full_name" => $show_author_details ? $author_display_info["given_name"] . " " . $author_display_info["family_name"] . " (" . $post->getAuthor()->getId() . ")" : "",
             "is_anonymous" => $post->isAnonymous(),
-            // Pronouns are never shown on anonymous posts
-            "pronouns" => $post->isAnonymous() ? "" : trim($author_display_info["pronouns"]),
+            // Only send pronouns if the author chose to display them on the forum, and never for anonymous posts
+            "pronouns" => ($author_display_info["display_pronouns"] && !$post->isAnonymous()) ? trim($author_display_info["pronouns"]) : "",
             "display_pronouns" => $author_display_info["display_pronouns"],
             "is_OP" => ($post->getAuthor()->getId() === $first_post->getAuthor()->getId()) && ($post->isAnonymous() === $first_post->isAnonymous()),
             // Author named in the delete confirmation

@@ -221,7 +221,7 @@ class User extends AbstractModel implements \JsonSerializable {
     protected $display_image_state;
 
     /** @var array A cache of [gradeable id] => [anon id] */
-    private $anon_id_by_gradeable = [];
+    private array $anon_id_by_gradeable = [];
 
     /** @prop
      * @var false|array<int, array{term: string, course: string}> List of courses where the user has instructor level access, or false if not loaded
@@ -235,7 +235,6 @@ class User extends AbstractModel implements \JsonSerializable {
     /**
      * User constructor.
      *
-     * @param Core  $core
      * @param array $details
      */
     public function __construct(Core $core, $details = []) {
@@ -409,8 +408,6 @@ class User extends AbstractModel implements \JsonSerializable {
     /**
      * Gets a \DateTimeZone instantiation for the user's time zone if they have one set, or the server time zone
      * if they don't.
-     *
-     * @return \DateTimeZone
      */
     public function getUsableTimeZone(): \DateTimeZone {
         if ($this->time_zone === 'NOT_SET/NOT_SET') {
@@ -598,11 +595,11 @@ class User extends AbstractModel implements \JsonSerializable {
         $this->setDisplayedFamilyName();
     }
 
-    private function setDisplayedGivenName() {
+    private function setDisplayedGivenName(): void {
         $this->displayed_given_name = (!empty($this->preferred_given_name)) ? $this->preferred_given_name : $this->legal_given_name;
     }
 
-    private function setDisplayedFamilyName() {
+    private function setDisplayedFamilyName(): void {
         $this->displayed_family_name = (!empty($this->preferred_family_name)) ? $this->preferred_family_name : $this->legal_family_name;
     }
 
@@ -706,7 +703,6 @@ class User extends AbstractModel implements \JsonSerializable {
      *
      * @param string $field
      * @param mixed $data
-     * @return bool
      */
     public static function validateUserData($field, $data): bool {
 

@@ -20,12 +20,11 @@ class DatabaseRowIterator implements \Iterator {
     private $callback;
     private mixed $current_result;
     private $key = -1;
-    private $valid = true;
+    private bool $valid = true;
 
     /**
      * DatabaseRowIterator constructor.
      *
-     * @param Result           $result
      * @param null|callable    $callback
      */
     public function __construct(Result $result, $callback = null) {

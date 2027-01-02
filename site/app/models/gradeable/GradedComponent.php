@@ -26,9 +26,9 @@ use app\libraries\NumberUtils;
  */
 class GradedComponent extends AbstractModel {
     /** @var Component Reference to component */
-    private $component = null;
+    private ?Component $component = null;
     /** @var TaGradedGradeable Reference to TaGradedGradeable this component belongs to */
-    private $ta_graded_gradeable = null;
+    private ?TaGradedGradeable $ta_graded_gradeable = null;
     /** @prop
      * @var int Id of the component this grade is attached to */
     protected $component_id = 0;
@@ -37,17 +37,17 @@ class GradedComponent extends AbstractModel {
     private $is_peer = false;
 
     /** @var User The grader of this component */
-    private $grader = null;
+    private ?User $grader = null;
 
     /** @var Mark[] References to the marks this graded component received */
-    private $marks = [];
+    private array $marks = [];
 
     /** @prop
      * @var int[] The mark ids the submitter received for this component */
     protected $mark_ids = [];
     /** @prop
      * @var int[]|null The mark ids the submitter received for this component as reflected in the db */
-    private $db_mark_ids = null;
+    private ?array $db_mark_ids = null;
 
     /** @prop
      * @var bool True if the marks array was modified after construction */
@@ -79,7 +79,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * GradedComponent constructor.
-     * @param Core $core
      * @param TaGradedGradeable $ta_graded_gradeable The grade this component belongs to
      * @param Component $component The component this grade is associated with
      * @param User $grader The user who graded this component
@@ -131,7 +130,6 @@ class GradedComponent extends AbstractModel {
     }
     /**
      * Gets if the component is peer
-     * @return bool
      */
     public function isPeer(): bool {
         return $this->is_peer;
@@ -181,7 +179,6 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Gets if this graded component received a mark
-     * @param Mark $mark
      * @return bool
      */
     public function hasMark(Mark $mark) {
@@ -236,9 +233,8 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Sets the component reference for this data
-     * @param Component $component
      */
-    private function setComponent(Component $component) {
+    private function setComponent(Component $component): void {
         if ($component === null) {
             throw new \InvalidArgumentException('Component cannot be null');
         }
@@ -308,17 +304,15 @@ class GradedComponent extends AbstractModel {
 
     /**
      * Sets the user who most recently changed the component data
-     * @param User $grader
      */
     public function setGrader(User $grader) {
         $this->grader = $grader;
-        $this->grader_id = $this->grader !== null ? $grader->getId() : '';
+        $this->grader_id = $grader->getId();
         $this->modified = true;
     }
 
     /**
      * Sets the score the submitter received for this component--clamped or custom mark--not clamped
-     * @param float $score
      */
     public function setScore(float $score) {
         if ($this->component->getGradeable()->getType() === GradeableType::ELECTRONIC_FILE) {

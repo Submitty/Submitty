@@ -35,7 +35,7 @@ class UserSpecificNotebook extends Notebook {
      * @var array containing description of this notebook */
     protected $notebook_config;
 
-    private $user_id;
+    private ?string $user_id = null;
 
     public function __construct(Core $core, array $details, string $gradeable_id, string $user_id) {
         parent::__construct($core, $details, $gradeable_id);
@@ -171,7 +171,6 @@ class UserSpecificNotebook extends Notebook {
     /**
      * Given an item_pool name return all associated notebook values and their testcases
      * @param string $tgt_name the name of the item_pool to search for
-     * @return array
      */
     private function searchForItemPool(string $tgt_name): array {
         $ret = ["notebook" => [], "testcases" => []];

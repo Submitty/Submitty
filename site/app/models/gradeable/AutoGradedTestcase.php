@@ -18,7 +18,7 @@ use app\models\GradeableAutocheck;
 class AutoGradedTestcase extends AbstractModel {
     /** @prop
      * @var AutogradingTestcase The reference to the testcase this grade is for */
-    private $testcase = null;
+    private ?AutogradingTestcase $testcase = null;
     /** @prop
      * @var float The number points the submitter earned for this testcase */
     protected $points = 0.0;
@@ -86,7 +86,6 @@ class AutoGradedTestcase extends AbstractModel {
 
     /**
      * Gets an Autocheck instance from its index
-     * @param int $index
      * @return GradeableAutocheck
      * @throws \InvalidArgumentException If the provided index does not exist
      */

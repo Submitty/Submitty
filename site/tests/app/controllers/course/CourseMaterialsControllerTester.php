@@ -16,8 +16,8 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
     use PHPMock;
 
     private $core;
-    private $config;
-    private $upload_path;
+    private ?array $config = null;
+    private ?string $upload_path = null;
     private $course_material;
 
     public function setUp(): void {
@@ -38,7 +38,7 @@ class CourseMaterialsControllerTester extends BaseUnitTest {
         $_FILES = [];
     }
 
-    private function buildFakeFile($filename, $part = 1) {
+    private function buildFakeFile($filename, $part = 1): void {
         $_FILES["files{$part}"]['name'][] = $filename;
         $_FILES["files{$part}"]['type'][] = mime_content_type($this->upload_path . "/" . $filename);
         $_FILES["files{$part}"]['size'][] = filesize($this->upload_path . "/" . $filename);

@@ -1,3 +1,4 @@
+/* global buildUrl, csrfToken, displayErrorMessage, displayMessage */
 /**
 * get information about Submitty's releases from the GitHub API
 *
@@ -8,7 +9,6 @@ async function getReleases(current_tag) {
         const response = await fetch('https://api.github.com/repos/Submitty/Submitty/releases');
 
         if (response.status !== 200) {
-            // eslint-disable-next-line no-undef
             displayMessage(' Failed to get latest version info.'
                 + ` (Status Code : ${response.status.toString()})<br>`
                 + `Message : ${response.statusText}`, 'error',
@@ -23,7 +23,6 @@ async function getReleases(current_tag) {
     }
     catch (error) {
         console.error(error);
-        // eslint-disable-next-line no-undef
         displayMessage(error.toString(), 'error');
     }
 }
@@ -47,12 +46,10 @@ function updateReleaseNotes(data, current_tag) {
     const latest = data[0];
 
     $.ajax({
-        // eslint-disable-next-line no-undef
         url: buildUrl(['markdown']),
         type: 'POST',
         data: {
             content: addPRLinks(updates),
-            // eslint-disable-next-line no-undef
             csrf_token: csrfToken,
         },
         success: function (markdown_data) {
@@ -122,7 +119,6 @@ function updateReleaseNotes(data, current_tag) {
             $('#loading-text').hide();
         },
         error: function () {
-            // eslint-disable-next-line no-undef
             displayErrorMessage('Something went wrong while trying to render markdown. Please try again.');
         },
     });

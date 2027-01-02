@@ -29,10 +29,7 @@ use BrowscapPHP\Browscap;
  * libraries (such as Database, Session, etc.) that the application relies on.
  */
 class Core {
-    /**
-     * @var \app\models\Config
-     */
-    private $config = null;
+    private ?Config $config = null;
 
     /** @var AbstractDatabase */
     private $submitty_db = null;
@@ -40,44 +37,32 @@ class Core {
     /** @var AbstractDatabase */
     private $course_db = null;
 
-    /** @var EntityManager */
-    private $submitty_entity_manager;
+    private ?EntityManager $submitty_entity_manager = null;
 
-    /** @var EntityManager */
-    private $course_entity_manager;
+    private EntityManager $course_entity_manager;
 
     /** @var AbstractAuthentication */
-    private $authentication;
+    private ?AbstractAuthentication $authentication = null;
 
-    /** @var SessionManager */
-    private $session_manager;
+    private ?SessionManager $session_manager = null;
 
-    /** @var DatabaseFactory */
-    private $database_factory;
+    private ?DatabaseFactory $database_factory = null;
 
-    /** @var DatabaseQueries */
-    private $database_queries;
+    private ?DatabaseQueries $database_queries = null;
 
-    /** @var User */
-    private $user = null;
+    private ?User $user = null;
 
 
-    /** @var Output */
-    private $output = null;
+    private Output $output;
 
-    /** @var GradingQueue */
-    private $grading_queue = null;
+    private ?GradingQueue $grading_queue = null;
 
-    /** @var Access $access */
-    private $access = null;
+    private ?Access $access = null;
 
-    /** @var NotificationFactory */
-    private $notification_factory;
-    /** @var bool */
-    private $redirect = true;
+    private ?NotificationFactory $notification_factory = null;
+    private bool $redirect = true;
 
-    /** @var bool */
-    private $testing = false;
+    private bool $testing = false;
 
 
     /**
@@ -135,7 +120,11 @@ class Core {
         if (!empty($semester) && !empty($course)) {
             $course_path = FileUtils::joinPaths($this->config->getSubmittyPath(), "courses", $semester, $course);
             $course_json_path = FileUtils::joinPaths($course_path, "config", "config.json");
-            if (file_exists($course_json_path) && is_readable($course_json_path)) {
+            // The term and course must be the names of folders, and not paths to a config file somewhere else
+            $is_folder_name = function (string $name): bool {
+                return !str_contains($name, "/") && $name !== "." && $name !== "..";
+            };
+            if ($is_folder_name($semester) && $is_folder_name($course) && file_exists($course_json_path) && is_readable($course_json_path)) {
                 $this->config->loadCourseJson($semester, $course, $course_json_path);
             }
             else {
@@ -440,11 +429,6 @@ class Core {
      * a session that matches the string, returning the user_id associated with it. The user_id is then checked to
      * make sure it matches our expected one from our session token, and if that all passes, then we load the
      * user into the core and returns true, else return false.
-     *
-     * @param string $session_id
-     * @param string $expected_user_id
-     *
-     * @return bool
      */
     public function getSession(string $session_id, string $expected_user_id): bool {
         $user_id = $this->session_manager->getSession($session_id);
@@ -471,8 +455,6 @@ class Core {
     /**
      * Remove the currently loaded session within the session manager, returning bool
      * on whether this was done or not
-     *
-     * @return bool
      */
     public function removeCurrentSession(): bool {
         return $this->session_manager->removeCurrentSession();
@@ -481,10 +463,6 @@ class Core {
     /**
      * Given an api_key (which should be coming from a parsed JWT), the database is queried to find
      * a user id that matches the api key, and let the core load the user.
-     *
-     * @param string $api_key
-     *
-     * @return bool
      */
     public function loadApiUser(string $api_key): bool {
         $user_id = $this->database_queries->getSubmittyUserByApiKey($api_key);
@@ -498,8 +476,6 @@ class Core {
     /**
      * Initializes the token manager to be used. This should be called
      * after the config has been loaded.
-     *
-     * @return void
      */
     public function initializeTokenManager(): void {
         TokenManager::initialize($this->config->getSecretSession(), $this->config->getBaseUrl());
@@ -512,7 +488,6 @@ class Core {
      * from this method. Returns True/False whether or not the authentication attempt succeeded/failed.
      *
      * @param bool $persistent_cookie should we store this for some amount of time (true) or till browser closure (false)
-     * @return bool
      *
      * @throws AuthenticationException
      */
@@ -740,9 +715,6 @@ class Core {
         return $semester;
     }
 
-    /**
-     * @return Output
-     */
     public function getOutput(): Output {
         return $this->output;
     }
@@ -784,7 +756,6 @@ class Core {
      * Given a string URL, sets up a CURL request to that URL, wherein it'll either return the response
      * assuming that we
      *
-     * @param string $url
      * @param mixed $data
      *
      * @return string
@@ -821,7 +792,6 @@ class Core {
     /**
      * We use this function to allow us to bypass certain "safe" PHP functions that we cannot
      * bypass via mocking or some other method (like is_uploaded_file).
-     * @return bool
      */
     public function isTesting(): bool {
         return $this->testing;
@@ -842,7 +812,6 @@ class Core {
     /**
      * Check if we have a saved cookie with a session id and then that there exists
      * a session with that id. If there is no session, then we delete the cookie.
-     * @return bool
      */
     public function isWebLoggedIn(): bool {
         $logged_in = false;
@@ -887,9 +856,6 @@ class Core {
 
     /**
      * Check if the user has a valid jwt in the header.
-     *
-     * @param Request $request
-     * @return bool
      */
     public function isApiLoggedIn(Request $request): bool {
         $logged_in = false;

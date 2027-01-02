@@ -160,6 +160,9 @@ class SecureExecutionEnvironment:
         # If we are not in a test environment, there is an untrusted user,
         # and we must get access to files back from them.
         if self.is_test_environment is False:
+            # Stop leftover processes first, so that they don't change the directory meanwhile.
+            with open(os.path.join(self.tmp_logs, "overall.txt"), "a") as overall_log:
+                autograding_utils.killall(self.config, self.untrusted_user, overall_log)
             autograding_utils.untrusted_grant_rwx_access(
                 self.SUBMITTY_INSTALL_DIR, self.untrusted_user, directory
             )

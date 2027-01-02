@@ -318,13 +318,12 @@ class GradeInquiryController extends AbstractController {
     /**
      * Helper function to create notification/email content and aggregate recipients
      *
-     * @param GradedGradeable $graded_gradeable
      * @param string          $gradeable_id
      * @param string          $content
      * @param string          $type
      * @param int|null        $gc_id
      */
-    private function notifyGradeInquiryEvent(GradedGradeable $graded_gradeable, $gradeable_id, $content, $type, $gc_id) {
+    private function notifyGradeInquiryEvent(GradedGradeable $graded_gradeable, $gradeable_id, $content, $type, $gc_id): void {
         $component = "";
         $component_title = "";
         $component_string = "";

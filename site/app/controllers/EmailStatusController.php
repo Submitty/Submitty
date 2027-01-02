@@ -16,9 +16,6 @@ class EmailStatusController extends AbstractController {
         parent::__construct($core);
     }
 
-    /**
-     * @return WebResponse
-     */
     #[Route("/courses/{_semester}/{_course}/email_status", methods: ["GET"])]
     #[AccessControl(role: "INSTRUCTOR")]
     public function getEmailStatusPage(): WebResponse {
@@ -91,9 +88,6 @@ class EmailStatusController extends AbstractController {
         }
     }
 
-    /**
-     * @return WebResponse
-     */
     #[AccessControl(level: "SUPERUSER")]
     #[Route("/superuser/email_status", methods: ["GET"])]
     public function getSuperuserEmailStatusPage(): WebResponse {
@@ -110,9 +104,6 @@ class EmailStatusController extends AbstractController {
         );
     }
 
-    /**
-     * @return WebResponse
-     */
     #[AccessControl(level: "SUPERUSER")]
     #[Route("/superuser/email_status_page", methods: ["GET"])]
     public function getSuperuserEmailStatusesByPage(): WebResponse {

@@ -13,7 +13,7 @@ use app\models\QueueItem;
  */
 class GradingQueue {
     /** @var string The prefix for each normal queue file */
-    private $queue_file_prefix = '';
+    private string $queue_file_prefix = '';
     /** @var string The path to the queue directory */
     private $queue_path = '';
     /** @var string[] An array of queue file names relative to $queue_path */
@@ -22,11 +22,11 @@ class GradingQueue {
      *      subdirectory under $grading_path. The first layer is indexed by
      *      worker, the second layer is a simple list.
      */
-    private $subqueue_files = null;
+    private ?array $subqueue_files = null;
     /** @var string[] An array of grading file names relative to $queue_path
      *      Note: These names still have the GRADING_FILE_PREFIX attached to them
      */
-    private $grading_files = [];
+    private array $grading_files = [];
     private $grading_path = '';
     private $grading_remaining = [];
 
@@ -114,7 +114,7 @@ class GradingQueue {
     /**
      * Loads the queue if it hasn't already been loaded yet
      */
-    private function ensureLoadedQueue() {
+    private function ensureLoadedQueue(): void {
         if ($this->queue_files === null) {
             $this->reloadQueue();
         }
@@ -122,7 +122,6 @@ class GradingQueue {
 
     /**
      * Gets the position of the provided AutoGradedVersion from the queue
-     * @param AutoGradedVersion $auto_graded_version
      * @return int The version's queue position, or GRADING if being graded, or NOT_QUEUED of not found
      */
     public function getQueueStatusAGV(AutoGradedVersion $auto_graded_version) {
@@ -222,7 +221,6 @@ class GradingQueue {
      *      - Categorized by interactive (non-regrade) and regrade jobs
      *      - The number of grading jobs requiring each capability
      *  - The submissions' gradeable id and affiliated course
-     * @return array
      */
     public function getAutogradingInfo(string $config_path): array {
         // Get information on the worker machines
