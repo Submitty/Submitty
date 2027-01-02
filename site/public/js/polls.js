@@ -272,7 +272,16 @@ function initializePollCountdowns() {
         $('.poll-countdown').each(function () {
             const timeRemaining = new Date($(this).attr('data-end-time')) - now;
             if (timeRemaining <= 0) {
-                $(this).text('Poll Ended');
+                const row = $(this).closest('tr[data-poll-id]');
+                if (row.length > 0) {
+                    // Student list row: ended polls render as View Poll
+                    // (matching the server-side template), not a live countdown.
+                    row.find('.poll-action-cell').html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">View Poll</button></a>`);
+                    $(this).remove();
+                }
+                else {
+                    $(this).text('Poll Ended');
+                }
                 return;
             }
 
@@ -427,6 +436,7 @@ function initializeStudentIndexSocketClient() {
                 } else {
                     actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
                 }
+                countdownCell.empty();
                 if (msg.end_time) {
                     countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
                 }
@@ -443,5 +453,5 @@ function initializeStudentIndexSocketClient() {
                 break;
         }
     };
-    window.socketClient.open('polls_index');
+    window.socketClient.open('polls_student_index');
 }
