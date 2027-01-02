@@ -3333,7 +3333,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         // checks if user has permission
-        if (!$this->core->getAccess()->canI("grading.electronic.save_mark", ["gradeable" => $gradeable])) {
+        if (!$this->core->getAccess()->canI("grading.electronic.save_mark", ["gradeable" => $gradeable, "component" => $component])) {
             $this->core->getOutput()->renderJsonFail('Insufficient permissions to save marks');
             return;
         }
@@ -3398,7 +3398,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         // checks if user has permission
-        if (!$this->core->getAccess()->canI("grading.electronic.save_mark", ["gradeable" => $gradeable])) {
+        if (!$this->core->getAccess()->canI("grading.electronic.save_mark", ["gradeable" => $gradeable, "component" => $component])) {
             $this->core->getOutput()->renderJsonFail('Insufficient permissions to save marks');
             return;
         }
@@ -3553,7 +3553,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         // checks if user has permission
-        if (!$this->core->getAccess()->canI("grading.electronic.add_new_mark", ["gradeable" => $gradeable])) {
+        if (!$this->core->getAccess()->canI("grading.electronic.add_new_mark", ["gradeable" => $gradeable, "component" => $component])) {
             $this->core->getOutput()->renderJsonFail('Insufficient permissions to add mark');
             return;
         }
@@ -3611,7 +3611,7 @@ class ElectronicGraderController extends AbstractController {
         }
 
         // checks if user has permission
-        if (!$this->core->getAccess()->canI("grading.electronic.delete_mark", ["gradeable" => $gradeable])) {
+        if (!$this->core->getAccess()->canI("grading.electronic.delete_mark", ["gradeable" => $gradeable, "component" => $component])) {
             $this->core->getOutput()->renderJsonFail('Insufficient permissions to delete marks');
             return;
         }
@@ -3921,7 +3921,7 @@ class ElectronicGraderController extends AbstractController {
     /**
      * Gets... stats
      */
-    private function getStats(Gradeable $gradeable, User $grader, bool $full_stats, &$total_graded, &$total_total) {
+    private function getStats(Gradeable $gradeable, User $grader, bool $full_stats, &$total_graded, &$total_total): void {
         $num_components = $this->core->getQueries()->getTotalComponentCount($gradeable->getId());
         $sections = [];
         if ($full_stats) {

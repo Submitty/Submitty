@@ -10,18 +10,13 @@ namespace app\libraries;
  * HTML or plain-text)
  */
 class DiffViewer {
-    /** @var string */
-    private $actual_file;
-    /** @var string */
-    private $expected_file;
-    /** @var string */
-    private $expected_string;
-    /** @var string */
-    private $diff_file;
-    /** @var string */
-    private $image_difference;
+    private string $actual_file;
+    private string $expected_file;
+    private string $expected_string;
+    private string $diff_file;
+    private string $image_difference;
 
-    private $built = false;
+    private bool $built = false;
 
     /**
      * @var bool
@@ -30,15 +25,9 @@ class DiffViewer {
     private $actual_file_image = "";
     private $actual_file_name = "";
 
-    /**
-     * @var bool
-     */
-    private $display_actual = false;
+    private bool $display_actual = false;
 
-    /**
-     * @var array
-     */
-    private $actual = [];
+    private array $actual = [];
 
     /**
      * @var bool
@@ -49,39 +38,18 @@ class DiffViewer {
     private $has_difference = false;
     private $difference_file_image = "";
 
-    /**
-     * @var bool
-     */
-    private $display_expected = false;
+    private bool $display_expected = false;
 
-    /**
-     * @var array
-     */
-    private $expected = [];
+    private array $expected = [];
 
-    /**
-     * @var array
-     */
-    private $diff = [];
+    private array $diff = [];
 
-    /**
-     * @var array
-     */
-    private $add = [];
+    private array $add = [];
 
-    /**
-     * @var array
-     */
-    private $link = [];
+    private array $link = [];
 
-    /**
-     * @var string
-     */
-    private $id = "id";
-    /**
-     * @var array
-     */
-    private $white_spaces = [];
+    private string $id = "id";
+    private array $white_spaces = [];
 
     const SPECIAL_CHARS_ORIGINAL = 'original';
     const SPECIAL_CHARS_ESCAPE = 'escape';

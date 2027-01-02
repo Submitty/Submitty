@@ -874,4 +874,39 @@ class FileUtils {
         }
         return false;
     }
+
+    /**
+     * Checks that a path is inside a directory once symlinks and relative segments are resolved.
+     * The path may name a file or folder that doesn't exist yet, as long as its parent directory does.
+     *
+     * @param string $path Path to check
+     * @param string $dir Directory it must be inside, which must exist
+     * @return bool
+     */
+    public static function isInDirectory(string $path, string $dir): bool {
+        // realpath('') resolves to the current working directory
+        if ($path === '' || $dir === '') {
+            return false;
+        }
+        $resolved_dir = realpath($dir);
+        if ($resolved_dir === false) {
+            return false;
+        }
+
+        $resolved_path = realpath($path);
+        if ($resolved_path === false) {
+            // a symlink to a missing target would still be followed when written to
+            $name = basename($path);
+            if (is_link($path) || $name === '.' || $name === '..') {
+                return false;
+            }
+            $resolved_parent = realpath(dirname($path));
+            if ($resolved_parent === false) {
+                return false;
+            }
+            $resolved_path = rtrim($resolved_parent, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $name;
+        }
+
+        return str_starts_with($resolved_path, rtrim($resolved_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR);
+    }
 }

@@ -7,7 +7,7 @@ use tests\BaseUnitTest;
 
 class TeamTester extends BaseUnitTest {
     private $core;
-    private $member_users = [
+    private array $member_users = [
                 [
                     'state' => 1,
                     'user_id' => 'user1',

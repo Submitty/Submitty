@@ -5,12 +5,16 @@ import shutil
 import datetime
 import string
 import random
+import stat
 import zipfile
 import traceback
 from pathlib import Path
 
 from submitty_utils import dateutils
 from . import insert_database_version_data, autograding_utils
+
+# Fails for a link, and doesn't wait for a named pipe
+OPEN_WITHOUT_LINKS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 
 
 # ==================================================================================
@@ -120,6 +124,68 @@ def copytree_if_exists(config, job_id, source, target):
                 f"ERROR: '{str(error)} attempting to copytree_if_exists: {source}->{target}",
                 job_id=job_id,
             )
+
+
+def open_course_item(course_dir, path):
+    """
+    Open a file or folder in the course directory, refusing links in every part of its path.
+
+    Course staff can create links in many of the course's folders, and the daemon can read files
+    that course staff can't.
+    """
+    item_fd = os.open(course_dir, os.O_RDONLY | os.O_DIRECTORY)
+    for name in os.path.relpath(path, course_dir).split(os.sep):
+        parent_fd = item_fd
+        try:
+            item_fd = os.open(name, OPEN_WITHOUT_LINKS, dir_fd=parent_fd)
+        finally:
+            os.close(parent_fd)
+    return item_fd
+
+
+def copy_open_file(source_fd, target):
+    """Copy the contents of an open file to target, and close the open file."""
+    try:
+        if not stat.S_ISREG(os.fstat(source_fd).st_mode):
+            raise shutil.SpecialFileError(f"not a regular file, so it isn't copied to {target!r}")
+        with open(source_fd, "rb", closefd=False) as source_file, open(target, "wb") as target_file:
+            shutil.copyfileobj(source_file, target_file)
+    finally:
+        os.close(source_fd)
+
+
+def copy_course_folder(config, job_id, course_dir, source, target):
+    """
+    Copy a folder from the course directory without following links. As in copytree_if_exists, the
+    folder might not exist, and files that can't be copied are logged and left out.
+    """
+
+    def log_error(error, path=source):
+        config.logger.log_message(
+            f"ERROR: '{error}' attempting to copy_course_folder: {path!r}->{target}", job_id=job_id
+        )
+
+    # target must not exist!
+    os.mkdir(target)
+    if not os.path.isdir(source):
+        return
+    try:
+        source_fd = open_course_item(course_dir, source)
+        try:
+            # Unlike walk, fwalk gives us an open descriptor for each directory, so a directory
+            # can't be swapped for a link while we copy its files.
+            for root, _dirs, files, root_fd in os.fwalk(".", onerror=log_error, dir_fd=source_fd):
+                os.makedirs(os.path.join(target, root), exist_ok=True)
+                for my_file in files:
+                    try:
+                        file_fd = os.open(my_file, OPEN_WITHOUT_LINKS, dir_fd=root_fd)
+                        copy_open_file(file_fd, os.path.join(target, root, my_file))
+                    except OSError as error:
+                        log_error(error, os.path.normpath(os.path.join(source, root, my_file)))
+        finally:
+            os.close(source_fd)
+    except Exception as error:
+        log_error(error)
 
 
 def unzip_queue_file(zipfilename):
@@ -262,37 +328,31 @@ def prepare_autograding_and_submission_zip(
     tmp_submission = os.path.join(tmp, "TMP_SUBMISSION")
     os.mkdir(tmp_submission)
 
-    copytree_if_exists(
-        config, job_id, provided_code_path, os.path.join(tmp_autograding, "provided_code")
-    )
-    copytree_if_exists(config, job_id, test_input_path, os.path.join(tmp_autograding, "test_input"))
-    copytree_if_exists(
-        config, job_id, test_output_path, os.path.join(tmp_autograding, "test_output")
-    )
-    copytree_if_exists(
-        config, job_id, generated_output_path, os.path.join(tmp_autograding, "generated_output")
-    )
-    copytree_if_exists(config, job_id, bin_path, os.path.join(tmp_autograding, "bin"))
-    copytree_if_exists(
-        config,
-        job_id,
-        instructor_solution_path,
-        os.path.join(tmp_autograding, "instructor_solution"),
-    )
-    copytree_if_exists(
-        config,
-        job_id,
-        custom_validation_code_path,
-        os.path.join(tmp_autograding, "custom_validation_code"),
-    )
+    for source, target in [
+        (provided_code_path, "provided_code"),
+        (test_input_path, "test_input"),
+        (test_output_path, "test_output"),
+        (generated_output_path, "generated_output"),
+        (bin_path, "bin"),
+        (instructor_solution_path, "instructor_solution"),
+        (custom_validation_code_path, "custom_validation_code"),
+    ]:
+        copy_course_folder(
+            config, job_id, course_dir, source, os.path.join(tmp_autograding, target)
+        )
 
     # Copy the default submitty_router into bin.
     router_path = os.path.join(
         config.submitty["submitty_install_dir"], "src", "grading", "python", "submitty_router.py"
     )
     shutil.copy(router_path, os.path.join(tmp_autograding, "bin"))
-    shutil.copy(form_json_config, os.path.join(tmp_autograding, "form.json"))
-    shutil.copy(complete_config, os.path.join(tmp_autograding, "complete_config.json"))
+    copy_open_file(
+        open_course_item(course_dir, form_json_config), os.path.join(tmp_autograding, "form.json")
+    )
+    copy_open_file(
+        open_course_item(course_dir, complete_config),
+        os.path.join(tmp_autograding, "complete_config.json"),
+    )
 
     if "generate_output" not in obj:
         checkout_path = os.path.join(course_dir, "checkout", partial_path)
@@ -302,7 +362,7 @@ def prepare_autograding_and_submission_zip(
 
     # grab a copy of the current history.json file (if it exists)
     history_file = os.path.join(results_path, "history.json")
-    if os.path.isfile(history_file):
+    if "generate_output" not in obj and os.path.isfile(history_file):
         shutil.copy(history_file, os.path.join(tmp_submission, "history.json"))
 
     # switch to tmp directory
@@ -381,13 +441,25 @@ def prepare_autograding_and_submission_zip(
 
 # ==================================================================================
 # ==================================================================================
-def unpack_grading_results_zip(config, which_machine, which_untrusted, my_results_zip_file):
+def unpack_grading_results_zip(
+    config, which_machine, which_untrusted, my_results_zip_file, sent_queue_obj
+):
     os.chdir(config.submitty["submitty_data_dir"])
 
     queue_obj = unzip_queue_file(my_results_zip_file)
 
     if queue_obj is None:
         return False
+
+    # The worker wrote this queue file, and it decides which directories are deleted and
+    # written below. So make sure that it is for the job that we sent.
+    for field in ("term", "semester", "course", "gradeable", "who", "version", "generate_output"):
+        if (field in queue_obj) != (field in sent_queue_obj) or (
+            str(queue_obj.get(field)) != str(sent_queue_obj.get(field))
+        ):
+            raise RuntimeError(
+                f"ERROR: the results are for a different job ({field} doesn't match)"
+            )
 
     # REMOVE THIS After a few patches as this ensures backwards compatibility
     term_or_semester = None
@@ -450,10 +522,10 @@ def unpack_grading_results_zip(config, which_machine, which_untrusted, my_result
                 queue_obj[term_or_semester],
                 queue_obj["course"],
                 queue_obj["gradeable"],
-                queue_obj["user"],
-                queue_obj["team"],
+                sent_queue_obj["user"],
+                sent_queue_obj["team"],
                 queue_obj["who"],
-                True if queue_obj["is_team"] else False,
+                True if sent_queue_obj["is_team"] else False,
                 str(queue_obj["version"]),
             )
         except Exception:

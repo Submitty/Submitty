@@ -611,7 +611,7 @@ class PlagiarismController extends AbstractController {
         // Determine whether this is a new config or an existing config
         $return_url = $this->core->buildCourseUrl(['plagiarism', 'configuration', 'new']);
         if ($new_or_edit === "new") {
-            $gradeable_id = $_POST["gradeable_id"];
+            $gradeable_id = $_POST["gradeable_id"] ?? "";
         }
         elseif ($new_or_edit === "edit") {
             $return_url = $this->core->buildCourseUrl(['plagiarism', 'configuration', 'edit']) . "?gradeable_id={$gradeable_id}&config_id={$config_id}";
@@ -621,6 +621,13 @@ class PlagiarismController extends AbstractController {
             $this->core->addErrorMessage("Error: Config ID must be a valid integer configuration ID");
             return new RedirectResponse($return_url);
         }
+
+        // The gradeable ID becomes part of file paths, so make sure that the gradeable exists first
+        if ($this->tryGetGradeable($gradeable_id, false) === false) {
+            $this->core->addErrorMessage("Error: Invalid gradeable ID");
+            return new RedirectResponse($return_url);
+        }
+
         $config_id = intval($config_id);
 
         // Check if Lichen job is already running
@@ -1174,7 +1181,7 @@ class PlagiarismController extends AbstractController {
         $this->core->getOutput()->useFooter(false);
         try {
             $result = $this->getJsonForConfig($gradeable_id, intval($config_id));
-            echo json_encode($result, JSON_PRETTY_PRINT);
+            echo json_encode($result, JSON_PRETTY_PRINT | JSON_HEX_TAG);
         }
         catch (Exception $e) {
             echo $e->getMessage();
@@ -1357,7 +1364,12 @@ class PlagiarismController extends AbstractController {
         catch (Exception $e) {
             return JsonResponse::getErrorResponse($e->getMessage());
         }
-
+        // check for backwards crawling
+        foreach ([$user_id_1, $user_id_2, $source_gradeable_user_2] as $path_component) {
+            if ($path_component !== null && str_contains($path_component, '..')) {
+                return JsonResponse::getErrorResponse('Error: path contains invalid component ".."');
+            }
+        }
 
         // get the contents of matches.json as an array of Intervals
         $matches_file_path = FileUtils::joinPaths($this->getSubmissionPath($gradeable_id, $config_id, $user_id_1, $version_user_1), "matches.json");

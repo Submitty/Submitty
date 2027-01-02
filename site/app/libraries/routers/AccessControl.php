@@ -76,13 +76,12 @@ class AccessControl {
      * @var string|null "INSTRUCTOR", "FULL_ACCESS_GRADER", "LIMITED_
      * ACCESS_GRADER" or "STUDENT".
      */
-    private $role;
+    private ?string $role = null;
 
     /** @var string|null "SUPERUSER"|"FACULTY"|"USER" */
-    private $level;
+    private ?string $level = null;
 
-    /** @var string|null */
-    private $permission;
+    private ?string $permission = null;
 
     public function __construct(
         string $role = null,

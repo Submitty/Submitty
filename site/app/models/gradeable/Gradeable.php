@@ -83,7 +83,7 @@ class Gradeable extends AbstractModel {
     protected $any_manual_grades = null;
     /** @prop
      * @var ?bool If any submissions exist */
-    private $any_submissions = null;
+    private ?bool $any_submissions = null;
     /** @prop
      * @var ?bool If any errors occurred in the build output */
     private $any_build_errors = null;
@@ -94,8 +94,8 @@ class Gradeable extends AbstractModel {
      * @var ?array<string,int[]> Which graders are assigned to which rotating sections (empty if $grade_by_registration is true)
      *                          Array (indexed by grader id) of arrays of rotating section numbers
      */
-    private $rotating_grader_sections = null;
-    private $rotating_grader_sections_modified = false;
+    private ?array $rotating_grader_sections = null;
+    private bool $rotating_grader_sections_modified = false;
     /** @prop
      * @var ?AutogradingConfig The object that contains the autograding config data */
     private $autograding_config = null;
@@ -886,7 +886,7 @@ class Gradeable extends AbstractModel {
      * Sets the gradeable Id.  Must match the regular expression:  ^[a-zA-Z0-9_-]*$
      * @param string $id The gradeable id to set
      */
-    private function setIdInternal($id) {
+    private function setIdInternal($id): void {
         preg_match('/^[a-zA-Z0-9_-]*$/', $id, $matches, PREG_OFFSET_CAPTURE);
         if (count($matches) === 0) {
             throw new \InvalidArgumentException('Gradeable id must be alphanumeric/hyphen/underscore only');
@@ -915,7 +915,7 @@ class Gradeable extends AbstractModel {
      * Sets the gradeable type
      * @param int $type Must be a valid GradeableType
      */
-    private function setTypeInternal($type) {
+    private function setTypeInternal($type): void {
         // Call this to make an exception if the type is invalid
         GradeableType::typeToString($type);
         $this->type = $type;
@@ -1079,7 +1079,7 @@ class Gradeable extends AbstractModel {
      * @throws \InvalidArgumentException If this gradeable doesn't own the provided component or
      *          $force is false and the component has grades
      */
-    private function deleteComponentInner(Component $component, bool $force = false) {
+    private function deleteComponentInner(Component $component, bool $force = false): void {
         // Don't delete if the component has grades (and we aren't forcing)
         if ($component->anyGrades() && !$force) {
             throw new \InvalidArgumentException('Attempt to delete a component with grades!');
@@ -1203,6 +1203,10 @@ class Gradeable extends AbstractModel {
      * @return bool | string
      */
     private function checkPath(string $path) {
+        // the checks below compare path prefixes, so the path can't climb out of a folder
+        if (!str_starts_with($path, '/') || in_array('..', explode('/', $path), true)) {
+            return "Path provided must be absolute and must not contain \"..\".";
+        }
         if (!is_readable($path)) {
             return "Cannot read provided path.";
         }
@@ -1228,7 +1232,7 @@ class Gradeable extends AbstractModel {
                 // Instructor users can upload configs to this directory through the web UI
                 // and they can select and use these configs to autograding their assignments.
                 $config_upload_dir = FileUtils::joinPaths($this->core->getConfig()->getCoursePath(), "config_upload");
-                $is_in_config_upload_dir = str_starts_with($cur_path, $config_upload_dir);
+                $is_in_config_upload_dir = FileUtils::isInDirectory($cur_path, $config_upload_dir);
 
                 if (
                     !$is_in_config_upload_dir
@@ -1290,7 +1294,7 @@ class Gradeable extends AbstractModel {
      * Sets whether the gradeable is a team gradeable
      * @param bool $use_teams
      */
-    private function setTeamAssignmentInternal($use_teams) {
+    private function setTeamAssignmentInternal($use_teams): void {
         $this->team_assignment = $use_teams === true;
     }
 
@@ -1358,7 +1362,7 @@ class Gradeable extends AbstractModel {
     /**
      * @internal
      */
-    private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed) {
+    private function setGradeInquiryAllowedInternal(bool $grade_inquiry_allowed): void {
         $this->grade_inquiry_allowed = $grade_inquiry_allowed;
     }
 
@@ -1386,7 +1390,7 @@ class Gradeable extends AbstractModel {
     /**
      * @internal
      */
-    private function setTaGradingInternal(bool $ta_grading) {
+    private function setTaGradingInternal(bool $ta_grading): void {
         $this->ta_grading = $ta_grading;
     }
 
@@ -2204,7 +2208,7 @@ class Gradeable extends AbstractModel {
             'config_upload'
         );
 
-        return !(strpos($this->getAutogradingConfigPath(), $config_upload_path) === false);
+        return FileUtils::isInDirectory($this->getAutogradingConfigPath(), $config_upload_path);
     }
 
     /**

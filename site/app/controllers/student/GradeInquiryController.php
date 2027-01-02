@@ -323,7 +323,7 @@ class GradeInquiryController extends AbstractController {
      * @param string          $type
      * @param int|null        $gc_id
      */
-    private function notifyGradeInquiryEvent(GradedGradeable $graded_gradeable, $gradeable_id, $content, $type, $gc_id) {
+    private function notifyGradeInquiryEvent(GradedGradeable $graded_gradeable, $gradeable_id, $content, $type, $gc_id): void {
         $component = "";
         $component_title = "";
         $component_string = "";

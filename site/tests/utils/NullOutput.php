@@ -7,7 +7,7 @@ namespace tests\utils;
 use app\libraries\Output;
 
 class NullOutput extends Output {
-    private $twig_output = [];
+    private array $twig_output = [];
 
     public function loadTwig($full_load = true) {
     }
