@@ -22,6 +22,10 @@ use app\controllers\SelfRejoinController;
  * selected which course they want to access, they are forwarded to the home page.
  */
 class HomePageController extends AbstractController {
+    /** Maximum allowed length for a course code (keeps submitty_<term>_<course> within PostgreSQL's 63-byte limit for standard terms). */
+    public const MAX_COURSE_CODE_LENGTH = 50;
+    private const MAX_PG_IDENTIFIER_LENGTH = 63;
+
     /** @var array<Course> */
     private array $courses = [];
 
@@ -308,12 +312,32 @@ class HomePageController extends AbstractController {
                 new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
             );
         }
+        if (strlen($course_title) > self::MAX_COURSE_CODE_LENGTH) {
+            $error = 'The course code must be at most ' . self::MAX_COURSE_CODE_LENGTH . ' characters long.';
+            $this->core->addErrorMessage($error);
+            return new MultiResponse(
+                JsonResponse::getFailResponse($error),
+                null,
+                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
+            );
+        }
         $course_title = strtolower($course_title);
 
         $semester = trim($_POST['course_semester']);
         // the term is part of the course's paths and database name, so it has the same rule as the course code
         if (preg_match('/[^a-z0-9_]/', $semester) || $semester === "") {
             $error = "The term must contain only lowercase letters (a-z), digits (0-9), and the underscore character.";
+            $this->core->addErrorMessage($error);
+            return new MultiResponse(
+                JsonResponse::getFailResponse($error),
+                null,
+                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
+            );
+        }
+
+        if (strlen("submitty_{$semester}_{$course_title}") > self::MAX_PG_IDENTIFIER_LENGTH) {
+            $max_for_term = self::MAX_PG_IDENTIFIER_LENGTH - strlen("submitty_{$semester}_");
+            $error = "The course code is too long for term '{$semester}' (maximum {$max_for_term} characters).";
             $this->core->addErrorMessage($error);
             return new MultiResponse(
                 JsonResponse::getFailResponse($error),
@@ -416,7 +440,16 @@ class HomePageController extends AbstractController {
 
         $json = json_encode($json, JSON_PRETTY_PRINT);
         $daemon_job_queue_path = FileUtils::joinPaths($this->core->getConfig()->getSubmittyPath(), "daemon_job_queue");
-        file_put_contents(FileUtils::joinPaths($daemon_job_queue_path, 'create_' . $semester . '_' . $course_title . '.json'), $json);
+        $job_file_path = FileUtils::joinPaths($daemon_job_queue_path, 'create_' . $semester . '_' . $course_title . '.json');
+        if (file_put_contents($job_file_path, $json) === false) {
+            $error = "Failed to queue course creation request.";
+            $this->core->addErrorMessage($error);
+            return new MultiResponse(
+                JsonResponse::getErrorResponse($error),
+                null,
+                new RedirectResponse($this->core->buildUrl(['home', 'courses', 'new']))
+            );
+        }
 
         $this->core->addSuccessMessage("Course creation request successfully sent.\n Please refresh the page later.");
         return new MultiResponse(

@@ -13,6 +13,10 @@ use tests\BaseUnitTest;
 use DateTime;
 
 class HomePageControllerTester extends BaseUnitTest {
+    protected function tearDown(): void {
+        $_POST = [];
+    }
+
     public function createCore(array $config_values, string $user_id): Core {
         $core = $this->createMockCore($config_values, ['no_user' => true]);
         $user = $this->createMockModel(User::class);
@@ -222,5 +226,107 @@ class HomePageControllerTester extends BaseUnitTest {
         $this->assertEquals('testUser', $args[1]);
         $this->assertEquals($terms, $args[2]);
         $this->assertFalse($args[3]);
+    }
+
+    public function testCreateCourseRejectsTooLongCourseCode() {
+        $_POST = [
+            'course_semester' => 'f26',
+            'course_title' => str_repeat('a', HomePageController::MAX_COURSE_CODE_LENGTH + 1),
+            'head_instructor' => 'testUser',
+            'group_name' => 'sample_tas_www',
+        ];
+
+        $core = $this->createMockCore([], ['access_faculty' => true]);
+        $core->method('buildUrl')->willReturn('/home/courses/new');
+        $core->expects($this->once())
+            ->method('addErrorMessage')
+            ->with('The course code must be at most ' . HomePageController::MAX_COURSE_CODE_LENGTH . ' characters long.');
+
+        $controller = new HomePageController($core);
+        $response = $controller->createCourse();
+
+        $this->assertInstanceOf(MultiResponse::class, $response);
+        $this->assertEquals('fail', $response->json_response->json['status']);
+        $this->assertEquals(
+            'The course code must be at most ' . HomePageController::MAX_COURSE_CODE_LENGTH . ' characters long.',
+            $response->json_response->json['message']
+        );
+    }
+
+    public function testCreateCourseRejectsDatabaseNameExceedingLimit() {
+        $_POST = [
+            'course_semester' => 'fall2026',
+            'course_title' => str_repeat('a', 46),
+            'head_instructor' => 'testUser',
+            'group_name' => 'sample_tas_www',
+        ];
+
+        $expected_error = "The course code is too long for term 'fall2026' (maximum 45 characters).";
+        $core = $this->createMockCore([], ['access_faculty' => true]);
+        $core->method('buildUrl')->willReturn('/home/courses/new');
+        $core->expects($this->once())
+            ->method('addErrorMessage')
+            ->with($expected_error);
+
+        $controller = new HomePageController($core);
+        $response = $controller->createCourse();
+
+        $this->assertInstanceOf(MultiResponse::class, $response);
+        $this->assertEquals('fail', $response->json_response->json['status']);
+        $this->assertEquals($expected_error, $response->json_response->json['message']);
+    }
+
+    public function testCreateCourseHandlesQueueWriteFailure() {
+        $_POST = [
+            'course_semester' => 'f26',
+            'course_title' => str_repeat('a', HomePageController::MAX_COURSE_CODE_LENGTH),
+            'head_instructor' => 'testUser',
+            'group_name' => 'sample_tas_www',
+        ];
+
+        $tmp_dir = sys_get_temp_dir() . '/submitty_create_course_test_' . uniqid('', true);
+        mkdir($tmp_dir);
+        // Make daemon_job_queue a regular file so file_put_contents fails even as root.
+        $blocker_file = $tmp_dir . '/daemon_job_queue';
+        file_put_contents($blocker_file, '');
+
+        try {
+            $instructor = $this->createMockModel(User::class);
+            $core = $this->createMockCore(
+                ['tmp_path' => $tmp_dir],
+                ['access_faculty' => true],
+                ['getSubmittyUser' => $instructor, 'courseExists' => false]
+            );
+            $core->getConfig()->method('getCgiUrl')->willReturn('http://localhost/cgi-bin/');
+            $core->method('curlRequest')->willReturn(json_encode(['status' => 'success']));
+            $core->method('buildUrl')->willReturn('/home/courses/new');
+            $core->expects($this->once())
+                ->method('addErrorMessage')
+                ->with('Failed to queue course creation request.');
+            $core->expects($this->never())->method('addSuccessMessage');
+
+            set_error_handler(static function (int $errno, string $errstr): bool {
+                return true;
+            });
+            try {
+                $controller = new HomePageController($core);
+                $response = $controller->createCourse();
+            }
+            finally {
+                restore_error_handler();
+            }
+
+            $this->assertInstanceOf(MultiResponse::class, $response);
+            $this->assertEquals('error', $response->json_response->json['status']);
+            $this->assertEquals('Failed to queue course creation request.', $response->json_response->json['message']);
+        }
+        finally {
+            if (file_exists($blocker_file)) {
+                unlink($blocker_file);
+            }
+            if (is_dir($tmp_dir)) {
+                rmdir($tmp_dir);
+            }
+        }
     }
 }
