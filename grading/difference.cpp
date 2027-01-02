@@ -115,6 +115,7 @@ void Difference::PrepareGrade(const nlohmann::json& j) {
     if (char_changes < lower_bar) {
       std::cout << "too few char changes (zero credit)" << std::endl;
       messages.push_back(std::make_pair(MESSAGE_FAILURE,"ERROR!  Approx " + std::to_string(char_changes) + " characters added and/or deleted.  Significantly fewer character changes than allowed."));
+      grade = 0.0;
     } else if (char_changes < min_char_changes) {
       std::cout << "less than min char changes (partial credit)" << std::endl;
       float numer = min_char_changes - char_changes;
@@ -141,7 +142,7 @@ void Difference::PrepareGrade(const nlohmann::json& j) {
       grade = 0.0;
     }
     std::cout << "grade " << grade << std::endl;
-    assert (grade >= -0.00001 & grade <= 1.00001);
+    assert (grade >= -0.00001 && grade <= 1.00001);
     this->setGrade(grade);
   }
 
