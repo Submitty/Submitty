@@ -439,9 +439,16 @@ function initializeStudentIndexSocketClient() {
                 }
                 break;
             case 'poll_updated':
-                // Timer edits on an open poll: refresh only the countdown
-                // (action state is driven by poll_opened/closed/ended).
+                // Timer edits on an open poll: refresh the countdown and,
+                // if local expiry already switched the row to View Poll,
+                // restore the answer action (the server still accepts answers).
                 if (actionCell.find('button').length > 0) {
+                    if (row.data('has-response')) {
+                        actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
+                    }
+                    else {
+                        actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
+                    }
                     countdownCell.empty();
                     if (msg.end_time) {
                         countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
