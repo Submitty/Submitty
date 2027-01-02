@@ -488,8 +488,12 @@ class PollController extends AbstractController {
             'poll_id' => $poll_id,
             'socket' => 'student',
             'message' => 'Poll updated',
+            'end_time' => $poll->getEndTime()?->format('c'),
         ];
         $this->sendSocketMessage($web_socket_message);
+        if ($poll->isOpen()) {
+            $this->sendSocketMessage($web_socket_message, 'polls_student_index', false);
+        }
         $this->core->addSuccessMessage("Poll successfully edited");
         return new RedirectResponse($returnUrl);
     }
@@ -527,7 +531,7 @@ class PollController extends AbstractController {
             'end_time' => $end_time?->format('c'),
         ];
         $this->sendSocketMessage($web_socket_message);
-        $this->sendSocketMessage($web_socket_message, 'polls_student_index');
+        $this->sendSocketMessage($web_socket_message, 'polls_student_index', false);
 
         return new RedirectResponse($this->core->buildCourseUrl(['polls']));
     }
@@ -632,7 +636,7 @@ class PollController extends AbstractController {
             'message' => 'Poll ended',
         ];
         $this->sendSocketMessage($web_socket_message);
-        $this->sendSocketMessage($web_socket_message, 'polls_student_index');
+        $this->sendSocketMessage($web_socket_message, 'polls_student_index', false);
         return new RedirectResponse($this->core->buildCourseUrl(['polls']));
     }
 
@@ -657,7 +661,7 @@ class PollController extends AbstractController {
             'message' => 'Poll closed',
         ];
         $this->sendSocketMessage($web_socket_message);
-        $this->sendSocketMessage($web_socket_message, 'polls_student_index');
+        $this->sendSocketMessage($web_socket_message, 'polls_student_index', false);
         return new RedirectResponse($this->core->buildCourseUrl(['polls']));
     }
 
@@ -872,7 +876,7 @@ class PollController extends AbstractController {
     /**
      * This method opens a WebSocket client and sends a message containing corresponding poll updates
      */
-    private function sendSocketMessage(mixed $msg_array, string $page = 'polls'): void {
+    private function sendSocketMessage(mixed $msg_array, string $page = 'polls', bool $notify_on_failure = true): void {
         $msg_array['user_id'] = $this->core->getUser()->getId();
         $params = [
             'page' => $page,
@@ -888,7 +892,9 @@ class PollController extends AbstractController {
             $client->json_send($msg_array);
         }
         catch (WebSocket\ConnectionException $e) {
-            $this->core->addNoticeMessage("WebSocket Server is down, page won't load dynamically.");
+            if ($notify_on_failure) {
+                $this->core->addNoticeMessage("WebSocket Server is down, page won't load dynamically.");
+            }
         }
     }
 

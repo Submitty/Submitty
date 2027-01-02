@@ -366,12 +366,6 @@ function initializeIndexSocketClient() {
             case 'update_num_responses':
                 $(`#poll_${msg.poll_id}_responses`).text(msg.message);
                 break;
-            case 'poll_opened':
-            case 'poll_closed':
-            case 'poll_ended':
-                // Student list-page state changes; instructor rows are
-                // driven by the local Accepting Answers checkbox handlers.
-                break;
             default:
                 console.error('Unknown web socket message received:', msg);
                 break;
@@ -424,7 +418,9 @@ function initializeStudentIndexSocketClient() {
     window.socketClient = new WebSocketClient();
     window.socketClient.onmessage = (msg) => {
         const row = $(`tr[data-poll-id="${msg.poll_id}"]`);
-        if (row.length === 0) return;
+        if (row.length === 0) {
+            return;
+        }
 
         const actionCell = row.find('.poll-action-cell');
         const countdownCell = row.find('.poll-countdown-cell');
@@ -433,12 +429,23 @@ function initializeStudentIndexSocketClient() {
             case 'poll_opened':
                 if (row.data('has-response')) {
                     actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
-                } else {
+                }
+                else {
                     actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
                 }
                 countdownCell.empty();
                 if (msg.end_time) {
                     countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+                }
+                break;
+            case 'poll_updated':
+                // Timer edits on an open poll: refresh only the countdown
+                // (action state is driven by poll_opened/closed/ended).
+                if (actionCell.find('button').length > 0) {
+                    countdownCell.empty();
+                    if (msg.end_time) {
+                        countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+                    }
                 }
                 break;
             case 'poll_closed':
