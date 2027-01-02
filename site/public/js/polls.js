@@ -1,4 +1,4 @@
-/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializePollCountdowns initializeStudentSocketClient */
+/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializePollCountdowns initializeStudentSocketClient initializeStudentIndexSocketClient */
 /* global csrfToken displaySuccessMessage displayErrorMessage Plotly WebSocketClient */
 
 $(document).ready(() => {
@@ -262,29 +262,34 @@ function updateTimer(endDate) {
 }
 
 function initializePollCountdowns() {
-    const countdowns = $('.poll-countdown');
-
     function tick() {
         const now = new Date();
-        let anyRunning = false;
 
-        countdowns.each(function () {
+        // Query on every tick so countdown spans added later (e.g. by the
+        // student index socket when a poll opens) are picked up. The
+        // interval intentionally runs for the life of the page: on the
+        // student list page there may be no running countdown at load.
+        $('.poll-countdown').each(function () {
             const timeRemaining = new Date($(this).attr('data-end-time')) - now;
             if (timeRemaining <= 0) {
-                $(this).text('Poll Ended');
+                const row = $(this).closest('tr[data-poll-id]');
+                if (row.length > 0) {
+                    // Student list row: ended polls render as View Poll
+                    // (matching the server-side template), not a live countdown.
+                    row.find('.poll-action-cell').html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">View Poll</button></a>`);
+                    $(this).remove();
+                }
+                else {
+                    $(this).text('Poll Ended');
+                }
                 return;
             }
-            anyRunning = true;
 
             const seconds = Math.floor((timeRemaining / 1000) % 60);
             const minutes = Math.floor((timeRemaining / (1000 * 60)) % 60);
             const hours = Math.floor(timeRemaining / (1000 * 60 * 60));
             $(this).text(`${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`);
         });
-
-        if (!anyRunning) {
-            clearInterval(timerId);
-        }
     }
 
     const timerId = setInterval(tick, 500);
@@ -407,4 +412,147 @@ function initializeStudentSocketClient(poll_id) {
         instructor: false,
         poll_id: poll_id,
     });
+}
+
+function initializeStudentIndexSocketClient(pollsBaseUrl) {
+    window.socketClient = new WebSocketClient();
+
+    function applyPollState(msg) {
+        const row = $(`tr[data-poll-id="${msg.poll_id}"]`);
+        if (row.length === 0) {
+            return;
+        }
+
+        const actionCell = row.find('.poll-action-cell');
+        const countdownCell = row.find('.poll-countdown-cell');
+
+        // Server is the source of truth for state; apply it to the row.
+        if (msg.is_open) {
+            if (msg.has_response) {
+                actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
+            }
+            else {
+                actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
+            }
+        }
+        else if (msg.is_ended) {
+            actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">View Poll</button></a>`);
+        }
+        else {
+            actionCell.html('<a style="color:inherit ; pointer-events: none ; cursor: default;">Closed</a>');
+        }
+        countdownCell.empty();
+        if (msg.is_open && msg.end_time) {
+            countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+        }
+    }
+
+    function reconcilePollRows() {
+        if (!pollsBaseUrl) {
+            return;
+        }
+        const fd = new FormData();
+        fd.append('csrf_token', csrfToken);
+        $.ajax({
+            url: `${pollsBaseUrl}/getPollStates`,
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: (data) => {
+                if (data.status !== 'success' || !Array.isArray(data.data)) {
+                    return;
+                }
+                data.data.forEach(applyPollState);
+            },
+            error: () => {},
+        });
+    }
+
+    window.socketClient.onopen = () => {
+        // Broadcasts missed while disconnected are not replayed; reconcile
+        // against current server state on every (re)connect.
+        reconcilePollRows();
+    };
+    window.socketClient.onmessage = (msg) => {
+        const row = $(`tr[data-poll-id="${msg.poll_id}"]`);
+        if (row.length === 0) {
+            // Poll created/opened (or newly released) after this page
+            // loaded has no row yet: fetch its rendered row, then fall
+            // through to apply this event like any other row update.
+            if (!msg.poll_id || !pollsBaseUrl) {
+                return;
+            }
+            const fd = new FormData();
+            fd.append('csrf_token', csrfToken);
+            fd.append('poll_id', String(msg.poll_id));
+            $.ajax({
+                url: `${pollsBaseUrl}/getPollRow`,
+                type: 'POST',
+                data: fd,
+                processData: false,
+                contentType: false,
+                dataType: 'json',
+                success: (data) => {
+                    if (data.status !== 'success' || !data.data?.html) {
+                        return;
+                    }
+                    const tableId = data.data.release_date === 'today' ? '#today-table' : '#older-table';
+                    $(`${tableId} tbody`).append(data.data.html);
+                    // The fetched row already reflects current server
+                    // state; applying the event again would duplicate
+                    // the countdown/action updates.
+                },
+                error: () => {},
+            });
+            return;
+        }
+
+        const actionCell = row.find('.poll-action-cell');
+        const countdownCell = row.find('.poll-countdown-cell');
+
+        switch (msg.type) {
+            case 'poll_opened':
+                if (row.data('has-response')) {
+                    actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
+                }
+                else {
+                    actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
+                }
+                countdownCell.empty();
+                if (msg.end_time) {
+                    countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+                }
+                break;
+            case 'poll_updated':
+                // Timer edits on an open poll: refresh the countdown and,
+                // if local expiry already switched the row to View Poll,
+                // restore the answer action (the server still accepts answers).
+                if (actionCell.find('button').length > 0) {
+                    if (row.data('has-response')) {
+                        actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
+                    }
+                    else {
+                        actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
+                    }
+                    countdownCell.empty();
+                    if (msg.end_time) {
+                        countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+                    }
+                }
+                break;
+            case 'poll_closed':
+                actionCell.html('<a style="color:inherit ; pointer-events: none ; cursor: default;">Closed</a>');
+                countdownCell.empty();
+                break;
+            case 'poll_ended':
+                actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">View Poll</button></a>`);
+                countdownCell.empty();
+                break;
+            default:
+                break;
+        }
+    };
+    window.socketClient.open('polls_student_index');
 }
