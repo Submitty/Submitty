@@ -99,6 +99,8 @@ class PollController extends AbstractController {
                 }
             }
 
+            $this->core->authorizeWebSocketToken(['page' => 'polls_index']);
+
             return new WebResponse(
                 PollView::class,
                 'showPollsStudent',
@@ -522,8 +524,10 @@ class PollController extends AbstractController {
             'poll_id' => $poll_id,
             'socket' => 'student',
             'message' => 'Poll opened',
+            'end_time' => $end_time?->format('c'),
         ];
         $this->sendSocketMessage($web_socket_message);
+        $this->sendSocketMessage($web_socket_message, 'polls_index');
 
         return new RedirectResponse($this->core->buildCourseUrl(['polls']));
     }
@@ -628,6 +632,7 @@ class PollController extends AbstractController {
             'message' => 'Poll ended',
         ];
         $this->sendSocketMessage($web_socket_message);
+        $this->sendSocketMessage($web_socket_message, 'polls_index');
         return new RedirectResponse($this->core->buildCourseUrl(['polls']));
     }
 
@@ -652,6 +657,7 @@ class PollController extends AbstractController {
             'message' => 'Poll closed',
         ];
         $this->sendSocketMessage($web_socket_message);
+        $this->sendSocketMessage($web_socket_message, 'polls_index');
         return new RedirectResponse($this->core->buildCourseUrl(['polls']));
     }
 

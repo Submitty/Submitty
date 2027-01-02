@@ -1,4 +1,4 @@
-/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializePollCountdowns initializeStudentSocketClient */
+/* exported newDeletePollForm updatePollAcceptingAnswers updatePollVisible updateDropdownStates importPolls toggleTimerInputs togglePollFormOptions validateCustomResponse addCustomResponse removeCustomResponse toggle_section get_new_chart_width disableNoResponse clearResponses updateHistogram initializeInstructorSocketClient initializeIndexSocketClient initializePollCountdowns initializeStudentSocketClient initializeStudentIndexSocketClient */
 /* global csrfToken displaySuccessMessage displayErrorMessage Plotly WebSocketClient */
 
 $(document).ready(() => {
@@ -262,29 +262,25 @@ function updateTimer(endDate) {
 }
 
 function initializePollCountdowns() {
-    const countdowns = $('.poll-countdown');
-
     function tick() {
         const now = new Date();
-        let anyRunning = false;
 
-        countdowns.each(function () {
+        // Query on every tick so countdown spans added later (e.g. by the
+        // student index socket when a poll opens) are picked up. The
+        // interval intentionally runs for the life of the page: on the
+        // student list page there may be no running countdown at load.
+        $('.poll-countdown').each(function () {
             const timeRemaining = new Date($(this).attr('data-end-time')) - now;
             if (timeRemaining <= 0) {
                 $(this).text('Poll Ended');
                 return;
             }
-            anyRunning = true;
 
             const seconds = Math.floor((timeRemaining / 1000) % 60);
             const minutes = Math.floor((timeRemaining / (1000 * 60)) % 60);
             const hours = Math.floor(timeRemaining / (1000 * 60 * 60));
             $(this).text(`${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`);
         });
-
-        if (!anyRunning) {
-            clearInterval(timerId);
-        }
     }
 
     const timerId = setInterval(tick, 500);
@@ -361,6 +357,12 @@ function initializeIndexSocketClient() {
             case 'update_num_responses':
                 $(`#poll_${msg.poll_id}_responses`).text(msg.message);
                 break;
+            case 'poll_opened':
+            case 'poll_closed':
+            case 'poll_ended':
+                // Student list-page state changes; instructor rows are
+                // driven by the local Accepting Answers checkbox handlers.
+                break;
             default:
                 console.error('Unknown web socket message received:', msg);
                 break;
@@ -407,4 +409,39 @@ function initializeStudentSocketClient(poll_id) {
         instructor: false,
         poll_id: poll_id,
     });
+}
+
+function initializeStudentIndexSocketClient() {
+    window.socketClient = new WebSocketClient();
+    window.socketClient.onmessage = (msg) => {
+        const row = $(`tr[data-poll-id="${msg.poll_id}"]`);
+        if (row.length === 0) return;
+
+        const actionCell = row.find('.poll-action-cell');
+        const countdownCell = row.find('.poll-countdown-cell');
+
+        switch (msg.type) {
+            case 'poll_opened':
+                if (row.data('has-response')) {
+                    actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">Edit Answer</button></a>`);
+                } else {
+                    actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-success">Answer</button></a>`);
+                }
+                if (msg.end_time) {
+                    countdownCell.html(`<span class="poll-countdown" data-end-time="${msg.end_time}"></span>`);
+                }
+                break;
+            case 'poll_closed':
+                actionCell.html('<a style="color:inherit ; pointer-events: none ; cursor: default;">Closed</a>');
+                countdownCell.empty();
+                break;
+            case 'poll_ended':
+                actionCell.html(`<a href="${row.data('poll-url')}"><button type="submit" class="btn btn-primary">View Poll</button></a>`);
+                countdownCell.empty();
+                break;
+            default:
+                break;
+        }
+    };
+    window.socketClient.open('polls_index');
 }
