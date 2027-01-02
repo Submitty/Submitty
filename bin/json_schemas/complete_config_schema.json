@@ -547,7 +547,7 @@
           "type" : "number"
         },
         "points" : {
-          "type" : "number"
+          "type": "integer"
         },
         "title" : {
           "type" : "string"
@@ -579,7 +579,7 @@
           "type" : "string"
         },
         "points" : {
-          "type" : "number",
+          "type": "integer",
           "description" : "The number of points the student receives if actual_file exists"
         },
         "title" : {
@@ -1059,7 +1059,7 @@
         },
         "points" : {
           "description" : "The point value of this testcase",
-          "type": "number"
+          "type": "integer"
         },
         "type" : {
           "description" : "The type of this testcase.",

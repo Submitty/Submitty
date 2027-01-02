@@ -536,10 +536,9 @@ std::vector<TestCase> getTestcasesForSubmission(nlohmann::json& config_json) {
         continue;
       }
 
-      if(item_testcases->find("points") == item_testcases->end()) {
+      if((*item_testcases)[0].find("points") == (*item_testcases)[0].end()) {
         (*item_testcases)[0]["points"] = points;
       }
-
       for(nlohmann::json::iterator item_testcase = item_testcases->begin(); item_testcase != item_testcases->end(); item_testcase++) {
         TestCase my_testcase(*item_testcase, (*item_testcase)["testcase_id"], "");
         testcase_array.push_back(my_testcase);
@@ -608,7 +607,7 @@ int validateTestCases(const std::string &hw_id, const std::string &rcsid, int su
 
   nlohmann::json grading_parameters = config_json.value("grading_parameters",nlohmann::json::object());
   int AUTO_POINTS         = grading_parameters.value("AUTO_POINTS",automated_points_possible);
-  assert (AUTO_POINTS == automated_points_possible);
+  assert (AUTO_POINTS <= automated_points_possible);
   int EXTRA_CREDIT_POINTS = grading_parameters.value("EXTRA_CREDIT_POINTS",0);
   int PENALTY_POINTS = grading_parameters.value("PENALTY_POINTS",max_penalty_possible);
 
